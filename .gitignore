@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.venv/
+# never commit local config, state, or Telegram session data
+osc.toml
+*.db
+*.log
+.tdl/

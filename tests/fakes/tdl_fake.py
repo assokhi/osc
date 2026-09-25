@@ -1,0 +1,59 @@
+"""Stand-in for tdl in tests. Implements `up` and `chat export` against a JSON file (FAKE_TDL_STATE).
+Output shape follows tdl v0.20.4 app/chat/export.go; the --raw size path is osc's M0 guess."""
+import argparse
+import html
+import json
+import os
+import sys
+
+state_path = os.environ["FAKE_TDL_STATE"]
+
+
+def load():
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {"next_id": 1, "messages": []}
+
+
+def save(state):
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f)
+
+
+args = sys.argv[1:]
+if args[:1] == ["up"]:
+    p = argparse.ArgumentParser()
+    p.add_argument("-c")
+    p.add_argument("--topic", type=int)
+    p.add_argument("-p")
+    p.add_argument("--caption")
+    a = p.parse_args(args[1:])
+    if os.environ.get("FAKE_TDL_FAIL_UP") and os.environ["FAKE_TDL_FAIL_UP"] in a.p:
+        sys.exit("upload failed: simulated network error")
+    state = load()
+    state["messages"].append({
+        "id": state["next_id"], "topic": a.topic, "file": os.path.basename(a.p),
+        "size": os.path.getsize(a.p), "text": html.unescape(json.loads(a.caption)),
+    })
+    state["next_id"] += 1
+    save(state)
+elif args[:2] == ["chat", "export"]:
+    p = argparse.ArgumentParser()
+    p.add_argument("-c")
+    p.add_argument("--topic", type=int)
+    p.add_argument("-T")
+    p.add_argument("-i")
+    p.add_argument("-o")
+    p.add_argument("--with-content", action="store_true")
+    p.add_argument("--raw", action="store_true")
+    a = p.parse_args(args[2:])
+    msgs = [m for m in reversed(load()["messages"]) if m["topic"] == a.topic]  # newest first, like tdl
+    out = {"id": 1234567890, "messages": [
+        {"id": m["id"], "type": "message", "file": m["file"], "date": 0, "text": m["text"],
+         "raw": {"ID": m["id"], "Media": {"Document": {"Size": m["size"]}}}} for m in msgs]}
+    with open(a.o, "w", encoding="utf-8") as f:
+        json.dump(out, f)
+else:
+    sys.exit(f"tdl_fake: unsupported command {args}")
