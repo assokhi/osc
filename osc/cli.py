@@ -165,9 +165,11 @@ def _free(db, remote, cfg, args) -> int:
 
 
 def cmd_status(args) -> int:
-    rows = index.counts(_db())
+    db = _db()
+    rows = index.counts(db)
     if not rows:
-        print("Nothing stored yet. Start with: osc add <folder> --kind docs")
+        print("Nothing stored yet. Next: osc sync" if index.sources(db) else
+              "Nothing stored yet. Start with: osc add <folder> --kind docs")
     labels = {"NEW": "waiting to upload", "TG_OK": "on Telegram, still local", "FREED": "on Telegram, freed",
               "TOO_BIG": "too big (kept local)", "EMPTY": "empty (kept local)"}
     for r in rows:
