@@ -17,7 +17,7 @@ FAKE = str(Path(__file__).parent / "fakes" / "tdl_fake.py")
 class StoreTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        root = Path(self._tmp.name)
+        root = Path(self._tmp.name).resolve()  # CI's temp is an 8.3 short path; osc stores resolved paths
         self.home, self.docs = root / "home", root / "Docs"
         self.home.mkdir()
         (self.docs / "2019").mkdir(parents=True)
