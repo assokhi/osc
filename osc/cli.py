@@ -101,6 +101,9 @@ def cmd_sync(args) -> int:
         if not index.sources(db, "docs"):
             print("x No folders yet. Add one with: osc add <folder> --kind docs")
             return 2
+        missing = [s["path"] for s in index.sources(db, "docs") if not Path(s["path"]).is_dir()]
+        for path in missing:
+            print(f"! Folder not found (renamed, moved or drive unplugged), skipped: {path}")
         changed, sensitive = pipeline.scan(db)
         print(f"Scanned: {changed} new or changed file(s).")
         for path in sensitive:
@@ -125,7 +128,7 @@ def cmd_sync(args) -> int:
             if n := len(index.in_state(db, state)):
                 print(f"! {n} file(s) {why}. See: osc status")
 
-        code = 1 if failed or unverified else 0
+        code = 1 if failed or unverified or missing else 0
         if args.free or args.dry_run:
             code = max(code, _free(db, remote, cfg, args))
         return code

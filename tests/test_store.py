@@ -74,6 +74,14 @@ class StoreTest(unittest.TestCase):
         self.osc("sync")
         self.assertEqual(len(self.remote()), 1)
 
+    def test_missing_folder_is_reported(self):
+        self.make("a.pdf")
+        self.osc("add", str(self.docs), "--kind", "docs")
+        self.docs.rename(self.docs.with_name("Renamed"))
+        code, out = self.osc("sync")
+        self.assertEqual(code, 1, out)
+        self.assertIn("Folder not found", out)
+
     def test_crash_after_upload_is_not_reuploaded(self):  # T-05: uploaded, but osc died before recording it
         p = self.make("a.pdf")
         self.osc("add", str(self.docs), "--kind", "docs")
