@@ -1,0 +1,90 @@
+#import "template.typ": *
+#show: doc.with(title: "App & Distribution (Windows)", number: "08", owner: "Product / release")
+
+= Goal
+
+Someone who never opens a terminal (a family member on Windows 10/11) can:
+
++ Paste *one line* into PowerShell. Everything installs.
++ Type "osc" in Start search. The app opens.
++ Scan a QR code with their Telegram, pick their group, add a folder, press *Sync*.
+
+The app is a window on top of the *same engine* as the CLI (docs 01–03). Nothing about how osc stores, verifies or deletes changes. Watch (movies/series) joins the app after M2.
+
+= Decisions
+
+#table(
+  columns: (auto, 1fr, 1fr),
+  [ID], [Decision], [Why / rejected],
+  [A-1], [Install with one line: \ `irm https://github.com/assokhi/osc-releases/releases/latest/download/install.ps1 | iex`], [Same pattern as uv/Scoop. Rejected: MSI/setup wizard (too many screens for the job).],
+  [A-2], [Public repo `osc-releases` holds only `install.ps1` and release zips. Code stays private in `osc`. You build and upload releases from your PC (`release.ps1` + `gh`).], [`irm` can't log in, so the URL must be public. No secrets in CI (doc 07).],
+  [A-3], [Bundle the official *Python 3.12 embeddable zip* (\~11 MB) in the release zip.], [osc is stdlib-only, so no pip and no Python install on family PCs. Verify `sqlite3`, `msvcrt`, `tomllib` in A0.],
+  [A-4], [The window is *Edge in app mode* (`msedge --app=http://127.0.0.1:<port>/…`) showing pages from a stdlib `http.server`.], [Looks like a normal app window; Edge ships with Windows; zero new dependencies. Rejected: tkinter (missing from embeddable Python, dated look), pywebview/Electron (dependencies, size).],
+  [A-5], [The app runs the existing `osc` commands as child processes and streams their output lines to the page.], [One copy of the pipeline. `free_local()` stays the only delete (doc 05).],
+  [A-6], [tdl is downloaded at install from its official GitHub release and checked against the pinned SHA-256 (`tools.lock`). mpv and ffmpeg join in A2.], [We don't redistribute GPL/AGPL binaries inside our zip; the About page links their licences and sources.],
+  [A-7], [*One* admin prompt at install: firewall rule for the installed `tdl.exe`, Windows Time set to automatic + resync.], [Both bit us in M0. If declined, the app lists them as fixable; Sync still works, Watch refuses without the firewall rule.],
+  [A-8], [The local server lives only while the window is open: the page sends a heartbeat every 5 s; the server exits after 15 s of silence.], [No background service (NFR-3 spirit).],
+  [A-9], [*Browse…* opens the native Windows folder dialog (from the server); a box also accepts a pasted path.], [A web page can't see full folder paths, so the picker must run on the server side.],
+)
+
+= What the install line does
+
++ Checks Windows 10/11 x64 and PowerShell 5.1+.
++ Downloads `osc-<version>.zip` from the latest `osc-releases` release and checks it against `SHA256SUMS`.
++ Unpacks to `%LOCALAPPDATA%\Programs\osc\app` (replaced on update). Your data stays put: `%APPDATA%\osc` (config, index, logs) and `%USERPROFILE%\.tdl` (Telegram session).
++ Downloads the pinned tdl to `%LOCALAPPDATA%\Programs\osc\tools\` and checks its SHA-256.
++ Adds a Start Menu shortcut *osc* (runs `pythonw.exe -m osc.app`, no console window) and an `osc` command on the user PATH.
++ Shows *one* admin prompt for the firewall rule and clock sync (A-7).
++ Opens the app.
+
+Running the same line again = update. `osc uninstall` removes the app, shortcut, PATH entry and firewall rule, then asks *separately* before removing the Telegram session and the index.
+
+#note[Your own PC today has tdl in `%LOCALAPPDATA%\Programs\tdl`. After installing, the firewall rule must point at the new `tools\tdl.exe`; `osc doctor` checks the rule matches the path osc actually runs.]
+
+= Screens
+
+== First run (setup)
+
++ *Checks.* Clock: compare the PC time with the `Date` header of an HTTPS response (NTP/UDP is blocked on some networks, M0). Firewall rule present. Each failed check says what it means and has a *Fix* button (admin prompt).
++ *Connect Telegram.* The QR from `tdl login -T qr` shown in the window, with "Telegram → Settings → Devices → Link Desktop Device". A password box appears if the account has two-step verification.
++ *Pick your group.* List from `tdl chat ls -o json`, only groups with Topics on. Documents topic preselected by title. None found: short illustrated steps to create a private group with Topics, then *Refresh*.
++ *Add a folder.* Browse or paste. Before anything uploads: file count, size, files over 2 GB, sensitive-looking names, and the plain line "Files are stored on Telegram *unencrypted*".
+
+== Home
+
+- Folders (add/remove), last sync time, and counts: waiting · on Telegram · freed · kept local.
+- *Sync now*: live progress lines; errors in plain words with the fix (the CLI's texts).
+- *Free up space*: shows what would be deleted. Disabled with the date during the dry-run period; afterwards it needs typing `FREE`, like the CLI.
+- *Settings*: account (log out), group, dry-run date, checks.
+- A2 adds *Movies · Series · Continue*, playing in mpv.
+
+*Accessible:* works with keyboard only, real labels on every control, no meaning by color alone, usable at 200% zoom.
+
+= Security
+
+- The server binds *127.0.0.1 only*, on a random port, with a random per-launch token in the URL. Every request must carry the token and a `Host` of `127.0.0.1:<port>` (blocks DNS rebinding). No CORS. Otherwise any website open in a browser could call "free up space".
+- Folder paths from the page are checked on the server (exists, is a folder, no overlap), reusing `osc add`'s rules.
+- The Telegram session in `%USERPROFILE%\.tdl` gives full access to that Telegram account to anyone using that Windows account. Setup says so; Settings has *Log out*.
+- `install.ps1` is short and readable, served over HTTPS, and every download is checked against a pinned SHA-256.
+
+= Milestones
+
+#table(
+  columns: (auto, 1fr, 1fr),
+  [ID], [Scope], [Definition of Done],
+  [A0], [*Spike, no app code.* (1) `tdl login -T qr` output can be captured from a child process, and how two-step passwords are asked; (2) the embeddable Python runs the test suite; (3) Edge app window + heartbeat shutdown; (4) `install.ps1` on a *second Windows user account* (Windows Home has no Sandbox).], [Findings added to `docs/runbook-manual.md`; any failed item has its fallback picked (Risks).],
+  [A1], [`install.ps1`, `release.ps1`, `osc-releases` repo, setup screens, Home for docs (sync, status, free), `osc uninstall`.], [A family member installs from the one line and syncs a folder while you watch without touching the keyboard.],
+  [A2], [After M2: Watch in the app; mpv + ffmpeg added to the installer.], [Movie plays with seeking from the app; tdl server gone after mpv closes.],
+)
+
+= Risks
+
+#table(
+  columns: (auto, 1fr, 1fr),
+  [ID], [Risk], [Mitigation],
+  [RA-1], [tdl only draws the QR in a real console.], [Open tdl in a visible console window for the login step only; the app waits for "Login successfully".],
+  [RA-2], [Edge missing (debloated PCs).], [Fall back to the default browser tab; same pages.],
+  [RA-3], [Antivirus flags `irm | iex` or `pythonw.exe`.], [Short documented "allow" step; the script stays readable so it can be checked.],
+  [RA-4], [tdl's release asset changes or vanishes.], [Pinned version + SHA-256; the install stops with a clear message instead of running something unverified.],
+  [RA-5], [Telegram limits or bans an account for unofficial-client use.], [Each person uses their own account; setup states the risk plainly.],
+)

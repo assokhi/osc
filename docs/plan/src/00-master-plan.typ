@@ -108,6 +108,7 @@
   [05], [Security & Bug Hunting], [Phase 2; a red-team hour after each milestone],
   [06], [Testing & QA], [With the code; release pass],
   [07], [CI/CD, Release & Ops], [Repo setup in M1; releases; quarterly],
+  [08], [App & Distribution (Windows)], [A0 spike next; A1 app + one-line install; A2 after M2],
 )
 
 = Top risks
