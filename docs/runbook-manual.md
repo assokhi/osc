@@ -32,7 +32,7 @@ tdl chat export -c 3933153761 --topic 2 -T last -i 1000000 --with-content --raw 
 ```
 
 Per message: `id`, `type` (`"message"`), `file` (tdl's renamed file), `text` (caption), `raw` (gotd `tg.Message`).
-Size is at `raw.Media.Document.Size` (bytes) — locked by `tests/test_contract.py`. Topic is `raw.ReplyTo.ReplyToMsgID`.
+Size is at `raw.Media.Document.Size` (bytes) — locked by `tests/fixtures/export_real.json` (test_guards.py). Topic is `raw.ReplyTo.ReplyToMsgID`.
 
 ## Stream
 

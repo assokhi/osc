@@ -16,3 +16,6 @@ packages = ["osc"]
 
 [tool.ruff]
 line-length = 110
+
+[tool.ruff.lint]
+ignore = ["DTZ"]  # local time is intended: single-user desktop app (log names, dry-run end date)

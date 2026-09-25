@@ -16,7 +16,7 @@ def home() -> Path:
     return Path(os.environ.get("APPDATA", Path.home())) / "osc"
 
 
-EXAMPLE = """tg_chat = "-1001234567890"   # private group id (run: tdl chat ls)
+EXAMPLE = """tg_chat = "3933153761"       # group ID column from: tdl chat ls
 docs_topic = 3                 # id of the "Documents" topic
 dry_run_until = 2026-10-05     # --free only reports until this date (optional)
 """
@@ -33,7 +33,7 @@ def load() -> dict:
 
     chat = str(raw.get("tg_chat", "")).strip()
     if not chat.lstrip("-").isdigit():
-        raise ConfigError("tg_chat: must be the numeric group id, e.g. \"-1001234567890\" (see: tdl chat ls)")
+        raise ConfigError("tg_chat: must be the numeric ID shown by: tdl chat ls (e.g. \"3933153761\")")
 
     topic = raw.get("docs_topic")
     if not isinstance(topic, int) or isinstance(topic, bool) or topic <= 0:

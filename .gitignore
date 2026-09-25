@@ -8,3 +8,5 @@ osc.toml
 *.db
 *.log
 .tdl/
+.coverage
+coverage.json

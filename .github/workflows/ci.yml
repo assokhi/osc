@@ -1,0 +1,21 @@
+# docs/plan 07: lint, delete guard + tests (fake tdl), 100% branch coverage on free_local().
+# CI never touches Telegram: no secrets, no account.
+name: ci
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff==0.16.9 coverage==7.16.1
+      - name: Lint
+        run: python -m ruff check .
+      - name: Tests (includes the delete-call guard)
+        run: python -m coverage run --branch -m unittest discover -s tests -t .
+      - name: Coverage gate on the only function that deletes user files
+        run: python -m coverage json -q
+      - run: python -c "import json,os;s=json.load(open('coverage.json'))['files'][os.path.join('osc','pipeline.py')]['functions']['free_local']['summary'];print(s);assert s['percent_covered']==100,'free_local must have 100% branch coverage'"

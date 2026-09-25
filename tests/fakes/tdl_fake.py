@@ -1,6 +1,7 @@
 """Stand-in for tdl in tests. Implements `up` and `chat export` against a JSON file (FAKE_TDL_STATE).
-Output shape follows tdl v0.20.4 app/chat/export.go; the --raw size path is osc's M0 guess."""
+Output shape matches a real tdl v0.20.4 export (tests/fixtures/export_real.json)."""
 import argparse
+import csv
 import html
 import json
 import os
@@ -30,12 +31,15 @@ if args[:1] == ["up"]:
     p.add_argument("-p")
     p.add_argument("--caption")
     a = p.parse_args(args[1:])
-    if os.environ.get("FAKE_TDL_FAIL_UP") and os.environ["FAKE_TDL_FAIL_UP"] in a.p:
+    path = next(csv.reader([a.p]))[0]  # real tdl reads -p as CSV: an unquoted comma splits the path
+    if not os.path.isfile(path):
+        sys.exit(f"GetFileAttributesEx {path}: The system cannot find the file specified.")
+    if os.environ.get("FAKE_TDL_FAIL_UP") and os.environ["FAKE_TDL_FAIL_UP"] in path:
         sys.exit("upload failed: simulated network error")
     state = load()
     state["messages"].append({
-        "id": state["next_id"], "topic": a.topic, "file": os.path.basename(a.p),
-        "size": os.path.getsize(a.p), "text": html.unescape(json.loads(a.caption)),
+        "id": state["next_id"], "topic": a.topic, "file": os.path.basename(path),
+        "size": os.path.getsize(path), "text": html.unescape(json.loads(a.caption)),
     })
     state["next_id"] += 1
     save(state)

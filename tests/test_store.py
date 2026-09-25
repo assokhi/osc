@@ -54,12 +54,12 @@ class StoreTest(unittest.TestCase):
 
     def test_upload_verify_free(self):
         a = self.make("2019/tax form.pdf")
-        b = self.make("R&D notes 📄 ünï.txt", b"x" * 50)  # T-20: & (HTML-escaped), emoji, unicode survive
+        b = self.make("R&D notes, 📄 ünï.txt", b"x" * 50)  # T-20: &, comma (tdl -p is CSV), emoji, unicode
         self.assertEqual(self.osc("add", str(self.docs), "--kind", "docs")[0], 0)
         code, out = self.osc("sync")
         self.assertEqual(code, 0, out)
         captions = sorted(m["text"] for m in self.remote())
-        self.assertEqual(captions, ["Docs/2019/tax form.pdf", "Docs/R&D notes 📄 ünï.txt"])
+        self.assertEqual(captions, ["Docs/2019/tax form.pdf", "Docs/R&D notes, 📄 ünï.txt"])
         self.assertTrue(a.exists() and b.exists(), "plain sync must not delete anything")
 
         code, out = self.osc("sync", "--free", "--yes")
@@ -118,7 +118,7 @@ class StoreTest(unittest.TestCase):
         big = self.make("big.bin", b"y" * 100)
         self.osc("add", str(self.docs), "--kind", "docs")
         with mock.patch.object(pipeline, "TG_LIMIT", 99):
-            code, out = self.osc("sync", "--free", "--yes")
+            _code, out = self.osc("sync", "--free", "--yes")
         self.assertTrue(e.exists() and big.exists())
         self.assertEqual(self.remote(), [])
         self.assertIn("over 2 GB", out)
@@ -178,9 +178,8 @@ class StoreTest(unittest.TestCase):
     def test_second_run_is_locked_out(self):
         self.make("a.pdf")
         self.osc("add", str(self.docs), "--kind", "docs")
-        with cli._run_lock():
-            with self.assertRaises(SystemExit):
-                self.osc("sync")
+        with cli._run_lock(), self.assertRaises(SystemExit):
+            self.osc("sync")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,7 @@ def _tdl() -> list[str]:
 
 def _run(args: list[str]) -> str:
     try:
-        p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     except FileNotFoundError:
         raise ToolError(f"{args[0]} not found. Is it installed and on PATH? (see tools.lock)") from None
     if p.returncode != 0:
@@ -36,7 +36,8 @@ def caption_expr(text: str) -> str:
 def upload(chat: str, topic: int, path: str, caption: str) -> None:
     # No --rm (osc alone decides deletes) and no --photo (keep original bytes).
     # ponytail: one tdl process per file; batch several -p per call if M0 shows startup cost matters
-    _run(_tdl() + ["up", "-c", chat, "--topic", str(topic), "-p", path, "--caption", caption_expr(caption)])
+    # tdl parses -p as CSV, so a comma would split the path; Windows paths can't contain '"'.
+    _run(_tdl() + ["up", "-c", chat, "--topic", str(topic), "-p", f'"{path}"', "--caption", caption_expr(caption)])
 
 
 def export(chat: str, topic: int) -> dict[int, dict]:
@@ -53,7 +54,7 @@ def export(chat: str, topic: int) -> dict[int, dict]:
 def raw_size(raw) -> int | None:
     """File size from tdl's --raw message (gotd tg.Message as JSON).
     Unknown shape -> None, which osc treats as 'not verified' (never deletes on a guess)."""
-    # Path verified against a real `tdl chat export --raw` capture; locked by tests/test_contract.py.
+    # Verified against a real export (docs/runbook-manual.md); locked by tests/fixtures/export_real.json.
     try:
         size = raw["Media"]["Document"]["Size"]
     except (KeyError, TypeError):

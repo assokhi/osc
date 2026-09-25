@@ -13,6 +13,9 @@ log = logging.getLogger("osc")
 
 
 def main(argv=None) -> int:
+    # Piped/scheduled output uses the ANSI code page; one odd filename must not crash a sync.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     p = argparse.ArgumentParser(prog="osc", description="Personal media & document store on Telegram.")
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add", help="add a folder to store")

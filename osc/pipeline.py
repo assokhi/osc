@@ -10,7 +10,7 @@ log = logging.getLogger("osc")
 
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
 JUNK = {"desktop.ini", "thumbs.db", ".ds_store"}
-SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.I)
+SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
 
 
 def caption_for(path: str, source: str) -> str:
@@ -73,7 +73,7 @@ def upload_new(db, cfg: dict) -> tuple[int, int]:
         except tools.ToolError as e:
             failed += 1
             log.error("upload failed for %s: %s", row["path"], e)
-            print(f"  x   {cap}: {str(e).splitlines()[0]}")
+            print(f"  x   {cap}: {str(e).splitlines()[-1].strip()}")
     return uploaded, failed
 
 
