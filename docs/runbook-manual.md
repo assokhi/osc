@@ -53,3 +53,14 @@ mpv --save-position-on-quit http://127.0.0.1:8765/3933153761/<msg>
 - Played to end of file → **file deleted**. So "resume file exists ⇒ unfinished" holds (as assumed in 03-backend, "Play").
 - Fixed port 8765 keeps the URL, and therefore the resume file, stable across sessions.
 - Stopping tdl frees the port immediately (checked with `Get-NetTCPConnection`).
+
+## A0 — app spike (2026-09-26)
+
+| Check | Result | Consequence for the app |
+|---|---|---|
+| QR login through a pipe | ✅ `tdl login -T qr` prints the QR as plain half-block text (`█▀▄`), no console needed. On expiry (~30 s) it prints `ESC[A` (cursor up) × lines and redraws. | Show the text after the last redraw in a monospace `<pre>`. Test with `-n spike` so the real session is untouched. |
+| Two-step password | ❌ in-app: tdl asks via `survey` (`Enter 2FA Password:`), which needs a real console; piped stdin fails at once with `Incorrect function.` | If output mentions `2FA`, open a visible console window running `tdl login -T qr`: scan again, type the password there. |
+| Embeddable Python | ✅ 3.14.7 (`python-3.14.7-embed-amd64.zip`, SHA-256 `d297e5ff…6ab1f15`, matches python.org). All 16 tests pass. | Ship 3.14 (3.12 gets no more Windows binaries). `python314._pth` lists `python314.zip`, `.` and the app folder. CI adds 3.14. |
+| Edge app window | ✅ `msedge --app=<url> --user-data-dir=<own profile> --no-first-run` opens in 0.6 s; a separate profile = separate process that exits (rc 0) when the window closes; nothing left running. Profile ≈ 22 MB. | No heartbeat: the server waits for the Edge process. Token + `Host` check refused a request without the token. |
+| Clock check without NTP | ✅ HTTPS `Date` header: telegram.org +0.2 s, google.com +0.6 s, api.github.com +7.8 s (cached). | Median of 3 sites; warn above 60 s (Telegram rejects beyond ~300 s). |
+| install.ps1 on a clean account | Moved to A1: needs the real script. | A1 DoD includes a run on a second Windows user account. |
