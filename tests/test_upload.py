@@ -30,14 +30,22 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(pipeline.clean_folder(" Taxes\\2025//Q1 "), "Taxes/2025/Q1")
         self.assertEqual(pipeline.clean_folder("../../.."), "")
         self.assertEqual(pipeline.caption("doc", "a.pdf"), "/a.pdf")
+        self.assertEqual([pipeline.clean_category(x) for x in (" Anime ", "web_series", "#Holly-wood!!", "हिंदी फ़िल्में",
+                                                               "x" * 40, "../..", None)],
+                         ["Anime", "web series", "Holly wood", "हिंदी फ़िल्में", "x" * 30, "", ""])
+        self.assertEqual(pipeline.caption("movie", "n.mkv", title="Naruto", tags=("Web Series",)), "Naruto\nn.mkv\n#Web_Series")
         for kind, cap, want in (
             ("doc", "Taxes/2025/a & b.pdf", {"folder": "Taxes/2025", "name": "a & b.pdf"}),
             ("doc", "/top.pdf", {"folder": "", "name": "top.pdf"}),
             ("doc", "Scan - application/pdf", {"folder": "", "name": "file.bin"}),  # uploaded outside osc
-            ("movie", "Dune (2021)\nDune.2021.mkv", {"title": "Dune", "year": 2021, "name": "Dune.2021.mkv"}),
-            ("movie", "Home video\nclip.mp4", {"title": "Home video", "year": None, "name": "clip.mp4"}),
+            ("movie", "Dune (2021)\nDune.2021.mkv", {"title": "Dune", "year": 2021, "name": "Dune.2021.mkv", "tags": []}),
+            ("movie", "Home video\nclip.mp4", {"title": "Home video", "year": None, "name": "clip.mp4", "tags": []}),
             ("movie", "Tom.And.Jerry.2006.720P - video/matroska",
-             {"title": "Tom And Jerry", "year": 2006, "name": "Tom.And.Jerry.2006.720P"}),
+             {"title": "Tom And Jerry", "year": 2006, "name": "Tom.And.Jerry.2006.720P", "tags": []}),
+            ("movie", "Naruto (2002)\nNaruto.mkv\n#Web_Series #Anime #Anime",
+             {"title": "Naruto", "year": 2002, "name": "Naruto.mkv", "tags": ["Web Series", "Anime"]}),
+            ("movie", "Sholay (1975)\nSholay.mkv\n#हिंदी_फ़िल्में",
+             {"title": "Sholay", "year": 1975, "name": "Sholay.mkv", "tags": ["हिंदी फ़िल्में"]}),
         ):
             self.assertEqual(pipeline.describe(kind, 7, {"text": cap, "name": "file.bin"}), want, cap)
 
@@ -147,6 +155,20 @@ class CatalogTest(UploadCase):
         self.state.write_text(json.dumps({"next_id": 9, "messages": []}), encoding="utf-8")  # deleted in Telegram
         pipeline.refresh(db, self.cfg)
         self.assertEqual(index.counts(db), {})
+
+    def test_categories_filter_and_count(self):
+        for name, cat in (("Naruto.mkv", "Anime"), ("Heat.1995.mkv", "Hollywood"), ("Akira.1988.mkv", "Anime"),
+                          ("Clip.mp4", "")):
+            app.pipeline.upload(self.cfg, app._job({"path": str(self.make(name, name.encode())), "kind": "movie",
+                                                    "category": cat}, False))
+        a = app.App()
+        a.refresh({"force": 1})
+        self.assertEqual(a.movies({})["categories"], [{"name": "Anime", "count": 2}, {"name": "Hollywood", "count": 1}])
+        self.assertEqual(sorted(m["title"] for m in a.movies({"category": "anime"})["items"]), [],
+                         "names are exact (as listed), not case-folded")
+        self.assertEqual(sorted(m["title"] for m in a.movies({"category": "Anime"})["items"]), ["Akira", "Naruto"])
+        self.assertEqual([m["title"] for m in a.movies({"category": ""})["items"]], ["Clip"])
+        self.assertEqual(next(m for m in a.movies({})["items"] if m["title"] == "Heat")["tags"], ["Hollywood"])
 
     def test_app_queue_uploads_then_lists(self):
         a = app.App()

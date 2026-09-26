@@ -129,27 +129,16 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .content.cinema { background: #0e0e10; color: #f2f2f4; }
 .cinema .muted { color: #9a9aa3; }
 .cinema .empty h2 { color: #f2f2f4; }
-.hero { position: relative; height: 52vh; min-height: 340px; max-height: 560px; display: flex; align-items: flex-end;
-  padding: 0 48px 42px; background-size: cover; background-position: center 30%; }
-.hero::before { content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(14,14,16,.94) 0%, rgba(14,14,16,.55) 45%, rgba(14,14,16,0) 78%),
-              linear-gradient(0deg, #0e0e10 0%, rgba(14,14,16,0) 42%); }
-.hero > div { position: relative; max-width: 580px; }
-.hero .kicker { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #c9c9d1; margin: 0 0 12px; }
-.hero h1 { font: 700 44px/1.08 var(--display); margin: 0 0 10px; text-shadow: 0 2px 22px rgba(0,0,0,.5); }
-.hero .meta { color: #c9c9d1; margin: 0 0 18px; }
-.hero .progress2 { height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); margin: -6px 0 18px; max-width: 320px; }
-.hero .progress2 > i { display: block; height: 100%; border-radius: 2px; background: #e50914; }
-.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.btn.play { background: #fff; color: #111; border-color: #fff; height: 42px; padding: 0 22px; font-size: 15px; font-weight: 600; }
-.btn.play:hover { background: #e6e6e6; }
-.btn.ghost { background: rgba(120,120,128,.38); color: #fff; border-color: transparent; height: 42px; padding: 0 18px; }
-.btn.ghost:hover { background: rgba(120,120,128,.55); }
 .shelf { padding: 10px 48px 26px; }
-.shelf h2 { font: 600 18px var(--display); margin: 0 0 12px; color: #f2f2f4; }
+.shelf h2 { font: 600 18px var(--display); margin: 0; color: #f2f2f4; }
+.shelf header { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; }
+.shelf header .count { color: #9a9aa3; font-size: 13px; }
+.seeall { margin-left: auto; border: 0; background: none; color: #c9c9d1; cursor: pointer; font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; }
+.seeall:hover { color: #fff; background: rgba(255,255,255,.08); }
+.cinema-top { padding-top: 24px; }
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 280px); gap: 14px; overflow-x: auto; padding: 6px 4px 10px; }
 .cinema .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 24px 14px; padding: 6px 4px; }
-.card { position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 8px; }
+.card { align-self: start; display: block; position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 8px; }
 .card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #1c1c20;
   transition: transform .18s ease, box-shadow .18s ease; }
 .card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -169,7 +158,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
 .card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
 @media (prefers-reduced-motion: reduce) { .card .pic, .card .playicon { transition: none; } .card:hover .pic { transform: none; } }
-@media (max-width: 720px) { .hero { padding: 0 18px 28px; } .hero h1 { font-size: 30px; } .shelf { padding: 8px 16px 20px; } }
+@media (max-width: 720px) { .shelf { padding: 8px 16px 20px; } }
 
 /* settings: grouped inset rows */
 .group { background: var(--side); border-radius: 12px; margin: 8px 0 22px; overflow: hidden; }
@@ -257,7 +246,8 @@ const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "nu
 
 let sel = new Map();  // selected ids -> names
 let selecting = false;  // Delete… pressed: tick boxes shown
-let S = {}, V = {name: "docs", folder: "", q: "", page: 1}, topFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
+let topCats = [];  // movie categories: [{name, count}]
+let S = {}, V = {name: "docs", folder: "", q: "", page: 1, cat: null}, topFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
@@ -402,16 +392,19 @@ function sidebar() {
   $("navlist").innerHTML = `
     <button class="nav" data-go="docs|"${cur("docs", "")}>${icon("doc")}<span>Documents</span></button>
     ${topFolders.map(f => `<button class="nav sub" data-go="docs|${esc(f)}"${cur("docs", f)}>${icon("folder")}<span>${esc(f)}</span></button>`).join("")}
-    <button class="nav" data-go="movies|"${cur("movies")}>${icon("film")}<span>Movies</span></button>
+    <button class="nav" data-go="movies|"${V.name === "movies" && V.cat == null && !V.q ? ' aria-current="page"' : ""}>${icon("film")}<span>Movies</span></button>
+    ${topCats.map(c => `<button class="nav sub" data-cat="${esc(c.name)}"${V.name === "movies" && V.cat === c.name ? ' aria-current="page"' : ""}>${icon("film")}<span>${esc(c.name)}</span></button>`).join("")}
     <div class="sect">osc</div><button class="nav" data-go="settings|"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
   $("navlist").querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
     const [name, folder] = b.dataset.go.split("|");
-    go({name, folder, q: "", page: 1});
+    go({name, folder, q: "", page: 1, cat: null});
   });
+  $("navlist").querySelectorAll("[data-cat]").forEach(b => b.onclick = () => go({name: "movies", q: "", cat: b.dataset.cat}));
 }
 
 function toolbar() {
   const crumbs = V.name === "docs" ? [["Documents", ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
+    : V.name === "movies" && V.cat != null ? [["Movies", "__movies"], [V.cat || "Other", ""]]
     : [[{movies: "Movies", settings: "Settings"}[V.name], ""]];
   const job = ups.jobs, active = job.filter(j => !["done", "failed", "cancelled"].includes(j.state)), finished = job.length - active.length;
   $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
@@ -425,7 +418,10 @@ function toolbar() {
       <button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
     ${V.name !== "settings" ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : `${icon("trash")}Delete…`}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
-  $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => V.name === "docs" && go({...V, folder: b.dataset.f, q: "", page: 1}));
+  $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
+    if (b.dataset.f === "__movies") return go({name: "movies", cat: null, q: ""});
+    if (V.name === "docs") go({...V, folder: b.dataset.f, q: "", page: 1});
+  });
   const q = $("q");
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => go({...V, q: q.value.trim(), page: 1}, true), 250); }; }
   if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
@@ -435,7 +431,8 @@ function toolbar() {
 }
 
 async function go(v, keepFocus) {
-  if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)) { sel.clear(); selecting = false; }
+  if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
+      || (v.cat !== undefined && v.cat !== V.cat)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
   $("content").classList.toggle("cinema", V.name === "movies");
   clearTimeout(movieTimer);
@@ -451,6 +448,7 @@ async function refreshFromTelegram(force) {
   catch (e) { $("banner").innerHTML = `<div class="banner bad">Couldn't update the list from Telegram: ${esc(e.message)}</div>`; }
   updating = false;
   topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders;
+  topCats = (await api("/api/movies").catch(() => ({categories: topCats}))).categories;
   S = await api("/api/state").catch(() => S);
   if (V.name !== "settings") go(V); else { sidebar(); toolbar(); }
 }
@@ -612,44 +610,47 @@ function card(m) {
     ${m.resume ? `<div class="sub">Resume at ${fmtTime(m.resume)}${m.duration ? ` · ${fmtLen(Math.max(0, m.duration - m.resume))} left` : ""}</div>` : ""}</button>`;
 }
 
-function hero(m) {
-  return `<section class="hero" style="${m.poster ? `background-image:url('${posterSrc(m)}')` : art(titleOf(m))}">
-    <div><p class="kicker">${m.playing ? "Now playing" : m.resume ? "Continue watching" : "Recently added"}</p><h1>${esc(titleOf(m))}</h1>
-      <p class="meta">${[m.year, m.duration && fmtLen(m.duration), m.size].filter(Boolean).map(esc).join(" · ")}</p>
-      ${pctOf(m) ? `<div class="progress2"><i style="width:${pctOf(m)}%"></i></div>` : ""}
-      <div class="hero-actions"><button class="btn play" id="hplay" ${m.playing ? "disabled" : ""}>${PLAY.replace('aria-hidden', 'style="width:16px;height:16px;fill:#111" aria-hidden')}
-        ${m.playing ? "Playing" : m.resume ? `Resume from ${fmtTime(m.resume)}` : "Play"}</button>
-        <button class="btn ghost" id="hdl">${icon("down")}Download</button></div></div></section>`;
+function row(title, items, cat) {
+  return `<section class="shelf"><header><h2>${esc(title)}</h2><span class="count">${items.length}</span>
+    ${cat !== undefined && items.length > 4 ? `<button class="seeall" data-see="${esc(cat)}">See all ›</button>` : ""}</header>
+    <div class="rail">${items.map(card).join("")}</div></section>`;
 }
 
 async function moviesView() {
   const c = $("content");
   let d;
-  try { d = await api("/api/movies?" + qs({q: V.q})); }
+  try { d = await api("/api/movies"); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "movies") return;
+  topCats = d.categories;
+  sidebar();
+  const q = V.q.toLowerCase();
   shelf = d.items;
-  if (!d.items.length) {
+  const list = d.items.filter(m => (!q || (titleOf(m) + " " + m.name).toLowerCase().includes(q))
+    && (V.cat == null || (V.cat === "" ? !m.tags.length : m.tags.includes(V.cat))));
+  if (!list.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No movies match “${esc(V.q)}”</h2></div>`
+      : V.cat != null ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(V.cat || "Other")} yet</h2><p>Choose this category when you upload a movie.</p></div>`
       : `<div class="empty">${icon("film")}<h2>No movies yet</h2><p>Upload .mp4 or .mkv files and choose Movies.</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
     if ($("emptyup")) $("emptyup").onclick = startUpload;
+    $("pager").innerHTML = "";
     return;
   }
-  if (!V.q && d.items.some(m => !m.poster) && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
-  const cont = d.items.filter(m => m.resume != null).sort((a, b) => b.resumed_at - a.resumed_at);
-  const top = !V.q && !selecting ? (d.items.find(m => m.playing) || cont[0] || d.items[0]) : null;
+  if (d.items.some(m => !m.poster) && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
   const y = c.scrollTop;
-  c.innerHTML = `${top ? hero(top) : ""}
-    ${cont.length && !V.q ? `<section class="shelf"><h2>Continue watching</h2><div class="rail">${cont.map(card).join("")}</div></section>` : ""}
-    <section class="shelf"${top ? "" : ' style="padding-top:26px"'}><h2>${V.q ? `Results for “${esc(V.q)}”` : "All movies"}</h2>
-      <div class="grid">${d.items.map(card).join("")}</div></section>
-    ${d.poster_error && !d.posters_running ? `<p class="muted shelf" style="font-size:12.5px">Some posters couldn't be made: ${esc(d.poster_error)}</p>` : ""}`;
-  c.scrollTop = y;
-  if (top) {
-    $("hplay").onclick = () => playMovie(top);
-    $("hdl").onclick = () => download(top.id, top.name);
+  if (V.q || V.cat != null) {  // one grid: a search, or one category from the sidebar / See all
+    c.innerHTML = `<section class="shelf cinema-top"><header><h2>${V.q ? `Results for “${esc(V.q)}”` : esc(V.cat || "Other")}</h2>
+      <span class="count">${list.length}</span></header><div class="grid">${list.map(card).join("")}</div></section>`;
+  } else {
+    const cont = list.filter(m => m.resume != null).sort((a, b) => b.resumed_at - a.resumed_at);
+    const other = list.filter(m => !m.tags.length);
+    c.innerHTML = `<div class="cinema-top">${cont.length ? row("Continue watching", cont) : ""}
+      ${d.categories.map(cat => row(cat.name, list.filter(m => m.tags.includes(cat.name)), cat.name)).join("")}
+      ${other.length ? row(d.categories.length ? "Other" : "All movies", other, "") : ""}</div>`;
   }
+  c.scrollTop = y;
+  c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see}));
   c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
     const m = shelf.find(x => x.id === +b.dataset.movie);
     if (!selecting) return playMovie(m);
@@ -657,6 +658,7 @@ async function moviesView() {
     c.querySelectorAll(`[data-movie="${m.id}"]`).forEach(x => { x.classList.toggle("picked", sel.has(m.id)); x.querySelector(".pick").checked = sel.has(m.id); });
     selbar();
   });
+  if (d.poster_error && !d.posters_running) c.insertAdjacentHTML("beforeend", `<p class="muted shelf" style="font-size:12.5px">Some posters couldn't be made: ${esc(d.poster_error)}</p>`);
   $("pager").innerHTML = '<div id="selbar"></div>';
   selbar();
   if (d.posters_running || d.items.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "movies") moviesView(); }, 3000);
@@ -773,8 +775,19 @@ function uploadSheet(files) {
     row.querySelector(".dest").innerHTML = f.kind === "doc"
       ? `<label class="sr" for="fo${row.dataset.i}">Folder</label><input class="f" id="fo${row.dataset.i}" list="folderlist" placeholder="Folder (optional)" value="${esc(f.folder)}" style="width:240px">`
       : `<label class="sr" for="ti${row.dataset.i}">Title</label><input class="f" id="ti${row.dataset.i}" placeholder="Title" value="${esc(f.title)}" style="width:260px">
-         <label class="sr" for="yr${row.dataset.i}">Year</label><input class="f" id="yr${row.dataset.i}" placeholder="Year" inputmode="numeric" value="${f.year || ""}" style="width:80px">`;
+         <label class="sr" for="yr${row.dataset.i}">Year</label><input class="f" id="yr${row.dataset.i}" placeholder="Year" inputmode="numeric" value="${f.year || ""}" style="width:80px">
+         <label class="sr" for="ca${row.dataset.i}">Category</label><select class="f" id="ca${row.dataset.i}">
+           <option value="">No category</option>${topCats.map(c => `<option ${c.name === f.category ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
+           ${f.category && !topCats.some(c => c.name === f.category) ? `<option selected>${esc(f.category)}</option>` : ""}
+           <option value="__new">New category…</option></select>`;
     const inp = row.querySelectorAll("input");
+    const ca = row.querySelector("select");
+    if (ca) ca.onchange = () => {
+      if (ca.value !== "__new") return f.category = ca.value;
+      const name = (prompt("Name of the new category (for example Anime, Hollywood, Documentaries):") || "").trim();
+      f.category = name.slice(0, 30);
+      dest(row, f);
+    };
     inp.forEach(x => x.oninput = () => { if (x.id.startsWith("fo")) f.folder = x.value; if (x.id.startsWith("ti")) f.title = x.value;
       if (x.id.startsWith("yr")) f.year = x.value.trim() ? (+x.value || null) : null; });
   };
@@ -794,7 +807,7 @@ function uploadSheet(files) {
     const send = scrim.querySelector("#send"); send.disabled = true;
     try {
       await api("/api/upload", {remove_local: scrim.querySelector("#rm").checked, files: ok.map(f => ({path: f.path, kind: f.kind,
-        folder: f.folder, ...(f.kind === "movie" ? {title: f.title, year: f.year} : {})}))});
+        folder: f.folder, ...(f.kind === "movie" ? {title: f.title, year: f.year, category: f.category || ""} : {})}))});
     } catch (e) { send.disabled = false; return alert(e.message); }
     close(); say(`Uploading ${plural(ok.length, "file")}.`); pollUploads(true);
   };

@@ -228,13 +228,16 @@ class App:
     def movies(self, q) -> dict:
         """The shelf: each movie with its poster, length, resume point and whether it's playing now."""
         chat, out = config.load()["tg_chat"], []
-        for r in index.movies(self._db(), str(q.get("q", "")).strip()[:100]):
+        cat = q.get("category")
+        cat = None if cat is None else pipeline.clean_category(cat)
+        for r in index.movies(self._db(), str(q.get("q", "")).strip()[:100], cat):
             mid, meta = r["msg_id"], self._meta(r["msg_id"])
             res = tools.resume_point(self.watch_later, self._url(chat, mid))
             out.append({**_item(r), "poster": (self.posters / f"{mid}.jpg").is_file(), "duration": meta.get("duration"),
                         "resume": res[0] if res else None, "resumed_at": res[1] if res else None,
                         "playing": self.player_msg == mid and self._playing()})
-        return {"items": out, "posters_running": self._poster_worker is not None, "poster_error": self.poster_error}
+        return {"items": out, "categories": index.categories(self._db()),
+                "posters_running": self._poster_worker is not None, "poster_error": self.poster_error}
 
     def _url(self, chat: str, mid: int) -> str:
         return f"http://127.0.0.1:{self.stream.port}/{chat}/{mid}"  # fixed port: resume files stay valid
@@ -505,7 +508,8 @@ def _int(v, default: int) -> int:
 def _item(r) -> dict:
     return {"id": r["msg_id"], "name": r["name"], "folder": r["folder"], "title": r["title"], "year": r["year"],
             "size": pipeline.human(r["size"] or 0), "ext": Path(r["name"]).suffix.lower().lstrip("."),
-            "date": r["date"], "view": VIEW.get(Path(r["name"]).suffix.lower().lstrip("."), (None,))[0]}
+            "date": r["date"], "view": VIEW.get(Path(r["name"]).suffix.lower().lstrip("."), (None,))[0],
+            "tags": [c for c in r["tags"].split("|") if c]}
 
 
 def _job(f, remove_local: bool) -> dict:
@@ -526,7 +530,8 @@ def _job(f, remove_local: bool) -> dict:
         title = " ".join(str(f.get("title", "")).split())[:200] or parsed_title
         year = f.get("year", parsed_year)  # not sent: from the name; sent empty: the person cleared it
         year = year if isinstance(year, int) and not isinstance(year, bool) and 1880 <= year <= 2100 else None
-        cap = pipeline.caption("movie", p.name, title=title, year=year)
+        cat = pipeline.clean_category(f.get("category"))
+        cap = pipeline.caption("movie", p.name, title=title, year=year, tags=(cat,) if cat else ())
     else:
         raise ValueError("Choose Documents or Movies for each file.")
     return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap,

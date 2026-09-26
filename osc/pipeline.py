@@ -1,6 +1,7 @@
 """Upload and catalog: what osc puts on Telegram, and the list it keeps of it (docs/plan 09)."""
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 from osc import index, tools
@@ -49,11 +50,21 @@ def clean_folder(folder: str) -> str:
     return "/".join(p for p in parts if p)
 
 
-def caption(kind: str, name: str, folder: str = "", title: str = "", year: int | None = None) -> str:
-    """Documents: 'Folder/Sub/name.ext' ('/name.ext' at the top). Movies: 'Title (Year)' + a line with the file name."""
+def clean_category(name) -> str:
+    """Trust boundary: a category typed in the page. Letters (with their accents and vowel signs, e.g. Hindi),
+    digits and single spaces, at most 30 characters."""
+    kept = "".join(c if unicodedata.category(c)[0] in "LNM" else " " for c in str(name or ""))
+    return " ".join(kept.split())[:30].strip()
+
+
+def caption(kind: str, name: str, folder: str = "", title: str = "", year: int | None = None,
+            tags: tuple[str, ...] = ()) -> str:
+    """Documents: 'Folder/Sub/name.ext' ('/name.ext' at the top). Movies: 'Title (Year)', a line with the file name,
+    and optionally a line of hashtags ('#Web_Series'): searchable in the Telegram app too (docs/plan 09, G-11)."""
     if kind == "doc":
         return f"{folder}/{name}" if folder else f"/{name}"
-    return f"{title} ({year})\n{name}" if year else f"{title}\n{name}"
+    head = f"{title} ({year})\n{name}" if year else f"{title}\n{name}"
+    return head + ("\n" + " ".join("#" + t.replace(" ", "_") for t in tags) if tags else "")
 
 
 def describe(kind: str, msg_id: int, m: dict) -> dict:
@@ -67,11 +78,14 @@ def describe(kind: str, msg_id: int, m: dict) -> dict:
         return {"folder": "", "name": fallback}
     first, _, rest = text.partition("\n")
     if rest:
+        name, _, tagline = rest.partition("\n")
         m2 = re.fullmatch(r"(.+?) \((\d{4})\)", first.strip())
-        return {"title": m2[1] if m2 else first.strip(), "year": int(m2[2]) if m2 else None, "name": rest.strip()}
+        tags = list(dict.fromkeys(t.replace("_", " ") for t in re.findall(r"#([^\s#]+)", tagline)))
+        return {"title": m2[1] if m2 else first.strip(), "year": int(m2[2]) if m2 else None, "name": name.strip(),
+                "tags": tags}
     name = TDL_CAPTION.sub("", first).strip() or fallback
     title, year = parse_title(name)
-    return {"title": title, "year": year, "name": name}
+    return {"title": title, "year": year, "name": name, "tags": []}
 
 
 def refresh(db, cfg: dict, wait: float = tools.LONG) -> None:

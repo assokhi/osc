@@ -14,7 +14,8 @@ create table if not exists items (
     title   text,
     year    integer,
     size    integer,
-    date    integer
+    date    integer,
+    tags    text not null default ''
 );
 create index if not exists items_by_folder on items (kind, folder, name);
 """
@@ -25,6 +26,9 @@ def connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
+    cols = {r[1] for r in db.execute("pragma table_info(items)")}
+    if cols and "tags" not in cols:  # catalog from before categories: it's rebuilt from Telegram anyway
+        db.execute("drop table items")
     db.executescript(SCHEMA)
     return db
 
@@ -34,9 +38,10 @@ def replace_topic(db, topic: int, kind: str, rows: list[dict]) -> None:
     with db:
         db.execute("delete from items where topic = ?", (topic,))
         db.executemany(
-            "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date) "
-            "values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date)",
-            [{"folder": "", "title": None, "year": None, "size": None, "date": None, **r, "topic": topic, "kind": kind}
+            "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date, tags) "
+            "values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date, :tags)",
+            [{"folder": "", "title": None, "year": None, "size": None, "date": None, **r, "topic": topic, "kind": kind,
+              "tags": "".join(f"|{c}" for c in r.get("tags", [])) + ("|" if r.get("tags") else "")}
              for r in rows])
 
 
@@ -67,9 +72,23 @@ def subfolders(db, folder: str) -> list[str]:
     return sorted(out, key=str.lower)
 
 
-def movies(db, search: str) -> list[sqlite3.Row]:
-    return db.execute("select * from items where kind = 'movie' and (title like ? or name like ?) "
-                      "order by msg_id desc", (f"%{search}%", f"%{search}%")).fetchall()
+def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
+    """Newest first. category: a name ('Anime'), '' for movies without one, None for all."""
+    where, args = "kind = 'movie' and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
+    if category == "":
+        where += " and tags = ''"
+    elif category is not None:
+        where, args = where + " and instr(tags, ?) > 0", [*args, f"|{category}|"]
+    return db.execute(f"select * from items where {where} order by msg_id desc", args).fetchall()
+
+
+def categories(db) -> list[dict]:
+    """Every movie category with how many movies have it, by name."""
+    count: dict[str, int] = {}
+    for (tags,) in db.execute("select tags from items where kind = 'movie' and tags != ''"):
+        for c in tags.strip("|").split("|"):
+            count[c] = count.get(c, 0) + 1
+    return [{"name": c, "count": n} for c, n in sorted(count.items(), key=lambda x: x[0].lower())]
 
 
 def in_folder(db, folder: str) -> list[sqlite3.Row]:
