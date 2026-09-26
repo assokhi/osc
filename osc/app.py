@@ -140,6 +140,10 @@ class App:
                 "total": total, "subfolders": [] if search else index.subfolders(db, folder),
                 "items": [_item(r) for r in rows]}
 
+    def folder_count(self, q) -> dict:
+        folder = pipeline.clean_folder(str(q.get("folder", "")))
+        return {"folder": folder, "count": len(index.in_folder(self._db(), folder)) if folder else 0}
+
     def folders(self, _q=None) -> dict:
         return {"folders": index.subfolders(self._db(), "")}
 
@@ -245,6 +249,28 @@ class App:
             except (pipeline.UploadError, tools.ToolError, OSError) as e:
                 job["state"], job["error"] = "failed", str(e).splitlines()[-1].strip()
 
+    def delete(self, body) -> dict:
+        """Delete from Telegram: listed files (ids), or a documents folder with its subfolders. Only messages that
+        are in osc's catalog can be deleted, so topics and other messages in the group are never touched."""
+        db = self._db()
+        if "folder" in body:
+            folder = pipeline.clean_folder(str(body["folder"]))
+            if not folder:  # '' or something like '..' would mean every top-level document
+                raise ValueError("Choose a folder to delete.")
+            rows = index.in_folder(db, folder)
+        else:
+            ids = body.get("ids")
+            if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+                raise ValueError("Choose files to delete.")
+            rows = [r for r in (index.get(db, i) for i in dict.fromkeys(ids)) if r is not None]
+            if len(rows) != len(set(ids)):
+                raise ValueError("Some of these files aren't in the list any more. Press Refresh.")
+        if not rows:
+            raise ValueError("Nothing to delete.")
+        tools.delete_messages(config.load()["tg_chat"], [r["msg_id"] for r in rows])
+        index.forget(db, [r["msg_id"] for r in rows])
+        return {"deleted": len(rows)}
+
     def download(self, body) -> dict:
         mid = body.get("id")
         row = index.get(self._db(), mid) if isinstance(mid, int) else None
@@ -313,10 +339,11 @@ def _job(f, remove_local: bool) -> dict:
 
 
 GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
-       "/api/docs": App.docs, "/api/folders": App.folders, "/api/movies": App.movies, "/api/uploads": App.uploads_poll}
+       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/uploads": App.uploads_poll}
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
+        "/api/delete": App.delete,
         "/api/reveal": App.reveal}
 
 

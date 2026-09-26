@@ -72,6 +72,17 @@ def movies(db, search: str) -> list[sqlite3.Row]:
                       "order by msg_id desc", (f"%{search}%", f"%{search}%")).fetchall()
 
 
+def in_folder(db, folder: str) -> list[sqlite3.Row]:
+    """Every document in a folder and its subfolders."""
+    return [r for r in db.execute("select * from items where kind = 'doc' and (folder = ? or folder like ?)",
+                                  (folder, f"{folder}/%")) if r["folder"] == folder or r["folder"].startswith(f"{folder}/")]
+
+
+def forget(db, ids: list[int]) -> None:
+    with db:
+        db.executemany("delete from items where msg_id = ?", [(i,) for i in ids])
+
+
 def counts(db) -> dict:
     return {k: {"n": n, "bytes": b or 0} for k, n, b in
             db.execute("select kind, count(*), sum(size) from items group by kind")}

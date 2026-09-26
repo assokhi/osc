@@ -16,6 +16,7 @@ Folder sync (FR-1…FR-5: `osc add`, `osc sync`, a watched folder, a 7-day dry-r
   [G-6], [*View without downloading* (D2): the app relays tdl's stream and marks it inline (tdl sends `Content-Disposition: attachment`); PDFs, images, text, audio and MP4 show in the window. Word/PowerPoint open from a temporary copy that osc deletes.], [Spike 2026-09-26.],
   [G-7], [*Movies gallery* (D3): 16:9 tiles with a frame grabbed by mpv at 10% (2.5 s, straight from the stream, cached); click plays in mpv with resume; *Continue watching* row.], [Spike 2026-09-26: no ffmpeg or poster service needed.],
   [G-8], [Streams run from a *copy of the tdl login* (`--storage path=…`), deleted after, so browsing and uploads keep working while a movie plays.], [Spike 2026-09-26: serve on the copy and `chat ls` on the original ran together.],
+  [G-10], [*Delete from Telegram* in the app (files, a folder with its subfolders, a movie), after a confirmation that says it can't be undone. tdl can't delete, so osc ships a tiny *tdl extension* (`ext/tdl-osc`, Go, built by `release.ps1`, registered by the installer) run as `tdl osc delete`: same login, no bot, no setup. Only ids in osc's catalog can be deleted; one function builds the command (guard test).], [Rejected: a helper bot (setup friction for new users), a second Telegram library reading tdl's login (fragile).],
   [G-9], [Mac-style look: sidebar (Documents with folders, Movies, Settings), toolbar with search and *Upload*, sheets for dialogs; Segoe UI Variable (Apple's font can't ship on Windows).], [Owner's brief.],
 )
 

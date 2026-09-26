@@ -53,7 +53,7 @@
         $aside = Join-Path $Root ('.old-' + [guid]::NewGuid())
         New-Item -ItemType Directory $aside | Out-Null
         $moved = @()
-        foreach ($old in 'python', 'app') {
+        foreach ($old in 'python', 'app', 'extension') {
             if (-not (Test-Path "$Root\$old")) { continue }
             try {
                 Move-Item "$Root\$old" "$aside\$old"
@@ -69,6 +69,10 @@
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }
+
+    # osc's tdl extension: lets osc delete from Telegram with the same login (tdl itself can't delete).
+    & "$Root\tools\tdl.exe" extension install --force "$Root\extension\tdl-osc.exe" *> $null
+    if ($LASTEXITCODE) { Write-Host '  ! Deleting from Telegram inside osc will not work until you run this line again.' }
 
     # Start Menu entry: typing "osc" in Start opens the app.
     $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'osc.lnk'))

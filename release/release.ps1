@@ -37,6 +37,14 @@ Expand-Archive $cache "$stage\python"
 # Where the bundled Python looks for code: its stdlib, itself, and ..\app (the osc package).
 Set-Content "$stage\python\python314._pth" "python314.zip`r`n.`r`n..\app" -Encoding ascii
 robocopy "$Repo\osc" "$stage\app\osc" /E /XD __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
+# osc's tdl extension (delete on Telegram), built from ext\tdl-osc against the pinned tdl version.
+if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is needed to build ext\tdl-osc (winget install GoLang.Go): nothing built.' }
+New-Item -ItemType Directory "$stage\extension" | Out-Null
+Push-Location "$Repo\ext\tdl-osc"
+try {
+    go build -trimpath -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
+    if ($LASTEXITCODE) { throw 'Building ext\tdl-osc failed: nothing built.' }
+} finally { Pop-Location }
 Copy-Item "$PSScriptRoot\osc.cmd", "$PSScriptRoot\uninstall.ps1" $stage
 Set-Content "$stage\VERSION" $version -Encoding ascii
 

@@ -22,6 +22,7 @@ if (Get-NetFirewallApplicationFilter -Program $tdl -ErrorAction SilentlyContinue
     }
 }
 
+if (Test-Path $tdl) { & $tdl extension remove osc *> $null }  # osc's delete helper, kept in tdl's folder
 Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'osc.lnk') -ErrorAction SilentlyContinue
 $p = "$([Environment]::GetEnvironmentVariable('Path', 'User'))"
 [Environment]::SetEnvironmentVariable('Path', (($p -split ';') | Where-Object { $_ -and $_ -ne $Root }) -join ';', 'User')

@@ -59,5 +59,11 @@ elif args[:2] == ["chat", "export"]:
          "raw": {"ID": m["id"], "Media": {"Document": {"Size": m["size"]}}}} for m in msgs]}
     with open(a.o, "w", encoding="utf-8") as f:
         json.dump(out, f)
+elif args[:2] == ["osc", "delete"]:  # osc's tdl extension
+    state = load()
+    gone = {int(i) for i in args[3:]}
+    state["messages"] = [m for m in state["messages"] if m["id"] not in gone]
+    save(state)
+    print(f"deleted {len(gone)}")
 else:
     sys.exit(f"tdl_fake: unsupported command {args}")

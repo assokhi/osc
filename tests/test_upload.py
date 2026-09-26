@@ -158,3 +158,28 @@ class CatalogTest(UploadCase):
         self.assertEqual([i["name"] for i in a.docs({"folder": "Inbox"})["items"]], ["x.pdf"])
         self.assertEqual(a.folders()["folders"], ["Inbox"])
         self.assertEqual(os.listdir(self.pc), [], "both PC copies removed after confirmation")
+
+
+class DeleteTest(UploadCase):
+    def setUp(self):
+        super().setUp()
+        for name, folder in (("a.pdf", "Taxes"), ("b.pdf", "Taxes/2025"), ("c.pdf", "Tax"), ("top.pdf", "")):
+            pipeline.upload(self.cfg, app._job({"path": str(self.make(name)), "kind": "doc", "folder": folder}, False))
+        self.a = app.App()
+        self.a.refresh({"force": 1})
+
+    def ids(self, names):
+        return [i["id"] for i in self.a.docs({"q": "."})["items"] if i["name"] in names]
+
+    def test_folder_delete_takes_subfolders_but_not_lookalikes(self):
+        self.assertEqual(self.a.delete({"folder": "Taxes"}), {"deleted": 2})
+        self.assertEqual(sorted(m["text"] for m in self.remote()), ["/top.pdf", "Tax/c.pdf"])
+        self.assertEqual(sorted(i["name"] for i in self.a.docs({"q": "."})["items"]), ["c.pdf", "top.pdf"])
+
+    def test_only_listed_files_and_never_everything(self):
+        for bad in ({"folder": ".."}, {"folder": ""}, {"ids": []}, {"ids": [999]}, {"ids": [True]}, {"ids": "1"}, {}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.a.delete(bad)
+        self.assertEqual(len(self.remote()), 4, "nothing deleted by bad requests")
+        self.assertEqual(self.a.delete({"ids": self.ids({"top.pdf"})}), {"deleted": 1})
+        self.assertEqual(len(self.remote()), 3)

@@ -53,3 +53,23 @@ class ReleasePins(unittest.TestCase):
         self.assertIn(lock["tdl"][1], install)
         self.assertIn(f"/{lock['python'][0]}/python-{lock['python'][0]}-embed-amd64.zip", release)
         self.assertIn(lock["python"][1], release)
+        gomod = (root / "ext" / "tdl-osc" / "go.mod").read_text(encoding="utf-8")
+        self.assertIn(f"github.com/iyear/tdl/extension v{lock['tdl'][0]}", gomod, "rebuild tdl-osc for the pinned tdl")
+
+
+class TelegramDeleteGuard(unittest.TestCase):
+    def test_telegram_deletes_have_one_door(self):
+        """Only tools.delete_messages runs `tdl osc delete`, and only App.delete calls it."""
+        builders, callers = [], []
+        for f in SRC.glob("*.py"):
+            tree = ast.parse(f.read_text(encoding="utf-8"))
+            for fn in ast.walk(tree):
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.List) and [getattr(e, "value", None) for e in node.elts[:2]] == ["osc", "delete"]:
+                        builders.append((f.name, fn.name))
+                    if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "delete_messages":
+                        callers.append((f.name, fn.name))
+        self.assertEqual(set(builders), {("tools.py", "delete_messages")})
+        self.assertEqual(set(callers), {("app.py", "delete")})
