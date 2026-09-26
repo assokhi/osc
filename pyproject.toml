@@ -1,6 +1,6 @@
 [project]
 name = "osc"
-version = "0.1.1"
+version = "0.1.2"
 description = "ani-cli-style personal media & document store on a private Telegram group"
 requires-python = ">=3.12"
 

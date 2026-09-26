@@ -4,248 +4,312 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>osc</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232481cc'/%3E%3Cpath d='M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232481cc'/%3E%3Cpath d='M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z' fill='white'/%3E%3C/svg%3E">
 <style>
+/* Archive look: paper sheets, folder tabs, receipt lines. Bahnschrift (ships with Windows) for labels. */
 :root {
-  --bg: #f5f6f8; --surface: #ffffff; --line: #e1e4e8; --text: #1b1f24; --muted: #5b6470;
-  --accent: #1f6fb2; --accent-text: #ffffff; --ok: #1a7f37; --warn: #9a6700; --bad: #c21f2c;
-  --warn-bg: #fff8e1; --bad-bg: #fdecee; --ok-bg: #e9f7ee; --radius: 12px;
+  --paper: #e9edf2; --sheet: #ffffff; --ink: #16202b; --muted: #5a6877; --rule: #d3dbe4; --tab: #dce3eb;
+  --accent: #2456c5; --accent-ink: #ffffff; --seal: #17784f; --seal-bg: #e5f3eb;
+  --amber: #8a5600; --amber-bg: #fff4d6; --red: #b3261e; --red-bg: #fdecea;
+  --label: "Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI", sans-serif;
+  --display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1216; --surface: #171b21; --line: #2a3038; --text: #e6e8eb; --muted: #9aa3ad;
-    --accent: #4ea3e8; --accent-text: #08131d; --ok: #56d37a; --warn: #e3b341; --bad: #ff7b82;
-    --warn-bg: #2b2410; --bad-bg: #2d1518; --ok-bg: #122419;
+    --paper: #0d1217; --sheet: #151c24; --ink: #e2e8ee; --muted: #93a1af; --rule: #293443; --tab: #1c2531;
+    --accent: #7ba6ff; --accent-ink: #0b1526; --seal: #52c48d; --seal-bg: #10251b;
+    --amber: #e6b44d; --amber-bg: #2a220f; --red: #ff8a80; --red-bg: #2c1614;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text);
-  font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-header { display: flex; align-items: center; gap: 12px; padding: 18px 28px; border-bottom: 1px solid var(--line);
-  background: var(--surface); }
-header svg { width: 34px; height: 34px; flex: none; }
-header h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
-header p { margin: 0; color: var(--muted); font-size: 13px; }
-main { max-width: 780px; margin: 0 auto; padding: 24px 20px 48px; }
-h2 { font-size: 22px; margin: 0 0 6px; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); font: 15px/1.55 var(--body); background: var(--paper); }
+a { color: var(--accent); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* header */
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 28px;
+  background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand svg { width: 28px; height: 28px; }
+.brand b { font: 700 22px/1 var(--display); letter-spacing: .02em; }
+.conn { font: 600 13px/1.2 var(--label); letter-spacing: .04em; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
+.conn.ok::before { background: var(--seal); } .conn.bad { color: var(--red); } .conn.bad::before { background: var(--red); }
+
+main { max-width: 840px; margin: 0 auto; padding: 28px 24px 56px; }
+.eyebrow { font: 600 12.5px/1.2 var(--label); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+h2 { font: 600 30px/1.2 var(--display); margin: 0 0 6px; letter-spacing: -.005em; }
 h2:focus { outline: none; }
-h3 { font-size: 16px; margin: 0 0 10px; }
+h3 { font: 600 12.5px/1.2 var(--label); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 30px 0 12px; }
 p { margin: 0 0 12px; }
 .muted { color: var(--muted); }
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  padding: 20px 22px; margin: 16px 0; }
-.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 18px; flex-wrap: wrap; }
-.steps li { font-size: 13px; color: var(--muted); padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); }
-.steps li[aria-current="step"] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
-.steps li.done::before { content: "✓ "; }
-button, .btn { font: inherit; font-weight: 600; border-radius: 8px; padding: 9px 16px; cursor: pointer;
-  border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+/* folder tabs: the one bold thing */
+.tabs { display: flex; gap: 4px; padding-left: 14px; }
+.tabs button { font: 600 14px/1 var(--label); letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  background: var(--tab); border: 1px solid var(--rule); border-bottom: 0; border-radius: 10px 10px 0 0;
+  padding: 12px 18px 11px; cursor: pointer; position: relative; top: 1px; }
+.tabs button[aria-selected="true"] { background: var(--sheet); color: var(--ink); padding-bottom: 12px; z-index: 1; }
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 30px 34px 34px; }
+.sheet:focus { outline: none; }
+
+/* receipt lines */
+.ledger { margin: 22px 0 6px; max-width: 560px; }
+.line { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; }
+.line i { flex: 1; border-bottom: 2px dotted var(--rule); transform: translateY(-5px); }
+.line b { font: 600 17px/1 var(--display); font-variant-numeric: tabular-nums; }
+.line small { color: var(--muted); font-size: 13px; }
+
+/* controls */
+button { font: 600 14.5px/1 var(--body); border-radius: 8px; padding: 11px 18px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+button.small { padding: 7px 12px; font-size: 13.5px; }
+button.link { border: 0; background: none; color: var(--accent); padding: 4px 0; text-decoration: underline; }
 button:disabled { opacity: .55; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 3px solid var(--accent); outline-offset: 2px; }
-.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
 label { display: block; font-weight: 600; margin-bottom: 6px; }
-input[type=text], select { font: inherit; width: 100%; padding: 9px 11px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-.pathrow { display: flex; gap: 8px; }
-.pathrow input { flex: 1; }
-ul.checks { list-style: none; padding: 0; margin: 0; }
-ul.checks li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-ul.checks li:last-child { border-bottom: 0; }
-.icon { flex: none; width: 22px; text-align: center; font-weight: 700; }
-.ok .icon { color: var(--ok); } .bad .icon { color: var(--bad); } .warn .icon { color: var(--warn); }
-.note { border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; }
-.note.warn { background: var(--warn-bg); } .note.bad { background: var(--bad-bg); } .note.ok { background: var(--ok-bg); }
-.qrbox { background: #fff; color: #000; display: inline-block; padding: 14px; border-radius: 10px; margin: 8px 0; }
-.qrbox pre { margin: 0; font: 10px/1 Consolas, "Cascadia Mono", monospace; letter-spacing: 0; }
-.groups label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; padding: 10px 12px;
-  border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
-.groups input { margin-top: 4px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
-.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
-.tile .n { font-size: 26px; font-weight: 700; line-height: 1.2; }
-.tile .l { color: var(--muted); font-size: 13px; }
-pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 12px 0 0;
-  max-height: 260px; overflow: auto; font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; }
-ul.folders { list-style: none; padding: 0; margin: 0; }
-ul.folders li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0;
-  border-bottom: 1px solid var(--line); word-break: break-all; }
-ul.folders li:last-child { border-bottom: 0; }
-details summary { cursor: pointer; font-weight: 600; }
-details > div { margin-top: 12px; }
-.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent);
-  border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+input[type=text], input[type=search], select { font: inherit; width: 100%; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
+.pathrow { display: flex; gap: 8px; } .pathrow input { flex: 1; }
+.note { border-radius: 8px; padding: 11px 14px; margin: 12px 0 0; }
+.note.warn { background: var(--amber-bg); } .note.bad { background: var(--red-bg); } .note.ok { background: var(--seal-bg); }
+.note ul { margin: 6px 0 0; padding-left: 20px; }
+
+/* progress */
+.progress { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 16px; }
+.phase { font-weight: 600; }
+.bar { height: 6px; border-radius: 3px; background: var(--tab); overflow: hidden; margin: 10px 0 4px; }
+.bar > div { height: 100%; background: var(--accent); transition: width .3s; }
+details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; margin-top: 10px; }
+pre.log { background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; margin: 8px 0 0;
+  max-height: 240px; overflow: auto; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; }
+
+/* lists */
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain > li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0;
+  border-bottom: 1px solid var(--rule); }
+ul.plain > li:last-child { border-bottom: 0; }
+.path { word-break: break-all; }
+ul.checks li { justify-content: flex-start !important; }
+.mark { width: 22px; flex: none; text-align: center; font-weight: 700; }
+.ok .mark { color: var(--seal); } .bad .mark { color: var(--red); } .warn .mark { color: var(--amber); }
+
+/* files on Telegram: each folder is a card with a tab */
+.folder { margin-top: 22px; }
+.folder > .tabl { display: inline-block; font: 600 12.5px/1 var(--label); letter-spacing: .1em; text-transform: uppercase;
+  background: var(--tab); border: 1px solid var(--rule); border-bottom: 0; border-radius: 8px 8px 0 0; padding: 8px 12px 7px;
+  margin-left: 12px; position: relative; top: 1px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: var(--muted); }
+.folder > ul { border: 1px solid var(--rule); border-radius: 10px; padding: 2px 16px; background: var(--sheet); }
+.file { display: grid !important; grid-template-columns: 1fr auto auto auto; gap: 14px; }
+.file .name { word-break: break-word; }
+.file .size { font: 13px var(--mono); color: var(--muted); }
+.where { font: 600 12px/1 var(--label); letter-spacing: .06em; padding: 5px 8px; border-radius: 5px; background: var(--tab); color: var(--muted); white-space: nowrap; }
+.where.here { background: var(--seal-bg); color: var(--seal); }
+.saved { font-size: 13.5px; color: var(--seal); white-space: nowrap; }
+
+/* setup */
+.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 20px; flex-wrap: wrap; }
+.steps li { font: 600 13px/1 var(--label); letter-spacing: .05em; color: var(--muted); padding: 7px 12px; border-radius: 99px;
+  border: 1px solid var(--rule); background: var(--sheet); }
+.steps li[aria-current="step"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.steps li.done::before { content: "✓ "; }
+.qrbox { background: #fff; color: #000; display: inline-block; padding: 14px; border-radius: 10px; margin: 8px 0; border: 1px solid var(--rule); }
+.qrbox pre { margin: 0; font: 10px/1 Consolas, monospace; letter-spacing: 0; }
+.groups label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; padding: 12px 14px;
+  border: 1px solid var(--rule); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+.groups input { margin-top: 5px; }
+.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--rule); border-top-color: var(--accent);
+  border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } .bar > div { transition: none; } }
+@media (max-width: 560px) {
+  header, main { padding-left: 16px; padding-right: 16px; } .sheet { padding: 22px 18px; } h2 { font-size: 25px; }
+  .tabs button { padding: 10px 11px 9px; font-size: 13px; }
+  .file { grid-template-columns: 1fr auto; } .file .where { grid-column: 1; justify-self: start; }
+}
 </style>
 </head>
 <body>
 <header>
-  <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2481cc"/>
-    <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg>
-  <div><h1>osc</h1><p>Your files, kept safe in your own Telegram group</p></div>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
+    <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg><b>osc</b></div>
+  <span id="conn" class="conn" hidden></span>
 </header>
-<main id="main"><p class="muted"><span class="spin"></span>Loading…</p></main>
+<main id="main"><p class="muted"><span class="spin"></span>Opening…</p></main>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
 <script>
 "use strict";
 const T = new URLSearchParams(location.search).get("t");
-const main = document.getElementById("main");
+const $ = id => document.getElementById(id);
+const main = $("main");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const say = msg => { document.getElementById("live").textContent = msg; };
-let S = {};           // last /api/state
-let groups = null;    // from /api/account
-let busy = false;
+const say = msg => { $("live").textContent = msg; };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const note = (kind, html) => `<div class="note ${kind}">${html}</div>`;
+const day = iso => new Date(iso + "T12:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
+let S = {}, groups = null, tab = "overview", files = null, job = null, where = "";
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
     headers: {"X-Token": T, "Content-Type": "application/json"},
     body: body === undefined ? undefined : JSON.stringify(body)});
-  const j = await r.json().catch(() => ({error: "osc didn't answer. Close this window and open osc again."}));
+  const j = await r.json().catch(() => ({error: "osc stopped answering. Close this window and open osc again."}));
   if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j;
 }
 
-function show(html) {
-  main.innerHTML = html;
-  const h = main.querySelector("h2");
-  if (h) { h.tabIndex = -1; h.focus(); }
-}
-
-function note(kind, html) { return `<div class="note ${kind}">${html}</div>`; }
+function focusHeading(root) { const h = root.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus(); } }
+function show(html) { main.innerHTML = html; focusHeading(main); }
 function checkList(items) {
-  return `<ul class="checks">${items.map(c => `<li class="${c.ok ? "ok" : c.fix ? "bad" : "warn"}">
-    <span class="icon" aria-hidden="true">${c.ok ? "✓" : "!"}</span>
-    <span><span class="sr">${c.ok ? "OK: " : "Problem: "}</span>${esc(c.text)}</span></li>`).join("")}</ul>`;
+  return `<ul class="plain checks">${items.map(c => `<li class="${c.ok ? "ok" : c.fix ? "bad" : "warn"}">
+    <span class="mark" aria-hidden="true">${c.ok ? "✓" : "!"}</span>
+    <span><span class="sr">${c.ok ? "OK: " : "Needs attention: "}</span>${esc(c.text)}</span></li>`).join("")}</ul>`;
+}
+function fail(e, retry) {
+  show(`<div class="sheet"><h2>That didn't work</h2>${note("bad", esc(e.message))}
+    ${retry ? '<div class="row"><button class="primary" id="retry">Try again</button></div>' : ""}</div>`);
+  if (retry) $("retry").onclick = retry;
 }
 
-// ---------------------------------------------------------------- setup ------
+// ================================================================= setup ====
 const STEPS = ["Check this PC", "Connect Telegram", "Pick your group", "Add a folder"];
-function stepper(i) {
-  return `<ol class="steps" aria-label="Setup steps">${STEPS.map((s, k) =>
-    `<li${k === i ? ' aria-current="step"' : ""}${k < i ? ' class="done"' : ""}>${k + 1}. ${s}</li>`).join("")}</ol>`;
-}
+const stepper = i => `<ol class="steps" aria-label="Setup steps">${STEPS.map((s, k) =>
+  `<li${k === i ? ' aria-current="step"' : ""}${k < i ? ' class="done"' : ""}>${k + 1}. ${s}</li>`).join("")}</ol>`;
+const page = (i, title, body) => show(`${stepper(i)}<div class="sheet"><p class="eyebrow">Setting up osc</p><h2>${title}</h2>${body}</div>`);
 
 async function stepChecks() {
-  show(`${stepper(0)}<div class="card"><h2>Let's check this PC</h2>
-    <p class="muted"><span class="spin"></span>Checking the clock and security settings…</p></div>`);
+  page(0, "Let's check this PC", `<p class="muted"><span class="spin"></span>Checking the clock and security settings…</p>`);
   let checks;
   try { checks = await api("/api/checks"); } catch (e) { return fail(e, stepChecks); }
   const fixable = checks.some(c => c.fix), tdlOk = checks.find(c => c.id === "tdl").ok;
-  show(`${stepper(0)}<div class="card"><h2>Let's check this PC</h2>${checkList(checks)}
-    ${fixable ? note("warn", "<b>Fix</b> asks Windows for permission once (a “Do you want to allow…” box). Click <b>Yes</b> there.") : ""}
+  page(0, "Let's check this PC", `${checkList(checks)}
+    ${fixable ? note("warn", "<b>Fix</b> asks Windows for permission once. Click <b>Yes</b> in the box that appears.") : ""}
     <div class="row">${fixable ? '<button class="primary" id="fix">Fix</button>' : ""}
     <button class="${fixable ? "" : "primary"}" id="next" ${tdlOk ? "" : "disabled"}>${fixable ? "Skip for now" : "Continue"}</button></div>
-    <div id="msg"></div></div>`);
-  document.getElementById("next").onclick = stepConnect;
-  const fix = document.getElementById("fix");
-  if (fix) fix.onclick = async () => {
-    fix.disabled = true; fix.textContent = "Waiting for Windows…";
+    <div id="msg"></div>`);
+  $("next").onclick = stepConnect;
+  if (fixable) $("fix").onclick = async () => {
+    $("fix").disabled = true; $("fix").textContent = "Waiting for Windows…";
     const r = await api("/api/fix", {}).catch(() => ({ok: false}));
     if (r.ok) return stepChecks();
-    fix.disabled = false; fix.textContent = "Fix";
-    document.getElementById("msg").innerHTML = note("bad", "Windows didn't allow the change. You can try again, or continue and fix it later in Settings.");
+    $("fix").disabled = false; $("fix").textContent = "Fix";
+    $("msg").innerHTML = note("bad", "Windows didn't allow the change. Try again, or skip and fix it later in Settings.");
   };
 }
 
 async function stepConnect() {
-  show(`${stepper(1)}<div class="card"><h2>Connect your Telegram</h2>
-    <p class="muted"><span class="spin"></span>Checking whether osc is already connected…</p></div>`);
-  const acct = await api("/api/account").catch(e => ({ok: false, error: e.message}));
+  page(1, "Connect your Telegram", `<p class="muted"><span class="spin"></span>Checking whether osc is connected…</p>`);
+  const acct = await api("/api/account", {fresh: 1}).catch(e => ({ok: false, error: e.message}));
   if (acct.ok) { groups = acct.groups; return stepGroup(); }
-  show(`${stepper(1)}<div class="card"><h2>Connect your Telegram</h2>
+  page(1, "Connect your Telegram", `
     <p>On your phone, open <b>Telegram → Settings → Devices → Link Desktop Device</b>, then scan the code that appears here.</p>
-    <p class="muted">osc signs in like Telegram Desktop does. It only reads and writes the group you pick in the next step.
+    <p class="muted">osc signs in the way Telegram Desktop does and only uses the group you pick next.
     Telegram doesn't officially support tools like this, so there is a small risk to the account.</p>
-    <div id="qr"></div><div class="row"><button class="primary" id="go">Show code</button></div><div id="msg"></div></div>`);
-  document.getElementById("go").onclick = loginFlow;
+    <div id="qr"></div><div class="row"><button class="primary" id="go">Show code</button></div><div id="msg"></div>`);
+  $("go").onclick = loginFlow;
 }
 
 async function loginFlow() {
-  const go = document.getElementById("go");
-  go.disabled = true; go.textContent = "Code is showing…";
+  $("go").disabled = true; $("go").textContent = "Code is showing";
   try { await api("/api/login", {}); } catch (e) { return fail(e, stepConnect); }
   say("Scan the code with Telegram on your phone.");
   for (;;) {
     await sleep(1000);
     const r = await api("/api/login").catch(() => ({running: false, error: "Lost contact with the login helper."}));
-    if (r.qr) document.getElementById("qr").innerHTML =
-      `<div class="qrbox" role="img" aria-label="Login QR code. Scan it with Telegram on your phone."><pre>${esc(r.qr)}</pre></div>
-       <p class="muted">The code refreshes by itself every 30 seconds.</p>`;
+    if (r.qr) $("qr").innerHTML = `<div class="qrbox" role="img" aria-label="Login code. Scan it with Telegram on your phone.">
+      <pre>${esc(r.qr)}</pre></div><p class="muted">The code refreshes itself every 30 seconds.</p>`;
     if (r.done) { say("Connected to Telegram."); return stepConnect(); }
     if (r.needs_password) return passwordFlow();
     if (!r.running) {
-      document.getElementById("qr").innerHTML = "";
-      go.disabled = false; go.textContent = "Try again";
-      document.getElementById("msg").innerHTML = note("bad", `Login stopped: ${esc(r.error || "unknown reason")}`);
+      $("qr").innerHTML = ""; $("go").disabled = false; $("go").textContent = "Try again";
+      $("msg").innerHTML = note("bad", `Sign-in stopped: ${esc(r.error || "no reason given")}`);
       return;
     }
   }
 }
 
-async function passwordFlow() {
-  show(`${stepper(1)}<div class="card"><h2>Your Telegram has a password</h2>
-    <p>Because your account uses two-step verification, the last step happens in a small black window:</p>
-    <ol><li>Click <b>Open login window</b>.</li><li>Scan the <b>new</b> code in that window with your phone.</li>
-    <li>Type your Telegram password there and press Enter.</li><li>Come back here when it says <b>Login successfully</b>.</li></ol>
-    <div class="row"><button class="primary" id="open">Open login window</button><button id="check">I've done it</button></div>
-    <div id="msg"></div></div>`);
-  document.getElementById("open").onclick = () => api("/api/login_console", {}).catch(e => fail(e));
-  document.getElementById("check").onclick = stepConnect;
+function passwordFlow() {
+  page(1, "Your Telegram has a password", `
+    <p>Your account uses two-step verification, so the last step happens in a small black window:</p>
+    <ol><li>Click <b>Open sign-in window</b>.</li><li>Scan the <b>new</b> code in that window.</li>
+    <li>Type your Telegram password there and press Enter.</li><li>When it says <b>Login successfully</b>, come back here.</li></ol>
+    <div class="row"><button class="primary" id="open">Open sign-in window</button><button id="check">I've signed in</button></div>`);
+  $("open").onclick = () => api("/api/login_console", {}).catch(e => fail(e));
+  $("check").onclick = stepConnect;
 }
 
 async function stepGroup(refresh) {
   if (refresh || !groups) {
-    show(`${stepper(2)}<div class="card"><h2>Pick your group</h2><p class="muted"><span class="spin"></span>Loading your groups…</p></div>`);
-    const acct = await api("/api/account").catch(e => ({ok: false, error: e.message}));
+    page(2, "Pick your group", `<p class="muted"><span class="spin"></span>Loading your groups…</p>`);
+    const acct = await api("/api/account", {fresh: 1}).catch(e => ({ok: false, error: e.message}));
     if (!acct.ok) return fail(new Error(acct.error), () => stepGroup(true));
     groups = acct.groups;
   }
-  if (!groups.length) return show(`${stepper(2)}<div class="card"><h2>Create a group for your files</h2>
-    <p>osc keeps your files in a private Telegram group with <b>Topics</b> turned on. In Telegram on your phone:</p>
-    <ol><li>Tap the pencil ✏️ → <b>New Group</b>, give it a name (for example “My files”) and create it.</li>
-    <li>Open the group → tap its name → <b>Edit</b> → turn on <b>Topics</b>.</li>
-    <li>Create a topic called <b>Documents</b>.</li></ol>
-    <div class="row"><button class="primary" id="again">I've done it — check again</button></div></div>`,
-    document.getElementById("again").onclick = () => stepGroup(true));
-  show(`${stepper(2)}<div class="card"><h2>Pick your group</h2>
-    <p>Choose the private group where osc should keep your files.</p>
+  if (!groups.length) {
+    page(2, "Create a group for your files", `
+      <p>osc keeps your files in a private Telegram group with <b>Topics</b> turned on. In Telegram on your phone:</p>
+      <ol><li>Tap ✏️ → <b>New Group</b>, name it (for example “My files”) and create it.</li>
+      <li>Open the group → tap its name → <b>Edit</b> → turn on <b>Topics</b>.</li>
+      <li>Create a topic called <b>Documents</b>.</li></ol>
+      <div class="row"><button class="primary" id="again">Check again</button></div>`);
+    $("again").onclick = () => stepGroup(true);
+    return;
+  }
+  page(2, "Pick your group", `<p>Choose the private group where osc keeps your files.</p>
     <fieldset class="groups" style="border:0;padding:0;margin:0"><legend class="sr">Group</legend>
     ${groups.map((g, i) => `<label><input type="radio" name="g" value="${i}" ${i === 0 ? "checked" : ""}>
       <span><b>${esc(g.name)}</b><br><span class="muted">Topics: ${g.topics.map(t => esc(t.title)).join(", ")}</span></span></label>`).join("")}
     </fieldset>
-    <label for="topic" style="margin-top:14px">Topic for documents</label><select id="topic"></select>
-    <div class="row"><button class="primary" id="save">Use this group</button></div><div id="msg"></div></div>`);
+    <label for="topic" style="margin-top:16px">Topic for documents</label><select id="topic"></select>
+    <div class="row"><button class="primary" id="save">Use this group</button></div><div id="msg"></div>`);
+  const chosen = () => groups[+document.querySelector("input[name=g]:checked").value];
   const fill = () => {
-    const g = groups[+document.querySelector("input[name=g]:checked").value];
-    const pick = g.topics.find(t => /doc/i.test(t.title)) || g.topics[0];
-    document.getElementById("topic").innerHTML = g.topics.map(t =>
-      `<option value="${t.id}" ${t === pick ? "selected" : ""}>${esc(t.title)}</option>`).join("");
+    const g = chosen(), pick = g.topics.find(t => /doc/i.test(t.title)) || g.topics[0];
+    $("topic").innerHTML = g.topics.map(t => `<option value="${t.id}" ${t === pick ? "selected" : ""}>${esc(t.title)}</option>`).join("");
   };
   document.querySelectorAll("input[name=g]").forEach(r => r.onchange = fill); fill();
-  document.getElementById("save").onclick = async () => {
-    const g = groups[+document.querySelector("input[name=g]:checked").value];
-    try { await api("/api/group", {chat: g.id, topic: +document.getElementById("topic").value}); }
-    catch (e) { return document.getElementById("msg").innerHTML = note("bad", esc(e.message)); }
+  $("save").onclick = async () => {
+    try { await api("/api/group", {chat: chosen().id, topic: +$("topic").value}); }
+    catch (e) { return $("msg").innerHTML = note("bad", esc(e.message)); }
     stepFolder();
   };
 }
 
-// ------------------------------------------------------------ folder picker --
-function folderPicker(onAdded, cancelable) {
+function folderPicker(onAdded, onCancel) {
   return {
     html: `<label for="path">Folder to keep on Telegram</label>
       <div class="pathrow"><input type="text" id="path" placeholder="D:\\Documents" autocomplete="off" spellcheck="false">
       <button id="browse">Browse…</button></div>
-      <div class="row"><button class="primary" id="check">Check folder</button>${cancelable ? '<button id="cancel">Cancel</button>' : ""}</div>
+      <div class="row"><button class="primary" id="check">Check folder</button>${onCancel ? '<button id="cancel">Cancel</button>' : ""}</div>
       <div id="preview"></div>`,
     wire() {
-      const path = document.getElementById("path"), preview = document.getElementById("preview");
-      const browse = document.getElementById("browse");
+      const path = $("path"), preview = $("preview"), browse = $("browse");
+      if (onCancel) $("cancel").onclick = onCancel;
+      const check = async () => {
+        preview.innerHTML = `<p class="muted" style="margin-top:14px"><span class="spin"></span>Looking at the folder…</p>`;
+        let s;
+        try { s = await api("/api/preview", {path: path.value}); } catch (e) { return preview.innerHTML = note("bad", esc(e.message)); }
+        const list = xs => `<ul>${xs.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${xs.length > 8 ? `<li>…and ${xs.length - 8} more</li>` : ""}</ul>`;
+        preview.innerHTML = note("ok", `<b>${plural(s.files, "file")}, ${esc(s.size)}</b> will go to Telegram.`)
+          + (s.too_big.length ? note("warn", `<b>${plural(s.too_big.length, "file")} over 2 GB</b> will stay on this PC (Telegram's limit):${list(s.too_big)}`) : "")
+          + (s.empty ? note("warn", `${plural(s.empty, "empty file")} will be skipped.`) : "")
+          + (s.sensitive.length ? note("bad", `<b>These look personal</b> (IDs, bank papers, passwords). Consider moving them out first:${list(s.sensitive)}`) : "")
+          + note("warn", "Files are stored on Telegram <b>unencrypted</b>. Only members of your group can see them.")
+          + `<div class="row"><button class="primary" id="add" ${s.files ? "" : "disabled"}>Add this folder</button></div>`;
+        $("add").onclick = async () => {
+          const r = await api("/api/folders", {path: path.value}).catch(e => ({ok: false, message: e.message}));
+          if (!r.ok) return preview.insertAdjacentHTML("beforeend", note("bad", esc(r.message)));
+          say("Folder added."); onAdded();
+        };
+      };
       browse.onclick = async () => {
         browse.disabled = true; browse.textContent = "Choosing…";
         const r = await api("/api/browse", {}).catch(e => ({error: e.message}));
@@ -253,138 +317,255 @@ function folderPicker(onAdded, cancelable) {
         if (r.error) preview.innerHTML = note("bad", esc(r.error));
         if (r.path) { path.value = r.path; check(); }
       };
-      const cancel = document.getElementById("cancel");
-      if (cancel) cancel.onclick = home;
-      const check = async () => {
-        preview.innerHTML = `<p class="muted" style="margin-top:12px"><span class="spin"></span>Looking at the folder…</p>`;
-        let s;
-        try { s = await api("/api/preview", {path: path.value}); }
-        catch (e) { return preview.innerHTML = note("bad", esc(e.message)); }
-        const list = xs => `<ul>${xs.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${xs.length > 8 ? `<li>…and ${xs.length - 8} more</li>` : ""}</ul>`;
-        preview.innerHTML = `<div class="note ok"><b>${s.files} file${s.files === 1 ? "" : "s"}, ${esc(s.size)}</b> will go to Telegram.</div>
-          ${s.too_big.length ? note("warn", `<b>${s.too_big.length} file(s) are over 2 GB</b> — Telegram won't take them, so they stay on this PC:${list(s.too_big)}`) : ""}
-          ${s.empty ? note("warn", `${s.empty} empty file(s) will be skipped.`) : ""}
-          ${s.sensitive.length ? note("bad", `<b>These look personal</b> (IDs, bank papers, passwords). Consider moving them out first:${list(s.sensitive)}`) : ""}
-          ${note("warn", "Files are stored on Telegram <b>unencrypted</b>. Only members of your group can see them.")}
-          <div class="row"><button class="primary" id="add" ${s.files ? "" : "disabled"}>Add this folder</button></div>`;
-        document.getElementById("add").onclick = async () => {
-          const r = await api("/api/folders", {path: path.value}).catch(e => ({ok: false, message: e.message}));
-          if (!r.ok) return preview.insertAdjacentHTML("beforeend", note("bad", esc(r.message)));
-          say("Folder added."); onAdded();
-        };
-      };
-      document.getElementById("check").onclick = check;
+      $("check").onclick = check;
       path.onkeydown = e => { if (e.key === "Enter") check(); };
     },
   };
 }
 
 function stepFolder() {
-  const fp = folderPicker(home, false);
-  show(`${stepper(3)}<div class="card"><h2>Add a folder</h2>
-    <p>Pick a folder of documents. osc uploads everything inside it, and keeps new or changed files in step every time you press Sync.</p>
-    ${fp.html}</div>`);
+  const fp = folderPicker(() => { tab = "overview"; app(); });
+  page(3, "Add a folder", `<p>Pick a folder of documents. osc uploads everything in it, then keeps new and changed files
+    up to date each time you press <b>Sync now</b>.</p>${fp.html}`);
   fp.wire();
 }
 
-// ------------------------------------------------------------------ home -----
-function tile(n, label) { return `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(label)}</div></div>`; }
+// =================================================================== app ====
+const TABS = [["overview", "Overview"], ["files", "Files on Telegram"], ["settings", "Settings"]];
 
-async function home() {
-  S = await api("/api/state");
-  const c = k => S.counts[k] || {n: 0, size: "0 B"};
-  const onTg = c("TG_OK").n + c("FREED").n, kept = c("TOO_BIG").n + c("EMPTY").n;
-  show(`<h2>Your files</h2>
-    <p class="muted">${S.last_sync ? `Last sync: ${esc(S.last_sync)}` : "Not synced yet — press Sync now."}</p>
-    <div class="tiles">${tile(onTg, "safe on Telegram")}${tile(c("NEW").n, "waiting to upload")}
-      ${tile(c("FREED").size, "space freed on this PC")}${tile(kept, "kept on this PC (too big or empty)")}</div>
-    <div class="card"><h3>Actions</h3>
-      <div class="row" style="margin-top:0"><button class="primary" id="sync">Sync now</button><button id="free">Free up space</button></div>
-      <p class="muted" id="status" style="margin:12px 0 0"></p><pre class="log" id="log" hidden></pre><div id="freebox"></div></div>
-    <div class="card"><h3>Folders</h3><ul class="folders">${S.folders.map((f, i) =>
-      `<li><span>${esc(f)}</span><button data-rm="${i}" aria-label="Stop syncing ${esc(f)}">Remove</button></li>`).join("")
-      || '<li class="muted">No folders yet.</li>'}</ul>
-      <div id="addbox"><div class="row"><button id="addf">Add folder</button></div></div></div>
-    ${settings()}`);
-  document.getElementById("sync").onclick = () => runJob("sync");
-  document.getElementById("free").onclick = () => runJob("preview_free");
-  document.getElementById("addf").onclick = () => {
-    const fp = folderPicker(home, true);
-    document.getElementById("addbox").innerHTML = fp.html; fp.wire(); document.getElementById("path").focus();
-  };
-  document.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
-    const f = S.folders[+b.dataset.rm];
-    if (!confirm(`Stop syncing this folder?\n\n${f}\n\nFiles already on Telegram stay there. Nothing is deleted.`)) return;
-    await api("/api/folders/remove", {path: f}).catch(e => alert(e.message)); home();
+async function app() {
+  try { S = await api("/api/state"); } catch (e) { return fail(e, app); }
+  main.innerHTML = `<nav class="tabs" role="tablist" aria-label="osc">${TABS.map(([id, label]) =>
+    `<button role="tab" id="t-${id}" aria-controls="sheet" aria-selected="${id === tab}" tabindex="${id === tab ? 0 : -1}">${label}</button>`).join("")}
+    </nav><section id="sheet" class="sheet" role="tabpanel" aria-labelledby="t-${tab}"></section>`;
+  const btns = [...main.querySelectorAll("[role=tab]")];
+  btns.forEach((b, i) => {
+    b.onclick = () => { tab = TABS[i][0]; app(); };
+    b.onkeydown = e => {
+      const d = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+      if (d) { const n = btns[(i + d + btns.length) % btns.length]; n.focus(); n.click(); }
+    };
   });
-  document.getElementById("rechecks").onclick = async () => {
-    const box = document.getElementById("checkbox");
-    box.innerHTML = `<p class="muted"><span class="spin"></span>Checking…</p>`;
-    const checks = await api("/api/checks").catch(e => [{ok: false, text: e.message}]);
-    box.innerHTML = checkList(checks) + (checks.some(x => x.fix) ? '<div class="row"><button id="fix2">Fix</button></div>' : "");
-    const f = document.getElementById("fix2");
-    if (f) f.onclick = async () => { f.disabled = true; await api("/api/fix", {}).catch(() => 0); document.getElementById("rechecks").click(); };
+  ({overview, files: filesTab, settings: settingsTab})[tab]();
+  connection();
+}
+
+async function connection() {
+  const el = $("conn"), cfg = S.config;
+  el.hidden = false;
+  if (!el.dataset.done) { el.className = "conn"; el.textContent = "Checking connection…"; }
+  const a = await api("/api/account").catch(e => ({ok: false, error: e.message}));
+  el.dataset.done = 1;
+  if (!a.ok) { el.className = "conn bad"; el.textContent = "Not connected · see Settings"; return; }
+  const g = a.groups.find(x => x.id === +cfg.chat), t = g && g.topics.find(x => x.id === cfg.topic);
+  el.className = g ? "conn ok" : "conn bad";
+  el.textContent = g ? `Connected · ${g.name} › ${t ? t.title : "topic " + cfg.topic}` : "Group not found · see Settings";
+  if (g) { where = `${g.name} › ${t ? t.title : "topic " + cfg.topic}`; if ($("grp")) $("grp").textContent = where; }
+}
+
+// ---------------------------------------------------------------- overview --
+function overview() {
+  const c = k => S.counts[k] || {n: 0, size: "0 B"};
+  const safe = c("TG_OK").n + c("FREED").n, kept = c("TOO_BIG").n + c("EMPTY").n;
+  const sheet = $("sheet");
+  sheet.innerHTML = `<p class="eyebrow">Your documents</p>
+    <h2>${safe ? `${plural(safe, "file")} ${safe === 1 ? "is" : "are"} safe on Telegram.` : "Nothing on Telegram yet."}</h2>
+    <p class="muted">${S.last_sync ? `Last synced ${esc(S.last_sync)}` : "Press Sync now to upload your folders."}</p>
+    <div class="ledger">
+      <div class="line"><span>Safe on Telegram</span><i></i><b>${safe}</b></div>
+      <div class="line"><span>Waiting to upload</span><i></i><b>${c("NEW").n}</b></div>
+      <div class="line"><span>Space freed on this PC</span><i></i><b>${esc(c("FREED").size)}</b></div>
+      <div class="line"><span>Kept on this PC <small>too big or empty</small></span><i></i><b>${kept}</b></div>
+    </div>
+    <div class="row"><button class="primary" id="sync">Sync now</button><button id="free">Free up space</button></div>
+    <div id="progress" aria-live="polite"></div>
+    <h3>Folders osc keeps</h3>
+    <ul class="plain">${S.folders.map((f, i) => `<li><span class="path">${esc(f)}</span>
+      <button class="small" data-rm="${i}" aria-label="Stop keeping ${esc(f)}">Remove</button></li>`).join("")
+      || '<li class="muted">No folders yet.</li>'}</ul>
+    <div id="addbox"><div class="row"><button id="addf">Add folder</button></div></div>`;
+  focusHeading(sheet);
+  $("sync").onclick = () => runJob("sync");
+  $("free").onclick = () => runJob("preview_free");
+  $("addf").onclick = () => {
+    const fp = folderPicker(app, app);
+    $("addbox").innerHTML = `<div class="row" style="display:block">${fp.html}</div>`; fp.wire(); $("path").focus();
+  };
+  sheet.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+    const f = S.folders[+b.dataset.rm];
+    if (!confirm(`Stop keeping this folder?\n\n${f}\n\nFiles already on Telegram stay there. Nothing is deleted.`)) return;
+    await api("/api/folders/remove", {path: f}).catch(e => alert(e.message)); app();
+  });
+  paintJob();
+}
+
+// ------------------------------------------------------------- sync / free --
+function readLog(text) {
+  const L = text.split(/\r?\n/);
+  const ups = L.filter(l => l.startsWith("  up  ")).map(l => l.slice(6).replace(/\s+\([^()]*\)\s*$/, ""));
+  const fails = L.filter(l => l.startsWith("  x   ")).map(l => l.slice(6));
+  const total = +((/Uploading (\d+) file/.exec(text) || [])[1] || 0);
+  return {
+    L, ups, fails, total,
+    scanned: /Scanned: \d+/.test(text),
+    fin: /Uploaded (\d+)\. Confirmed on Telegram: (\d+)\./.exec(text),
+    warns: L.filter(l => l.startsWith("! ")).map(l => l.slice(2)),
+    error: (L.find(l => l.startsWith("x ")) || "").slice(2),
+    wouldDelete: /would delete (\d+) local file\(s\), ([^:]+):/.exec(text),
+    paths: L.filter(l => l.startsWith("  - ")).map(l => l.slice(4)),
+    more: +((/and (\d+) more/.exec(text) || [])[1] || 0),
+    freed: /Freed ([^.]+)\./.exec(text),
   };
 }
 
-function settings() {
-  const cfg = S.config;
-  return `<div class="card"><details><summary>Settings and help</summary><div>
-    <h3>Telegram group</h3><p class="muted">Group ${esc(cfg.chat)}, topic ${esc(cfg.topic)}.</p>
-    <h3>Safety period</h3><p class="muted">${cfg.in_dry_run
-      ? `Until <b>${esc(cfg.dry_run_until)}</b>, “Free up space” only shows what it would delete. This gives you time to check your files are on Telegram first.`
-      : "Over. “Free up space” can delete local copies of files that are safely on Telegram, after you type FREE."}</p>
-    <h3>Checks</h3><div id="checkbox"></div><div class="row" style="margin-top:0"><button id="rechecks">Run checks</button></div>
-    <h3 style="margin-top:16px">Log out</h3><p class="muted">In Telegram on your phone: <b>Settings → Devices</b>, find this PC and tap <b>Terminate session</b>.</p>
-    <h3>About</h3><p class="muted">osc uses <a href="https://github.com/iyear/tdl">tdl</a> (AGPL-3.0) to talk to Telegram and Python (PSF licence).
-    Your config and history are in %APPDATA%\\osc.</p></div></details></div>`;
+function phaseOf(j) {
+  const r = readLog(j.text), done = r.ups.length + r.fails.length;
+  if (j.mode === "free") return {text: "Deleting local copies of files that are safe on Telegram…"};
+  if (!r.scanned) return {text: "Looking for new and changed files…"};
+  if (r.total && done < r.total) return {text: `Uploading ${done + 1} of ${r.total}`, pct: done / r.total * 100,
+    sub: r.ups.length ? `Just uploaded: ${r.ups[r.ups.length - 1].split("/").pop()}` : ""};
+  return {text: "Checking your files on Telegram…"};
+}
+
+function summaryOf(j) {
+  const r = readLog(j.text);
+  if (r.error) return note("bad", esc(r.error));
+  let html = "";
+  if (j.mode === "sync" || j.mode === "preview_free") {
+    const up = r.fin ? +r.fin[1] : 0, safe = r.fin ? +r.fin[2] : 0;
+    if (r.fails.length) html += note("bad", `<b>${plural(r.fails.length, "file")} couldn't be uploaded.</b> osc tries again next sync.
+      <ul>${r.fails.slice(0, 5).map(f => `<li>${esc(f)}</li>`).join("")}</ul>`);
+    else if (j.mode === "sync" && r.fin) html += note("ok", up ? `<b>Done.</b> Uploaded ${plural(up, "file")}. ${safe} safe on Telegram.`
+      : "<b>Done.</b> Everything was already on Telegram.");
+  }
+  if (r.warns.length) html += note("warn", r.warns.map(esc).join("<br>"));
+  if (j.mode === "preview_free") {
+    if (!r.wouldDelete) html += note("ok", "Nothing to free: no local copies of files that are safe on Telegram.");
+    else {
+      const list = `<ul>${r.paths.map(p => `<li class="path">${esc(p)}</li>`).join("")}${r.more ? `<li>…and ${r.more} more</li>` : ""}</ul>`;
+      const n = +r.wouldDelete[1], size = esc(r.wouldDelete[2]);
+      html += S.config.in_dry_run
+        ? note("warn", `<b>Safety period until ${day(S.config.dry_run_until)}:</b> nothing is deleted yet. After that, these
+            ${plural(n, "file")} (${size}) can be removed from this PC:${list}`)
+        : note("bad", `<b>${plural(n, "file")} (${size})</b> are safe on Telegram and can be deleted from this PC:${list}
+            <label for="confirm" style="margin-top:12px">Type FREE to delete them from this PC</label>
+            <div class="pathrow"><input type="text" id="confirm" autocomplete="off"><button class="danger" id="del">Delete from this PC</button></div>`);
+    }
+  }
+  if (j.mode === "free" && r.freed) html += note("ok", `<b>Freed ${esc(r.freed[1])}</b> on this PC. The files stay safe on Telegram.`);
+  return html;
+}
+
+function paintJob() {
+  const box = $("progress");
+  if (!box || !job) return;
+  const syncBtns = [$("sync"), $("free")];
+  syncBtns.forEach(b => b && (b.disabled = job.running));
+  const p = job.running ? phaseOf(job) : null;
+  box.innerHTML = `<div class="progress">${p ? `<div class="phase"><span class="spin"></span>${esc(p.text)}</div>
+      ${p.pct !== undefined ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(p.pct)}" aria-valuemin="0" aria-valuemax="100"><div style="width:${p.pct}%"></div></div>` : ""}
+      ${p.sub ? `<div class="muted">${esc(p.sub)}</div>` : ""}` : summaryOf(job)}
+    <details${!job.running && readLog(job.text).fails.length ? " open" : ""}><summary>Show details</summary><pre class="log">${esc(job.text || "…")}</pre></details></div>`;
+  const del = $("del");
+  if (del) { del.onclick = () => runJob("free", $("confirm").value.trim()); $("confirm").focus(); }
 }
 
 async function runJob(mode, confirmWord) {
-  if (busy) return;
-  busy = true;
-  const log = document.getElementById("log"), status = document.getElementById("status"), freebox = document.getElementById("freebox");
-  document.querySelectorAll("#sync, #free").forEach(b => b.disabled = true);
-  freebox.innerHTML = "";
-  const label = {sync: "Syncing", preview_free: "Checking what can be freed", free: "Deleting local copies"}[mode];
-  status.innerHTML = `<span class="spin"></span>${label}…`; say(`${label}…`);
-  log.hidden = false; log.textContent = "";
-  let r;
-  try {
-    await api("/api/sync", {mode, confirm: confirmWord});
-    do { await sleep(700); r = await api("/api/sync"); log.textContent = r.text; log.scrollTop = log.scrollHeight; } while (r.running);
-  } catch (e) { status.textContent = e.message; busy = false; document.querySelectorAll("#sync, #free").forEach(b => b.disabled = false); return; }
-  busy = false;
-  const done = {0: "Done.", 1: "Finished, but some files had problems — see the lines above.", 2: "osc isn't set up correctly — see above.",
-    3: "Nothing was deleted: the safety period is still on."}[r.code] || `Stopped (code ${r.code}).`;
-  if (mode === "preview_free" && r.code === 0 && !S.config.in_dry_run && /would delete/.test(r.text)) {
-    status.textContent = "These local copies are safely on Telegram and can be deleted from this PC.";
-    freebox.innerHTML = `<div class="note bad"><label for="confirm">Type FREE to delete them from this PC</label>
-      <div class="pathrow"><input type="text" id="confirm" autocomplete="off"><button class="danger" id="del">Delete local copies</button></div></div>`;
-    document.getElementById("del").onclick = () => runJob("free", document.getElementById("confirm").value.trim());
-    document.getElementById("confirm").focus();
-    document.querySelectorAll("#sync, #free").forEach(b => b.disabled = false);
-    return;
+  if (job && job.running) return;
+  try { await api("/api/sync", {mode, confirm: confirmWord}); }
+  catch (e) { job = {mode, running: false, text: "x " + e.message}; return paintJob(); }
+  job = {mode, running: true, text: ""};
+  say(phaseOf(job).text); paintJob();
+  while (job.running) {
+    await sleep(600);
+    const r = await api("/api/sync").catch(() => ({running: false, text: job.text + "\nx Lost contact with osc."}));
+    job.text = r.text; job.running = r.running; job.code = r.code;
+    paintJob();
   }
-  const keepLog = log.textContent;
-  await home();
-  const l2 = document.getElementById("log"); l2.hidden = false; l2.textContent = keepLog; l2.scrollTop = l2.scrollHeight;
-  document.getElementById("status").textContent = mode === "preview_free" && S.config.in_dry_run
-    ? `Safety period until ${S.config.dry_run_until}: nothing is deleted before then. Above is what would be freed.` : done;
-  say(document.getElementById("status").textContent);
+  const keep = job;
+  S = await api("/api/state").catch(() => S); files = null;
+  if (tab === "overview") { overview(); job = keep; paintJob(); }
+  say((readLog(job.text).fin && "Sync finished.") || "Finished.");
 }
 
-function fail(e, retry) {
-  show(`<div class="card"><h2>Something went wrong</h2>${note("bad", esc(e.message))}
-    ${retry ? '<div class="row"><button class="primary" id="retry">Try again</button></div>' : ""}</div>`);
-  if (retry) document.getElementById("retry").onclick = retry;
+// ------------------------------------------------------------------- files --
+async function filesTab(fresh) {
+  const sheet = $("sheet");
+  sheet.innerHTML = `<p class="eyebrow">Stored in your group</p><h2>Files on Telegram</h2>
+    <div class="row" style="margin-top:14px"><input type="search" id="q" placeholder="Search files" aria-label="Search files" style="flex:1">
+    <button id="refresh">Refresh</button></div><div id="flist"><p class="muted" style="margin-top:18px"><span class="spin"></span>Loading the list from Telegram…</p></div>`;
+  focusHeading(sheet);
+  $("refresh").onclick = () => filesTab(true);
+  if (fresh || !files) {
+    try { files = (await (fresh ? api("/api/files", {fresh: 1}) : api("/api/files"))).items; }
+    catch (e) { return $("flist").innerHTML = note("bad", esc(e.message)); }
+  }
+  const draw = () => {
+    const q = $("q").value.trim().toLowerCase();
+    const hits = files.filter(f => !q || (f.folder + "/" + f.name).toLowerCase().includes(q));
+    if (!files.length) return $("flist").innerHTML = note("ok", "Nothing on Telegram yet. Add a folder in Overview and press Sync now.");
+    if (!hits.length) return $("flist").innerHTML = `<p class="muted" style="margin-top:18px">No files match “${esc(q)}”.</p>`;
+    const groupsBy = {};
+    hits.forEach(f => (groupsBy[f.folder] = groupsBy[f.folder] || []).push(f));
+    $("flist").innerHTML = Object.entries(groupsBy).map(([folder, fs]) => `<section class="folder">
+      <div class="tabl" title="${esc(folder || "Added outside osc")}">${esc(folder || "Added outside osc")}</div>
+      <ul class="plain">${fs.map(f => `<li class="file"><span class="name">${esc(f.name)}</span><span class="size">${esc(f.size)}</span>
+        <span class="where${f.on_pc ? " here" : ""}">${f.on_pc ? "ON THIS PC" : "ONLY ON TELEGRAM"}</span>
+        <span id="dl-${f.id}"><button class="small" data-dl="${f.id}" aria-label="Download ${esc(f.name)}">Download</button></span></li>`).join("")}</ul>
+      </section>`).join("") + `<p class="muted" style="margin-top:18px">Downloads are saved to your Downloads folder. Existing files are never replaced.</p>`;
+    $("flist").querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl));
+  };
+  $("q").oninput = draw; draw();
+}
+
+async function download(id) {
+  const cell = $("dl-" + id), f = files.find(x => x.id === id);
+  cell.innerHTML = `<span class="muted"><span class="spin"></span>Downloading</span>`;
+  try {
+    const r = await api("/api/download", {id});
+    cell.innerHTML = `<span class="saved">Saved ✓ <button class="link small" id="rv-${id}">Show in folder</button></span>`;
+    $("rv-" + id).onclick = () => api("/api/reveal", {path: r.path}).catch(e => alert(e.message));
+    say(`${f.name} saved to Downloads as ${r.name}.`);
+  } catch (e) {
+    cell.innerHTML = `<button class="small" data-dl="${id}">Try again</button>`;
+    cell.firstChild.onclick = () => download(id);
+    alert(`Couldn't download ${f.name}: ${e.message}`);
+  }
+}
+
+// ---------------------------------------------------------------- settings --
+function settingsTab() {
+  const cfg = S.config, sheet = $("sheet");
+  sheet.innerHTML = `<p class="eyebrow">osc on this PC</p><h2>Settings</h2>
+    <h3>Telegram</h3>
+    <p>osc keeps your files in <b id="grp">${esc(where || `group ${cfg.chat}, topic ${cfg.topic}`)}</b>.</p>
+    <p class="muted">To sign osc out: in Telegram on your phone, open <b>Settings → Devices</b>, find this PC and tap <b>Terminate session</b>.</p>
+    <h3>Safety period</h3>
+    <p>${cfg.in_dry_run
+      ? `Until <b>${day(cfg.dry_run_until)}</b>, “Free up space” only shows what it would delete, so you can check your files are on Telegram first.`
+      : "“Free up space” can delete local copies of files that are safe on Telegram, after you type FREE."}</p>
+    <h3>Checks</h3><div id="checkbox"><p class="muted">Checks the clock, the Telegram helper and the firewall.</p></div>
+    <div class="row" style="margin-top:6px"><button id="rechecks">Run checks</button></div>
+    <h3>About</h3>
+    <p class="muted">osc uses <a href="https://github.com/iyear/tdl">tdl</a> (AGPL-3.0) to talk to Telegram, and Python (PSF licence).
+    Your settings and history are in %APPDATA%\\osc.</p>`;
+  focusHeading(sheet);
+  $("rechecks").onclick = async () => {
+    const box = $("checkbox");
+    box.innerHTML = `<p class="muted"><span class="spin"></span>Checking…</p>`;
+    const checks = await api("/api/checks").catch(e => [{ok: false, text: e.message}]);
+    box.innerHTML = checkList(checks) + (checks.some(x => x.fix) ? '<div class="row"><button class="primary" id="fix2">Fix</button></div>' : "");
+    const f = $("fix2");
+    if (f) f.onclick = async () => { f.disabled = true; f.textContent = "Waiting for Windows…"; await api("/api/fix", {}).catch(() => 0); $("rechecks").click(); };
+  };
 }
 
 (async () => {
   try { S = await api("/api/state"); } catch (e) { return fail(e, () => location.reload()); }
   if (!S.config) return stepChecks();
   if (!S.folders.length) return stepFolder();
-  home();
+  if (TABS.some(([id]) => id === location.hash.slice(1))) tab = location.hash.slice(1);
+  app();
 })();
 </script>
 </body>

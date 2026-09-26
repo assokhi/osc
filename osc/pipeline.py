@@ -86,12 +86,15 @@ def match(db, remote: dict[int, dict]) -> None:
 def upload_new(db, cfg: dict) -> tuple[int, int]:
     """Upload every NEW doc. Returns (uploaded, failed). Verification happens in match()."""
     uploaded = failed = 0
-    for row in index.in_state(db, "NEW"):
+    rows = index.in_state(db, "NEW")
+    if rows:
+        print(f"Uploading {len(rows)} file(s):", flush=True)
+    for row in rows:
         cap = caption_for(row["path"], row["source"])
         try:
             tools.upload(cfg["tg_chat"], cfg["docs_topic"], row["path"], cap)
             uploaded += 1
-            print(f"  up  {cap}  ({human(row['size'])})")
+            print(f"  up  {cap}  ({human(row['size'])})", flush=True)
         except tools.ToolError as e:
             failed += 1
             log.error("upload failed for %s: %s", row["path"], e)

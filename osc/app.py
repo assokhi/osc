@@ -29,6 +29,7 @@ LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "osc"  # machine-loc
 UI = Path(__file__).with_name("ui.html")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 QR_CHARS = set("█▀▄ ")
+TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
 CLOCK_SITES = ("https://telegram.org", "https://www.google.com", "https://www.microsoft.com")
 
 
@@ -76,6 +77,8 @@ class App:
         self.jobs: dict[str, Job] = {}
         self.window_pid: int | None = None  # the Edge app window, owner of the folder dialog
         self.picking = threading.Lock()
+        self._remote: tuple[float, dict] | None = None   # docs topic export, for the Files tab
+        self._account: tuple[float, dict] | None = None  # tdl chat ls, for the header
 
     def _db(self):
         return index.connect(config.home() / "osc.db")
@@ -120,11 +123,27 @@ class App:
                         "Wi-Fi could reach osc while it plays videos. Fix adds a Windows Firewall rule."})
         return out
 
-    def account(self, _body=None) -> dict:
+    def account(self, body=None) -> dict:
+        """Groups the login can see. Cached 5 min for the header; setup passes fresh=1."""
+        if not (body or {}).get("fresh") and self._account and time.time() - self._account[0] < 300:
+            return self._account[1]
         try:
-            return {"ok": True, "groups": tools.groups()}
+            out = {"ok": True, "groups": tools.groups()}
         except tools.ToolError as e:
-            return {"ok": False, "error": str(e).splitlines()[-1].strip()}
+            out = {"ok": False, "error": str(e).splitlines()[-1].strip()}
+        self._account = (time.time(), out) if out["ok"] else None
+        return out
+
+    def files(self, body=None) -> dict:
+        """What's in the Documents topic, with where each file lives. The export is cached for a minute."""
+        cfg = config.load()
+        if (body or {}).get("fresh") or not self._remote or time.time() - self._remote[0] > 60:
+            self._remote = (time.time(), tools.export(cfg["tg_chat"], cfg["docs_topic"], wait=20))
+        on_pc = {r["tg_msg_id"] for r in index.in_state(self._db(), "TG_OK")}
+        items = [dict(_describe(mid, m), id=mid, size=pipeline.human(m["size"] or 0), on_pc=mid in on_pc)
+                 for mid, m in self._remote[1].items()]
+        items.sort(key=lambda i: (i["folder"] == "", i["folder"].lower(), i["name"].lower()))
+        return {"items": items}
 
     def login_poll(self, _body=None) -> dict:
         job = self.jobs.get("login")
@@ -170,6 +189,21 @@ class App:
         path = config.home() / "osc.toml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f'tg_chat = "{chat}"\ndocs_topic = {topic}\ndry_run_until = {until}\n', encoding="utf-8")
+        return {"ok": True}
+
+    def download(self, body) -> dict:
+        mid = body.get("id")
+        m = self._remote[1].get(mid) if self._remote and isinstance(mid, int) else None
+        if m is None:
+            raise ValueError("That file isn't in the list any more. Press Refresh.")
+        path = tools.download(config.load()["tg_chat"], mid, _describe(mid, m)["name"])
+        return {"path": str(path), "name": path.name}
+
+    def reveal(self, body) -> dict:
+        path = Path(str(body.get("path", "")))
+        if path.parent != tools.downloads_dir() or not path.is_file():  # only what osc just saved
+            raise ValueError("That file isn't in your Downloads folder any more.")
+        tools.show_in_folder(path)
         return {"ok": True}
 
     def browse(self, _body) -> dict:
@@ -218,6 +252,15 @@ class App:
             self.jobs["sync"].p.wait()
 
 
+def _describe(mid: int, m: dict) -> dict:
+    """osc's doc captions are the relative path ('docs/2019/a.pdf'); anything else was uploaded another way."""
+    text = m["text"].strip()
+    if "/" in text and "\n" not in text and not TDL_CAPTION.search(text):
+        folder, _, name = text.rpartition("/")
+        return {"folder": folder, "name": name}
+    return {"folder": "", "name": m["name"] or text or f"telegram-{mid}"}
+
+
 def _folder(body) -> str:
     """Trust boundary: the page sends a path; only an existing absolute folder gets through."""
     raw = str(body.get("path", "")).strip().strip('"').strip()
@@ -227,11 +270,12 @@ def _folder(body) -> str:
     return str(p.resolve())
 
 
-GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.account,
+GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.account, "/api/files": App.files,
        "/api/login": App.login_poll, "/api/sync": App.job_poll}
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/browse": App.browse, "/api/preview": App.preview,
-        "/api/folders": App.add_folder, "/api/folders/remove": App.remove_folder, "/api/sync": App.sync}
+        "/api/folders": App.add_folder, "/api/folders/remove": App.remove_folder, "/api/sync": App.sync,
+        "/api/account": App.account, "/api/files": App.files, "/api/download": App.download, "/api/reveal": App.reveal}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

@@ -49,12 +49,13 @@ Running the same line again = update. `osc uninstall` hands over to `uninstall.p
 + *Pick your group.* List from `tdl chat ls -o json`, only groups with Topics on. Documents topic preselected by title. None found: short illustrated steps to create a private group with Topics, then *Refresh*.
 + *Add a folder.* Browse or paste. Before anything uploads: file count, size, files over 2 GB, sensitive-looking names, and the plain line "Files are stored on Telegram *unencrypted*".
 
-== Home
+== Home (three folder tabs)
 
-- Folders (add/remove), last sync time, and counts: waiting · on Telegram · freed · kept local.
-- *Sync now*: live progress lines; errors in plain words with the fix (the CLI's texts).
-- *Free up space*: shows what would be deleted. Disabled with the date during the dry-run period; afterwards it needs typing `FREE`, like the CLI.
-- *Settings*: group, dry-run date, checks (with *Fix*), and how to log out: Telegram → Settings → Devices → terminate the session (osc deletes nothing itself; only `free_local()` deletes).
+- *Header*: what osc is connected to (`Connected · Osm › Documents`), or that the login stopped working.
+- *Overview*: a receipt of the counts (safe on Telegram · waiting · space freed · kept local), *Sync now* with readable progress ("Uploading 3 of 12", a bar; the raw lines under *Show details*), *Free up space* (dry-run period and typed `FREE`, like the CLI), and the folders osc keeps (add/remove).
+- *Files on Telegram*: everything in the Documents topic, grouped by folder, with search, size and whether a copy is still on this PC. *Download* saves a copy to Downloads under its original name, never overwriting (T-18; pulled forward from M3). Names from captions are reduced to a plain file name (no paths, no reserved names).
+- *Settings*: group, dry-run date, checks (with *Fix*), how to sign out (Telegram → Settings → Devices), licences.
+- tdl allows one process at a time on its login database: every osc tdl call takes turns through a lock file; the app's quick lookups wait 20 s, then say Telegram is busy.
 - A2 adds *Movies · Series · Continue*, playing in mpv.
 
 *Accessible:* works with keyboard only, real labels on every control, no meaning by color alone, usable at 200% zoom.

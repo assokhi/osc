@@ -1,13 +1,16 @@
 """The only place external commands are built. Always argument lists, never a shell string."""
 import base64
+import contextlib
 import ctypes
 import html
 import json
+import msvcrt
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from ctypes import wintypes as wt
 from pathlib import Path
 
@@ -29,12 +32,46 @@ def _tdl() -> list[str]:
     return json.loads(os.environ["OSC_TDL"]) if os.environ.get("OSC_TDL") else [tdl_exe() or "tdl"]
 
 
+BUSY = "Telegram is busy with another osc task (an upload or a video). Try again when it's done."
+LONG = 6 * 3600  # a sync waits for its turn; the app's quick lookups pass a few seconds instead
+
+
+@contextlib.contextmanager
+def _one_tdl(wait: float):
+    """tdl's login database admits one tdl at a time, so every osc process takes turns through this lock."""
+    lock = Path(os.environ.get("OSC_HOME") or Path(os.environ.get("LOCALAPPDATA", Path.home())) / "osc") / "tdl.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock, "a+") as f:
+        f.seek(0)
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.monotonic() > deadline:
+                    raise ToolError(BUSY) from None
+                time.sleep(0.5)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def _run_tdl(args: list[str], wait: float) -> str:
+    with _one_tdl(wait):
+        return _run(_tdl() + args)
+
+
 def _run(args: list[str]) -> str:
     try:
         p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
                            creationflags=NO_WINDOW)
     except FileNotFoundError:
         raise ToolError(f"{args[0]} not found. Is it installed and on PATH? (see tools.lock)") from None
+    if "used by another process" in p.stdout + p.stderr:  # a tdl outside osc holds the login database
+        raise ToolError(BUSY)
     if p.returncode != 0:
         tail = "\n".join((p.stderr or p.stdout).strip().splitlines()[-5:])
         raise ToolError(f"{' '.join(args[:3])} ... failed (exit {p.returncode}):\n{tail}")
@@ -51,15 +88,15 @@ def upload(chat: str, topic: int, path: str, caption: str) -> None:
     # No --rm (osc alone decides deletes) and no --photo (keep original bytes).
     # ponytail: one tdl process per file; batch several -p per call if M0 shows startup cost matters
     # tdl parses -p as CSV, so a comma would split the path; Windows paths can't contain '"'.
-    _run(_tdl() + ["up", "-c", chat, "--topic", str(topic), "-p", f'"{path}"', "--caption", caption_expr(caption)])
+    _run_tdl(["up", "-c", chat, "--topic", str(topic), "-p", f'"{path}"', "--caption", caption_expr(caption)], LONG)
 
 
-def export(chat: str, topic: int) -> dict[int, dict]:
+def export(chat: str, topic: int, wait: float = LONG) -> dict[int, dict]:
     """Every media message in the topic -> {msg_id: {"name", "size", "text"}}."""
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "export.json"
-        _run(_tdl() + ["chat", "export", "-c", chat, "--topic", str(topic),
-                       "-T", "last", "-i", "1000000", "--with-content", "--raw", "-o", str(out)])
+        _run_tdl(["chat", "export", "-c", chat, "--topic", str(topic),
+                  "-T", "last", "-i", "1000000", "--with-content", "--raw", "-o", str(out)], wait)
         data = json.loads(out.read_text(encoding="utf-8"))
     return {m["id"]: {"name": m.get("file", ""), "size": raw_size(m.get("raw")), "text": m.get("text", "")}
             for m in data.get("messages", []) if m.get("type") == "message"}
@@ -76,9 +113,9 @@ def raw_size(raw) -> int | None:
     return size if isinstance(size, int) else None
 
 
-def groups() -> list[dict]:
+def groups(wait: float = 20) -> list[dict]:
     """Groups with Topics on: [{"id", "name", "topics": [{"id", "title"}]}]. ToolError if logged out/offline."""
-    out = _run(_tdl() + ["chat", "ls", "-o", "json"])
+    out = _run_tdl(["chat", "ls", "-o", "json"], wait)
     chats = json.loads(out[out.index("["):])
     return [{"id": c["id"], "name": c.get("visible_name", ""), "topics": c["topics"]}
             for c in chats if c.get("topics")]
@@ -206,7 +243,7 @@ def fix_admin(program: str) -> bool:
 def osc_process(*args: str) -> subprocess.Popen:
     """Run the osc CLI as a child (the app reuses it, docs/plan 08 A-5). python.exe: pythonw has no stdout."""
     return subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), "-m", "osc", *args],
-                            cwd=Path(__file__).resolve().parent.parent, env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+                            cwd=Path(__file__).resolve().parent.parent, env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"),
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             creationflags=NO_WINDOW)
 
@@ -220,3 +257,48 @@ def open_window(url: str, profile: Path) -> subprocess.Popen | None:
         return None
     return subprocess.Popen([str(EDGE), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
                              "--no-default-browser-check", "--window-size=980,760"])
+
+
+def downloads_dir() -> Path:
+    """The user's Downloads folder (a known folder: it can be moved, e.g. to another drive)."""
+    p = ctypes.c_wchar_p()
+    ctypes.oledll.shell32.SHGetKnownFolderPath(_guid("{374DE290-123F-4565-9164-39C4925E467B}"), 0, None,
+                                               ctypes.byref(p))
+    try:
+        return Path(p.value)
+    finally:
+        _ole.CoTaskMemFree(p)
+
+
+_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
+
+
+def safe_name(name: str, fallback: str) -> str:
+    """A caption is text anyone in the group can write: keep only a plain, valid Windows file name."""
+    name = "".join("_" if c in r'<>:"/\|?*' or ord(c) < 32 else c for c in name.replace("\\", "/").split("/")[-1])
+    name = name.strip().rstrip(". ")
+    return fallback if not name or name.split(".")[0].upper() in _RESERVED else name
+
+
+def free_path(folder: Path, name: str) -> Path:
+    """folder/name, or 'name (1).ext', 'name (2).ext'... : never overwrite (T-18)."""
+    stem, ext = os.path.splitext(name)
+    path, n = folder / name, 0
+    while path.exists():
+        n += 1
+        path = folder / f"{stem} ({n}){ext}"
+    return path
+
+
+def download(chat: str, msg_id: int, name: str) -> Path:
+    """Save one message's file to Downloads under `name`. tdl names it by message id; osc renames it."""
+    with tempfile.TemporaryDirectory() as d:
+        _run_tdl(["dl", "-u", f"https://t.me/c/{chat}/{msg_id}", "-d", d, "--template", "{{ .MessageID }}"], 20)
+        got = next(Path(d).iterdir())
+        target = free_path(downloads_dir(), safe_name(name, f"telegram-{msg_id}"))
+        shutil.move(got, target)
+    return target
+
+
+def show_in_folder(path: Path) -> None:
+    subprocess.Popen(["explorer", f"/select,{path}"])

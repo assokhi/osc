@@ -123,3 +123,40 @@ class SurveyAndRemoveTest(unittest.TestCase):
                 self.assertEqual(cli.main(["remove", str(folder)]), 0)
                 self.assertEqual(cli.main(["remove", str(folder)]), 2)
             self.assertIn("nothing was deleted", out.getvalue())
+
+
+class FilesTest(unittest.TestCase):
+    def test_describe_osc_and_outside_uploads(self):
+        self.assertEqual(app._describe(1, {"text": "docs/2019/a.pdf", "name": "a.pdf"}), {"folder": "docs/2019", "name": "a.pdf"})
+        self.assertEqual(app._describe(2, {"text": "Scan - application/pdf", "name": "Scan.pdf"}), {"folder": "", "name": "Scan.pdf"})
+        self.assertEqual(app._describe(3, {"text": "", "name": ""}), {"folder": "", "name": "telegram-3"})
+
+    def test_download_and_reveal_only_what_they_should(self):
+        a = app.App()
+        with self.assertRaises(ValueError):
+            a.download({"id": 5})  # not in the listed files
+        a._remote = (0, {5: {"text": "docs/a.pdf", "name": "a.pdf", "size": 1}})
+        with self.assertRaises(ValueError):
+            a.download({"id": "5"})  # ids are numbers, as listed
+        with self.assertRaises(ValueError):
+            a.reveal({"path": __file__})  # outside Downloads
+
+    def test_names_are_safe_and_never_overwrite(self):
+        self.assertEqual(app.tools.safe_name(r"..\..\evil.exe", "f"), "evil.exe")
+        self.assertEqual(app.tools.safe_name("CON.txt", "f"), "f")
+        self.assertEqual(app.tools.safe_name('a:b?"c.pdf. ', "f"), "a_b__c.pdf")
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.pdf").write_bytes(b"1")
+            (Path(d) / "a (1).pdf").write_bytes(b"2")
+            self.assertEqual(app.tools.free_path(Path(d), "a.pdf").name, "a (2).pdf")
+            self.assertEqual(app.tools.free_path(Path(d), "b.pdf").name, "b.pdf")
+
+
+class TdlTurnsTest(unittest.TestCase):
+    def test_second_tdl_call_waits_then_reports_busy(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch.dict(os.environ, {"OSC_HOME": d}):
+            with app.tools._one_tdl(1), self.assertRaises(app.tools.ToolError) as busy, app.tools._one_tdl(0.6):
+                pass
+            self.assertIn("busy", str(busy.exception))
+            with app.tools._one_tdl(0.6):  # released: the next call gets its turn
+                pass
