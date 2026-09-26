@@ -88,12 +88,15 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .list td { padding: 7px 12px; white-space: nowrap; }
 .list tbody tr:nth-child(even) { background: var(--zebra); }
 .list tbody tr:hover { background: var(--hover); }
-.list .name { display: flex; align-items: center; gap: 9px; white-space: normal; word-break: break-word; }
+.list .name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.list .name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list td.nm { width: 100%; max-width: 0; }
 .list .name .i { color: var(--text2); } .list .folder .i { color: var(--accent); }
 .list .folder .name { cursor: pointer; font-weight: 500; }
 .list .num { color: var(--text2); font-variant-numeric: tabular-nums; }
 .list .act { text-align: right; width: 1%; }
 .list .sel { width: 1%; padding-right: 0; }
+.list .act.off .btn { visibility: hidden; }
 .list input[type=checkbox] { width: 15px; height: 15px; margin: 0; vertical-align: middle; accent-color: var(--accent); }
 .list tr.picked { background: var(--accent-soft) !important; }
 .selbar { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--bar); font-size: 13px; }
@@ -113,6 +116,9 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .art { aspect-ratio: 16 / 9; border-radius: 10px; display: flex; align-items: flex-end; padding: 12px; color: #fff; overflow: hidden;
   font: 600 16px/1.2 var(--display); text-shadow: 0 1px 8px rgba(0,0,0,.35); box-shadow: 0 1px 2px rgba(0,0,0,.2); position: relative; }
 .tile:hover .art, .tile:focus-within .art { box-shadow: 0 0 0 3px var(--accent); }
+.tile .pick { position: absolute; top: 10px; left: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
+.tile.picked .art { box-shadow: 0 0 0 3px var(--accent); }
+.selecting .tile { cursor: pointer; }
 .tile .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 2px 0; font-size: 13px; }
 .tile .meta b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -200,7 +206,8 @@ const KIND = {pdf: "PDF", doc: "Word", docx: "Word", xls: "Excel", xlsx: "Excel"
 const kindOf = ext => KIND[ext] || (ext ? ext.toUpperCase() : "Document");
 const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
 
-let sel = new Map();  // selected document ids -> names
+let sel = new Map();  // selected ids -> names
+let selecting = false;  // Delete… pressed: tick boxes shown
 let S = {}, V = {name: "docs", folder: "", q: "", page: 1}, topFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
 
 async function api(path, body) {
@@ -367,17 +374,19 @@ function toolbar() {
     ${V.name !== "settings" ? `<label class="search">${icon("search")}<span class="sr">Search ${V.name === "movies" ? "movies" : "documents"}</span>
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>
       <button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
+    ${V.name !== "settings" ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : `${icon("trash")}Delete…`}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => V.name === "docs" && go({...V, folder: b.dataset.f, q: "", page: 1}));
   const q = $("q");
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => go({...V, q: q.value.trim(), page: 1}, true), 250); }; }
   if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
   $("upload").onclick = startUpload;
+  if ($("selmode")) $("selmode").onclick = () => { selecting = !selecting; sel.clear(); go(V); if (!selecting) $("selmode").focus(); };
   if ($("uppill")) $("uppill").onclick = toggleUploads;
 }
 
 async function go(v, keepFocus) {
-  if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)) sel.clear();
+  if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
   sidebar(); toolbar();
   if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -420,14 +429,15 @@ async function docsView() {
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     return;
   }
-  c.innerHTML = `<table class="list"><thead><tr><th class="sel">${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
+  const box = selecting ? "" : ' style="display:none"';
+  c.innerHTML = `<table class="list"><thead><tr><th class="sel"${box}>${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
     <th scope="col">Size</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="hide-s">Added</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-    ${d.subfolders.map(f => `<tr class="folder"><td class="sel"></td><td><span class="name" role="button" tabindex="0" data-open="${esc(f)}">${icon("folder")}${esc(f.split("/").pop())}</span></td>
+    ${d.subfolders.map(f => `<tr class="folder"><td class="sel"${box}></td><td class="nm"><span class="name" role="button" tabindex="0" data-open="${esc(f)}" title="${esc(f)}">${icon("folder")}<span>${esc(f.split("/").pop())}</span></span></td>
       <td class="num">—</td><td class="num hide-s">Folder</td><td class="hide-s"></td>
-      <td class="act"><button class="btn small" data-delf="${esc(f)}" aria-label="Delete folder ${esc(f)}">${icon("trash")}Delete…</button></td></tr>`).join("")}
-    ${d.items.map(i => `<tr class="${sel.has(i.id) ? "picked" : ""}"><td class="sel"><input type="checkbox" data-pick="${i.id}" data-name="${esc(i.name)}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.name)}"></td><td><span class="name">${icon("doc")}${esc(i.name)}</span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
+      <td class="act">${selecting ? `<button class="btn small keep danger" data-delf="${esc(f)}" aria-label="Delete folder ${esc(f)}">${icon("trash")}Delete folder</button>` : ""}</td></tr>`).join("")}
+    ${d.items.map(i => `<tr class="${sel.has(i.id) ? "picked" : ""}"><td class="sel"${box}><input type="checkbox" data-pick="${i.id}" data-name="${esc(i.name)}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.name)}"></td><td class="nm"><span class="name" title="${esc(i.name)}">${icon("doc")}<span>${esc(i.name)}</span></span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
       <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
-      <td class="act" id="a-${i.id}"><button class="btn small" data-dl="${i.id}" data-name="${esc(i.name)}" aria-label="Download ${esc(i.name)}">${icon("down")}Download</button></td></tr>`).join("")}
+      <td class="act${selecting ? " off" : ""}" id="a-${i.id}"><button class="btn small" data-dl="${i.id}" data-name="${esc(i.name)}" aria-label="Download ${esc(i.name)}">${icon("down")}Download</button></td></tr>`).join("")}
     </tbody></table>`;
   c.querySelectorAll("[data-open]").forEach(el => {
     const open = () => go({folder: el.dataset.open, q: "", page: 1});
@@ -441,6 +451,7 @@ async function docsView() {
     selbar();
   };
   boxes.forEach(x => x.onchange = () => { if (x.checked) sel.set(+x.dataset.pick, x.dataset.name); else sel.delete(+x.dataset.pick); sync(); });
+  if (selecting) boxes.forEach(x => x.closest("tr").onclick = e => { if (e.target !== x) { x.checked = !x.checked; x.onchange(); } });
   if ($("all")) $("all").onchange = () => boxes.forEach(x => { x.checked = $("all").checked; x.onchange(); });
   c.querySelectorAll("[data-delf]").forEach(b => b.onclick = () => deleteFolder(b.dataset.delf));
   $("pager").innerHTML = '<div id="selbar"></div>';
@@ -489,26 +500,32 @@ async function moviesView() {
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     return;
   }
-  c.innerHTML = `<div class="pad"><p class="muted" style="margin-bottom:18px">${plural(d.items.length, "movie")} · Streaming and posters are coming in the next update.</p>
-    <div class="grid">${d.items.map(m => `<div class="tile"><div class="art" style="${art(m.title || m.name)}">${esc(m.title || m.name)}</div>
+  c.innerHTML = `<div class="pad${selecting ? " selecting" : ""}"><p class="muted" style="margin-bottom:18px">${plural(d.items.length, "movie")} · Streaming and posters are coming in the next update.</p>
+    <div class="grid">${d.items.map(m => `<div class="tile${sel.has(m.id) ? " picked" : ""}" data-tile="${m.id}" data-name="${esc(m.title || m.name)}">
+      <div class="art" style="${art(m.title || m.name)}">${selecting ? `<input type="checkbox" class="pick" ${sel.has(m.id) ? "checked" : ""} aria-label="Select ${esc(m.title || m.name)}">` : ""}${esc(m.title || m.name)}</div>
       <div class="meta"><b title="${esc(m.name)}">${esc(m.title || m.name)}</b><span class="muted">${m.year || ""}</span></div>
-      <div class="meta"><span class="muted">${esc(m.size)}</span><span id="a-${m.id}"><button class="btn small" data-dl="${m.id}" data-name="${esc(m.name)}"
-        aria-label="Download ${esc(m.title || m.name)}">${icon("down")}Download</button>
-        <button class="btn small icon" data-delm="${m.id}" data-name="${esc(m.title || m.name)}" title="Delete from Telegram"
-        aria-label="Delete ${esc(m.title || m.name)} from Telegram">${icon("trash")}</button></span></div></div>`).join("")}</div></div>`;
+      <div class="meta"><span class="muted">${esc(m.size)}</span><span id="a-${m.id}"${selecting ? ' style="visibility:hidden"' : ""}><button class="btn small" data-dl="${m.id}" data-name="${esc(m.name)}"
+        aria-label="Download ${esc(m.title || m.name)}">${icon("down")}Download</button></span></div></div>`).join("")}</div></div>`;
   c.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl, b.dataset.name));
-  c.querySelectorAll("[data-delm]").forEach(b => b.onclick = () => confirmDelete({ids: [+b.dataset.delm]}, [b.dataset.name], "movie"));
+  $("pager").innerHTML = '<div id="selbar"></div>';
+  if (selecting) c.querySelectorAll("[data-tile]").forEach(tile => {
+    const box = tile.querySelector(".pick"), id = +tile.dataset.tile;
+    const set = on => { box.checked = on; tile.classList.toggle("picked", on); if (on) sel.set(id, tile.dataset.name); else sel.delete(id); selbar(); };
+    box.onchange = () => set(box.checked);
+    tile.onclick = e => { if (e.target !== box) set(!box.checked); };
+  });
+  selbar();
 }
 
 // ------------------------------------------------------------------ delete --
 function selbar() {
   const bar = $("selbar");
   if (!bar) return;
-  bar.innerHTML = sel.size ? `<div class="selbar"><span>${plural(sel.size, "file")} selected</span><button class="btn small" id="selclr">Clear</button>
-    <div class="spacer"></div><button class="btn small danger" id="seldel">${icon("trash")}Delete from Telegram</button></div>` : "";
-  if (!sel.size) return;
-  $("selclr").onclick = () => { sel.clear(); go(V); };
-  $("seldel").onclick = () => confirmDelete({ids: [...sel.keys()]}, [...sel.values()], "file");
+  const noun = V.name === "movies" ? "movie" : "file";
+  bar.innerHTML = selecting ? `<div class="selbar" role="status"><span>${sel.size ? `${plural(sel.size, noun)} selected` : `Select the ${noun}s to delete`}</span>
+    <div class="spacer"></div><button class="btn small danger" id="seldel" ${sel.size ? "" : "disabled"}>${icon("trash")}Delete ${sel.size || ""}</button></div>` : "";
+  if (!selecting) return;
+  $("seldel").onclick = () => confirmDelete({ids: [...sel.keys()]}, [...sel.values()], noun);
 }
 
 async function deleteFolder(folder) {
@@ -536,7 +553,7 @@ function confirmDelete(what, names, noun, count) {
     $("dyes").disabled = true; $("dno").disabled = true; $("dyes").innerHTML = '<span class="spin"></span>Deleting';
     try {
       const r = await api("/api/delete", what);
-      close(); sel.clear(); say(`Deleted ${plural(r.deleted, "file")} from Telegram.`);
+      close(); sel.clear(); selecting = false; say(`Deleted ${plural(r.deleted, "file")} from Telegram.`);
       if (what.folder && (V.folder === what.folder || V.folder.startsWith(what.folder + "/"))) V.folder = what.folder.split("/").slice(0, -1).join("/");
       topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders;
       S = await api("/api/state").catch(() => S);
