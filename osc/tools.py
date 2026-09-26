@@ -305,9 +305,9 @@ def open_window(url: str, profile: Path) -> subprocess.Popen | None:
     return subprocess.Popen([str(EDGE), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
                              "--no-default-browser-check", "--window-size=980,760", "--disable-component-update",
                              "--disable-background-networking", "--disable-sync", "--no-pings",
-                             "--disable-features=msEdgeEntityExtraction,EdgeWallet,msWalletCheckout,msShoppingTrigger,"
-                             "EdgeCollections,msEdgeSidebar,Translate,OptimizationHints,"
-                             "OptimizationGuideModelDownloading,msEdgeProvenance",
+                             ("--disable-features=msEdgeEntityExtraction,EdgeWallet,msWalletCheckout,msShoppingTrigger,"
+                              "EdgeCollections,msEdgeSidebar,Translate,OptimizationHints,"
+                              "OptimizationGuideModelDownloading,msEdgeProvenance"),
                              "--disk-cache-size=10000000"])
 
 
