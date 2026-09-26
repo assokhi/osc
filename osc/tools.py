@@ -1,5 +1,6 @@
 """The only place external commands are built. Always argument lists, never a shell string."""
 import base64
+import ctypes
 import html
 import json
 import os
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from ctypes import wintypes as wt
 from pathlib import Path
 
 # The installer puts tdl in <install>\tools, next to <install>\python\python.exe (docs/plan 08).
@@ -102,14 +104,80 @@ def _q(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"  # PowerShell single-quoted literal
 
 
-def pick_folder() -> str | None:
-    """Native folder dialog, on top of the app window (a web page can't see full paths)."""
-    out = _ps("Add-Type -AssemblyName System.Windows.Forms\n"
-              "$o = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}\n"
-              "$d = New-Object System.Windows.Forms.FolderBrowserDialog -Property "
-              "@{Description = 'Choose a folder for osc'}\n"
-              "if ($d.ShowDialog($o) -eq 'OK') { $d.SelectedPath }")
-    return out.strip() or None
+_u32, _ole = ctypes.WinDLL("user32"), ctypes.WinDLL("ole32")
+_ENUM = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+_u32.EnumWindows.argtypes = [_ENUM, wt.LPARAM]
+_u32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+_u32.IsWindowVisible.argtypes = [wt.HWND]
+_u32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
+_ole.CoCreateInstance.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+_ole.CoCreateInstance.restype = ctypes.HRESULT
+_ole.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+_CANCELLED = 0x800704C7  # HRESULT_FROM_WIN32(ERROR_CANCELLED)
+
+
+def window_of(pid: int, title: str = "osc") -> int | None:
+    """The visible top-level window of a process (the Edge app window), preferring the one titled `title`."""
+    found = []
+
+    def each(h, _):
+        p = wt.DWORD()
+        _u32.GetWindowThreadProcessId(h, ctypes.byref(p))
+        if p.value == pid and _u32.IsWindowVisible(h):
+            buf = ctypes.create_unicode_buffer(64)
+            _u32.GetWindowTextW(h, buf, 64)
+            found.append((buf.value != title, h))
+        return True
+
+    _u32.EnumWindows(_ENUM(each), 0)
+    return min(found)[1] if found else None
+
+
+def _guid(s: str):
+    g = (ctypes.c_byte * 16)()
+    ctypes.oledll.ole32.CLSIDFromString(s, g)
+    return g
+
+
+def _com(obj, index: int, argtypes: list, *args):
+    """Call method `index` of a COM object's vtable (IUnknown: 0-2)."""
+    vtbl = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    return ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *argtypes)(vtbl[index])(obj, *args)
+
+
+def pick_folder(owner: int | None = None) -> str | None:
+    """Windows' "Select folder" dialog (IFileOpenDialog), owned by the osc window so it opens in front of it
+    and disables it while open. A web page can't see full paths, so the server shows this. None = cancelled."""
+    ctypes.oledll.ole32.CoInitializeEx(None, 2)  # apartment-threaded, required for shell dialogs
+    try:
+        dlg = ctypes.c_void_p()
+        _ole.CoCreateInstance(_guid("{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}"), None, 1,
+                              _guid("{d57c7288-d4ad-4768-be02-9d969532d960}"), ctypes.byref(dlg))
+        try:
+            opts = wt.DWORD()
+            _com(dlg, 10, [ctypes.POINTER(wt.DWORD)], ctypes.byref(opts))            # GetOptions
+            _com(dlg, 9, [wt.DWORD], opts.value | 0x20 | 0x40)                          # FOS_PICKFOLDERS|FORCEFILESYSTEM
+            _com(dlg, 17, [wt.LPCWSTR], "Choose a folder for osc")                      # SetTitle
+            try:
+                _com(dlg, 3, [wt.HWND], owner)                                          # Show (modal)
+            except OSError as e:
+                if (e.winerror or 0) & 0xFFFFFFFF == _CANCELLED:
+                    return None
+                raise
+            item, text = ctypes.c_void_p(), ctypes.c_void_p()
+            _com(dlg, 20, [ctypes.POINTER(ctypes.c_void_p)], ctypes.byref(item))        # GetResult
+            try:
+                _com(item, 5, [wt.DWORD, ctypes.POINTER(ctypes.c_void_p)], 0x80058000,  # GetDisplayName(FILESYSPATH)
+                     ctypes.byref(text))
+                path = ctypes.wstring_at(text.value)
+                _ole.CoTaskMemFree(text)
+                return path
+            finally:
+                _com(item, 2, [])                                                       # Release
+        finally:
+            _com(dlg, 2, [])
+    finally:
+        ctypes.oledll.ole32.CoUninitialize()
 
 
 _BLOCK_RULE = ("Get-NetFirewallApplicationFilter -Program $p -ErrorAction SilentlyContinue | Get-NetFirewallRule | "

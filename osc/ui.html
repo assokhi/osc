@@ -245,8 +245,12 @@ function folderPicker(onAdded, cancelable) {
       <div id="preview"></div>`,
     wire() {
       const path = document.getElementById("path"), preview = document.getElementById("preview");
-      document.getElementById("browse").onclick = async () => {
+      const browse = document.getElementById("browse");
+      browse.onclick = async () => {
+        browse.disabled = true; browse.textContent = "Choosing…";
         const r = await api("/api/browse", {}).catch(e => ({error: e.message}));
+        browse.disabled = false; browse.textContent = "Browse…";
+        if (r.error) preview.innerHTML = note("bad", esc(r.error));
         if (r.path) { path.value = r.path; check(); }
       };
       const cancel = document.getElementById("cancel");

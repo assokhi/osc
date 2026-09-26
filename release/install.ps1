@@ -49,10 +49,22 @@
         Expand-Archive "$tmp\tdl.zip" "$tmp\tdl"
 
         New-Item -ItemType Directory -Force "$Root\tools" | Out-Null
+        # Move the old version aside first: a folder move is all-or-nothing, a delete can stop halfway.
+        $aside = Join-Path $Root ('.old-' + [guid]::NewGuid())
+        New-Item -ItemType Directory $aside | Out-Null
+        $moved = @()
         foreach ($old in 'python', 'app') {
-            if (Test-Path "$Root\$old") { Remove-Item -Recurse -Force "$Root\$old" }
+            if (-not (Test-Path "$Root\$old")) { continue }
+            try {
+                Move-Item "$Root\$old" "$aside\$old"
+                $moved += $old
+            } catch {
+                foreach ($m in $moved) { Move-Item "$aside\$m" "$Root\$m" }
+                throw 'A file of the installed osc is still in use. Close osc, wait a minute, then run the line again. Nothing was changed.'
+            }
         }
         Copy-Item -Recurse -Force "$tmp\osc\*" $Root
+        Get-ChildItem $Root -Directory -Force -Filter '.old-*' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         Copy-Item -Force (Get-ChildItem "$tmp\tdl" -Recurse -Filter tdl.exe | Select-Object -First 1).FullName "$Root\tools\tdl.exe"
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

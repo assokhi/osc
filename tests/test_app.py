@@ -77,6 +77,14 @@ class ServerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.remove_folder({"path": "--kind"})  # only folders osc knows reach the CLI
 
+    def test_one_folder_window_at_a_time(self):
+        a = app.App()
+        with a.picking, self.assertRaises(ValueError):  # a dialog is open: a second click must not queue another
+            a.browse({})
+        with mock.patch.object(app.tools, "pick_folder", return_value="D:\\Docs") as pick:
+            self.assertEqual(a.browse({}), {"path": "D:\\Docs"})
+        pick.assert_called_once_with(None)  # no Edge window known: unowned dialog
+
     def test_save_group_checks_choice_and_sets_safety_period(self):
         a = app.App()
         groups = [{"id": 42, "name": "Files", "topics": [{"id": 3, "title": "Documents"}]}]

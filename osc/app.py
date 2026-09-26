@@ -74,6 +74,8 @@ class Job:
 class App:
     def __init__(self):
         self.jobs: dict[str, Job] = {}
+        self.window_pid: int | None = None  # the Edge app window, owner of the folder dialog
+        self.picking = threading.Lock()
 
     def _db(self):
         return index.connect(config.home() / "osc.db")
@@ -171,7 +173,13 @@ class App:
         return {"ok": True}
 
     def browse(self, _body) -> dict:
-        return {"path": tools.pick_folder()}
+        if not self.picking.acquire(blocking=False):
+            raise ValueError("The folder window is already open.")
+        try:
+            owner = tools.window_of(self.window_pid) if self.window_pid else None
+            return {"path": tools.pick_folder(owner)}
+        finally:
+            self.picking.release()
 
     def preview(self, body) -> dict:
         return pipeline.survey(_folder(body))
@@ -309,6 +317,7 @@ def main() -> int:
     url = f"http://{srv.host}/?t={srv.token}"
     window = tools.open_window(url, LOCAL / "edge-profile")
     if window:
+        srv.app.window_pid = window.pid
         window.wait()
     else:
         # ponytail: no window process to wait for without Edge (RA-2); stop after 10 idle minutes.
