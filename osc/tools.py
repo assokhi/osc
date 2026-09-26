@@ -61,23 +61,51 @@ def _one_tdl(wait: float):
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def _run_tdl(args: list[str], wait: float) -> str:
+def _run_tdl(args: list[str], wait: float, on_start=None) -> str:
     with _one_tdl(wait):
-        return _run(_tdl() + args)
+        return _run(_tdl() + args, on_start)
 
 
-def _run(args: list[str]) -> str:
+def _run(args: list[str], on_start=None) -> str:
+    """Run to the end; on_start(pid) is told the process id first (upload progress reads it)."""
     try:
-        p = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
-                           creationflags=NO_WINDOW)
+        p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                             errors="replace", creationflags=NO_WINDOW)
     except FileNotFoundError:
         raise ToolError(f"{args[0]} not found. Is it installed and on PATH? (see tools.lock)") from None
-    if "used by another process" in p.stdout + p.stderr:  # a tdl outside osc holds the login database
+    if on_start:
+        on_start(p.pid)
+    out, err = p.communicate()
+    if "used by another process" in out + err:  # a tdl outside osc holds the login database
         raise ToolError(BUSY)
     if p.returncode != 0:
-        tail = "\n".join((p.stderr or p.stdout).strip().splitlines()[-5:])
+        tail = "\n".join((err or out).strip().splitlines()[-5:])
         raise ToolError(f"{' '.join(args[:3])} ... failed (exit {p.returncode}):\n{tail}")
-    return p.stdout
+    return out
+
+
+class _IoCounters(ctypes.Structure):
+    _fields_ = [(n, ctypes.c_ulonglong) for n in ("ReadOps", "WriteOps", "OtherOps", "Read", "Written", "Other")]
+
+
+_k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_k32.OpenProcess.restype = wt.HANDLE
+_k32.OpenProcess.argtypes = (wt.DWORD, wt.BOOL, wt.DWORD)
+_k32.GetProcessIoCounters.argtypes = (wt.HANDLE, ctypes.POINTER(_IoCounters))
+_k32.CloseHandle.argtypes = (wt.HANDLE,)
+
+
+def bytes_read(pid: int) -> int:
+    """Bytes a process has read from disk so far (0 if it's gone). tdl reads a file as it sends it, so this is
+    upload progress without depending on tdl's console output."""
+    h = _k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return 0
+    try:
+        io = _IoCounters()
+        return io.Read if _k32.GetProcessIoCounters(h, ctypes.byref(io)) else 0
+    finally:
+        _k32.CloseHandle(h)
 
 
 def caption_expr(text: str) -> str:
@@ -86,11 +114,12 @@ def caption_expr(text: str) -> str:
     return json.dumps(html.escape(text, quote=False), ensure_ascii=False)
 
 
-def upload(chat: str, topic: int, path: str, caption: str) -> None:
+def upload(chat: str, topic: int, path: str, caption: str, on_start=None) -> None:
     # No --rm (osc alone decides deletes) and no --photo (keep original bytes).
     # ponytail: one tdl process per file; batch several -p per call if M0 shows startup cost matters
     # tdl parses -p as CSV, so a comma would split the path; Windows paths can't contain '"'.
-    _run_tdl(["up", "-c", chat, "--topic", str(topic), "-p", f'"{path}"', "--caption", caption_expr(caption)], LONG)
+    _run_tdl(["up", "-c", chat, "--topic", str(topic), "-p", f'"{path}"', "--caption", caption_expr(caption)], LONG,
+             on_start)
 
 
 def export(chat: str, topic: int, wait: float = LONG, last: int = 1000000) -> dict[int, dict]:

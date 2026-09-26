@@ -126,7 +126,7 @@ def upload(cfg: dict, job: dict) -> None:
     mid = _find(tools.export(chat, topic, last=50), cap, size)  # already there (a retry): no duplicate
     if mid is None:
         job["state"] = "uploading"
-        tools.upload(chat, topic, path, cap)
+        tools.upload(chat, topic, path, cap, on_start=lambda pid: job.update(pid=pid))
         job["state"] = "confirming"
     remote = tools.export(chat, topic, last=50)
     mid = _find(remote, cap, size)

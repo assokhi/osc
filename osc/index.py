@@ -72,6 +72,13 @@ def subfolders(db, folder: str) -> list[str]:
     return sorted(out, key=str.lower)
 
 
+def all_folders(db, _folder="") -> list[str]:
+    """Every documents folder path, parents included ('A/B' also gives 'A')."""
+    paths = {f[:i] for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder != ''")
+             for i in [*(i for i, c in enumerate(f) if c == "/"), len(f)]}
+    return sorted(paths, key=str.lower)
+
+
 def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
     """Newest first. category: a name ('Anime'), '' for movies without one, None for all."""
     where, args = "kind = 'movie' and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]

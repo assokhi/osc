@@ -87,6 +87,19 @@ class UploadTest(UploadCase):
         self.assertEqual([(m["topic"], m["text"]) for m in self.remote()], [(3, "Work/2026/R&D notes, 📄 ünï.pdf")])
         self.assertEqual((j["msg_id"], j["kept"]), (1, None))
         self.assertFalse(a.exists(), "removed from the PC after Telegram confirmed it")
+        self.assertIsInstance(j["pid"], int, "tdl's pid is kept for the progress bar")
+
+    def test_progress_counts_bytes_read(self):
+        big = self.make("big.bin", b"z" * 4_000_000)
+        before = tools.bytes_read(os.getpid())
+        with open(big, "rb", buffering=0) as f:
+            while f.read(65536):
+                pass
+        self.assertGreaterEqual(tools.bytes_read(os.getpid()) - before, 4_000_000)
+        self.assertEqual(tools.bytes_read(0), 0, "no such process: 0, not an error")
+        j = {"state": "uploading", "pid": os.getpid(), "bytes": 1}
+        self.assertEqual(app._pct(j), 99, "never 100 until Telegram confirms")
+        self.assertEqual(app._pct({**j, "state": "waiting"}), 0)
 
     def test_keep_when_asked_and_movies_go_to_movies(self):
         m = self.make("Dune.2021.1080p.mkv", b"v" * 10)
@@ -177,7 +190,7 @@ class CatalogTest(UploadCase):
         worker = a._worker  # the worker clears a._worker itself when it finishes
         if worker:
             worker.join(60)  # each fake upload starts several processes: slow when the PC is busy
-        self.assertEqual([j["state"] for j in a.uploads_poll()["jobs"]], ["done", "done"])
+        self.assertEqual([(j["state"], j["pct"]) for j in a.uploads_poll()["jobs"]], [("done", 100), ("done", 100)])
         self.assertEqual([i["name"] for i in a.docs({"folder": "Inbox"})["items"]], ["x.pdf"])
         self.assertEqual(a.folders()["folders"], ["Inbox"])
         self.assertEqual(os.listdir(self.pc), [], "both PC copies removed after confirmation")
@@ -193,6 +206,9 @@ class DeleteTest(UploadCase):
 
     def ids(self, names):
         return [i["id"] for i in self.a.docs({"q": "."})["items"] if i["name"] in names]
+
+    def test_upload_suggests_every_folder(self):
+        self.assertEqual(self.a.folders({"all": "1"})["folders"], ["Tax", "Taxes", "Taxes/2025"])
 
     def test_folder_delete_takes_subfolders_but_not_lookalikes(self):
         self.assertEqual(self.a.delete({"folder": "Taxes"}), {"deleted": 2})

@@ -222,8 +222,9 @@ class App:
         folder = pipeline.clean_folder(str(q.get("folder", "")))
         return {"folder": folder, "count": len(index.in_folder(self._db(), folder)) if folder else 0}
 
-    def folders(self, _q=None) -> dict:
-        return {"folders": index.subfolders(self._db(), "")}
+    def folders(self, q=None) -> dict:
+        """Top-level documents folders; with all=1, every folder path (the upload dialog's suggestions)."""
+        return {"folders": (index.all_folders if (q or {}).get("all") else index.subfolders)(self._db(), "")}
 
     def movies(self, q) -> dict:
         """The shelf: each movie with its poster, length, resume point and whether it's playing now."""
@@ -253,8 +254,8 @@ class App:
 
     def uploads_poll(self, _q=None) -> dict:
         return {"running": self._worker is not None,
-                "jobs": [{k: j[k] for k in ("id", "name", "kind", "size", "state", "error", "kept", "remove_local")}
-                         for j in self.uploads]}
+                "jobs": [{**{k: j[k] for k in ("id", "name", "kind", "size", "state", "error", "kept", "remove_local")},
+                          "pct": _pct(j)} for j in self.uploads]}
 
     def login_poll(self, _body=None) -> dict:
         job = self.login_job
@@ -510,6 +511,16 @@ def _item(r) -> dict:
             "size": pipeline.human(r["size"] or 0), "ext": Path(r["name"]).suffix.lower().lstrip("."),
             "date": r["date"], "view": VIEW.get(Path(r["name"]).suffix.lower().lstrip("."), (None,))[0],
             "tags": [c for c in r["tags"].split("|") if c]}
+
+
+def _pct(job) -> int:
+    """How far one upload is, 0-100. While tdl sends, the bytes it has read of the file (capped at 99:
+    Telegram still has to confirm)."""
+    if job["state"] in ("confirming", "removing", "done"):
+        return 100
+    if job["state"] != "uploading" or not job.get("pid"):
+        return 0
+    return min(99, tools.bytes_read(job["pid"]) * 100 // job["bytes"])
 
 
 def _job(f, remove_local: bool) -> dict:

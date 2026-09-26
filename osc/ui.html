@@ -220,6 +220,8 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cur
 .pop .job { display: flex; gap: 10px; align-items: flex-start; padding: 8px 14px; font-size: 13px; }
 .pop .job .grow { min-width: 0; flex: 1; } .pop .job .grow div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop .job .s { font-size: 12px; color: var(--text2); }
+.bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transition: width .8s linear; }
 .pop .job > .i { margin-top: 1px; color: var(--text2); }
 .pop .job.failed > .i { color: var(--red); } .pop .job.done > .i { color: var(--green); }
 .pop .job.failed .s { color: var(--red); } .pop .job.done .s { color: var(--green); }
@@ -270,7 +272,7 @@ const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "nu
 let sel = new Map();  // selected ids -> names
 let selecting = false;  // Delete… pressed: tick boxes shown
 let topCats = [];  // movie categories: [{name, count}]
-let S = {}, V = {name: "docs", folder: "", q: "", page: 1, cat: null}, topFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
+let S = {}, V = {name: "docs", folder: "", q: "", page: 1, cat: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
@@ -451,15 +453,17 @@ function toolbar() {
     : V.name === "movies" && V.cat != null ? [["Movies", "__movies"], [V.cat || "Other", ""]]
     : [[{movies: "Movies", settings: "Settings"}[V.name], ""]];
   const job = ups.jobs, active = job.filter(j => !["done", "failed", "cancelled"].includes(j.state)), finished = job.length - active.length;
+  const overall = job.length ? Math.round(job.reduce((s, j) => s + (active.includes(j) ? j.pct : 100), 0) / job.length) : 0;
   $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
       `${i ? '<span class="sep">›</span>' : ""}<button data-f="${esc(f)}" ${i === crumbs.length - 1 ? 'aria-current="location"' : ""}>${esc(label)}</button>`).join("")}</nav>
     <div class="spacer"></div>
     ${updating ? '<span class="muted" style="font-size:12.5px"><span class="spin"></span>Updating from Telegram</span>' : ""}
-    ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${Math.round(finished / job.length * 100)}"></span>
-      Uploading ${Math.min(finished + 1, job.length)} of ${job.length}` : `${icon("up")} Uploads done`}</button>` : ""}
+    ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${overall}"></span>
+      Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · ${overall}%` : `${icon("up")} Uploads done`}</button>` : ""}
     ${V.name !== "settings" ? `<label class="search">${icon("search")}<span class="sr">Search ${V.name === "movies" ? "movies" : "documents"}</span>
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>
       <button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
+    ${V.name === "docs" && !selecting ? `<button class="btn" id="newf">${icon("folder")}New folder</button>` : ""}
     ${V.name !== "settings" ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : `${icon("trash")}Delete…`}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
@@ -470,6 +474,10 @@ function toolbar() {
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => go({...V, q: q.value.trim(), page: 1}, true), 250); }; }
   if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
   $("upload").onclick = startUpload;
+  if ($("newf")) $("newf").onclick = () => {
+    const name = (prompt(`New folder inside ${V.folder || "Documents"}:`) || "").replace(/[\\/]+/g, " ").trim();
+    if (name) go({folder: V.folder ? `${V.folder}/${name}` : name, q: "", page: 1});
+  };
   if ($("selmode")) $("selmode").onclick = () => { selecting = !selecting; sel.clear(); go(V); if (!selecting) $("selmode").focus(); };
   if ($("uppill")) $("uppill").onclick = toggleUploads;
 }
@@ -517,7 +525,8 @@ async function docsView() {
   if (!d.items.length && !d.subfolders.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No documents match “${esc(V.q)}”</h2></div>`
       : `<div class="empty">${icon("folder")}<h2>${V.folder ? "This folder is empty" : "No documents on Telegram yet"}</h2>
-         <p>Upload files and they'll appear here, kept in your Telegram group.</p>
+         <p>${V.folder ? "Upload files here to keep this folder. Telegram has no empty folders, so it goes away if you leave it empty."
+           : "Upload files and they'll appear here, kept in your Telegram group."}</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     return;
@@ -573,7 +582,7 @@ async function download(id, name) {
       cell.innerHTML = `<button class="btn small keep" id="rv-${id}">Show in folder</button>`;
       $("rv-" + id).onclick = () => api("/api/reveal", {path: r.path}).catch(e => alert(e.message));
     }
-    say(`${name} saved to Downloads as ${r.name}.`);
+    toast(`✓ ${name} saved to Downloads as ${r.name}`);
   } catch (e) {
     if (cell) cell.innerHTML = `<button class="btn small keep" id="rt-${id}">Try again</button>`;
     if ($("rt-" + id)) $("rt-" + id).onclick = () => download(id, name);
@@ -800,6 +809,7 @@ async function startUpload() {
   try { r = await api("/api/pick", {}); } catch (e) { b.disabled = false; return alert(e.message); }
   b.disabled = false;
   if (!r.files.length) return;
+  allFolders = (await api("/api/folders?all=1").catch(() => ({folders: topFolders}))).folders;
   uploadSheet(r.files.map(f => ({...f, folder: V.name === "docs" ? V.folder : ""})));
 }
 
@@ -819,14 +829,15 @@ function uploadSheet(files) {
           <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">${icon("movie")}Movies</button></div></div>
         <span class="dest" style="display:contents"></span></div>
         ${f.sensitive ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram stores it unencrypted.</span></div>` : ""}`}</div>`).join("")}
-      <datalist id="folderlist">${topFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist></div>
+      <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist></div>
     <footer><label class="chk"><input type="checkbox" id="rm" checked> Remove from this PC after upload</label><div class="spacer"></div>
       <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>${icon("upload")}Upload ${plural(ok.length, "file")}</button></footer></div>`;
   document.body.appendChild(scrim);
   const dest = (row, f) => {
     const i = row.dataset.i;
     row.querySelector(".dest").innerHTML = f.kind === "doc"
-      ? `<label class="fld grow"><span>Folder</span><input class="f" id="fo${i}" list="folderlist" placeholder="Top level (optional)" value="${esc(f.folder)}"></label>`
+      ? `<label class="fld grow"><span>Folder</span><input class="f" id="fo${i}" list="folderlist" placeholder="Top level, or type a new folder name" value="${esc(f.folder)}"
+          title="Pick a folder or type a new name. Use / for a folder inside another, e.g. docs/Bills"></label>`
       : `<label class="fld grow"><span>Title</span><input class="f" id="ti${i}" value="${esc(f.title)}"></label>
          <label class="fld" style="width:84px"><span>Year</span><input class="f" id="yr${i}" inputmode="numeric" maxlength="4" value="${f.year || ""}"></label>
          <label class="fld" style="width:180px"><span>Category</span><select class="f" id="ca${i}">
@@ -878,7 +889,12 @@ async function pollUploads(start) {
   if (polling) return;
   polling = true;
   do {
+    const was = Object.fromEntries(ups.jobs.map(j => [j.id, j.state]));
     ups = await api("/api/uploads").catch(() => ups);
+    for (const j of ups.jobs) if (was[j.id] && was[j.id] !== j.state) {
+      if (j.state === "done") toast(`✓ ${j.name} uploaded`);
+      if (j.state === "failed") toast(`Couldn't upload ${j.name}: ${j.error}`, 7000);
+    }
     if (document.querySelector(".toolbar")) toolbar();
     if ($("uppop")) drawUploads();
     if (!ups.running) break;
@@ -900,8 +916,9 @@ function drawUploads() {
   const p = $("uppop");
   p.innerHTML = `${ups.jobs.map(j => `<div class="job ${j.state}">${icon(j.state === "done" ? "check_circle" : j.state === "failed" ? "error"
       : ["waiting", "cancelled"].includes(j.state) ? "hourglass_top" : "cloud_upload")}<div class="grow"><div>${esc(j.name)}</div>
-      <div class="s">${esc(STATE[j.state] || j.state)}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && j.remove_local
-        ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div></div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
+      <div class="s">${esc(STATE[j.state] || j.state)}${j.state === "uploading" ? ` ${j.pct}%` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && j.remove_local
+        ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div>
+      ${["uploading", "confirming"].includes(j.state) ? `<div class="bar" role="progressbar" aria-label="${esc(j.name)}" aria-valuenow="${j.pct}"><i style="width:${j.pct}%"></i></div>` : ""}</div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
     <div style="display:flex;justify-content:flex-end;padding:6px 14px 4px"><button class="btn small" id="clr" ${ups.running ? "disabled" : ""}>Clear finished</button></div>`;
   $("clr").onclick = async () => { await api("/api/uploads/clear", {}); ups = await api("/api/uploads"); p.remove(); toolbar(); };
 }
