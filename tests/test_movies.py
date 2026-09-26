@@ -1,0 +1,145 @@
+"""The movie shelf (docs/plan 09, G-7): posters, resume points, playback life cycle."""
+import hashlib
+import http.client
+import subprocess
+import sys
+import time
+from pathlib import Path
+from unittest import mock
+
+from osc import app
+from tests.test_upload import UploadCase
+from tests.test_view import free_port
+
+
+class MovieCase(UploadCase):
+    def setUp(self):
+        super().setUp()
+        login = Path(self._tmp.name) / "tdl-data"
+        login.mkdir()
+        (login / "default").write_bytes(b"session")
+        for patcher in (mock.patch.object(app.tools, "TDL_DATA", login),
+                        mock.patch.object(app.tools, "firewall_blocks", return_value=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for name in ("Dune.2021.1080p.mkv", "Home.Video.mp4"):
+            app.pipeline.upload(self.cfg, app._job({"path": str(self.make(name, b"v" * 64)), "kind": "movie"}, False))
+        self.a = app.App()
+        self.a.stream = app.Stream(free_port())
+        self.addCleanup(self.a.stream.stop)
+        self.a.refresh({"force": 1})
+        self.ids = {m["title"]: m["id"] for m in self.a.movies({})["items"]}
+
+    def url(self, mid):
+        return self.a._url(self.cfg["tg_chat"], mid)
+
+
+class ShelfTest(MovieCase):
+    def test_resume_points_and_lengths(self):
+        dune = self.ids["Dune"]
+        self.a.watch_later.mkdir(parents=True)
+        (self.a.watch_later / hashlib.md5(self.url(dune).encode()).hexdigest().upper()).write_text(
+            "# resume\nstart=1930.250000\nvolume=80\n", encoding="utf-8")
+        self.a.posters.mkdir(parents=True)
+        (self.a.posters / f"{dune}.json").write_text('{"duration": 3981.1}', encoding="utf-8")
+        (self.a.posters / f"{dune}.jpg").write_bytes(b"\xff\xd8jpeg")
+        items = {m["title"]: m for m in self.a.movies({})["items"]}
+        self.assertEqual((items["Dune"]["resume"], items["Dune"]["duration"], items["Dune"]["poster"]), (1930.25, 3981.1, True))
+        self.assertEqual((items["Home Video"]["resume"], items["Home Video"]["poster"]), (None, False))
+
+    def test_poster_worker_makes_missing_posters_then_stops_the_stream(self):
+        def fake_grab(url, out):
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"\xff\xd8" + url.encode())
+            return 42.0
+        with mock.patch.object(app.tools, "grab_poster", side_effect=fake_grab) as grab:
+            self.a.posters_start()
+            self.a._poster_worker.join(60)
+        self.assertEqual(grab.call_count, 2)
+        self.assertTrue(all(m["poster"] and m["duration"] == 42.0 for m in self.a.movies({})["items"]))
+        self.assertIsNone(self.a.stream.proc, "stream stopped when the posters are done")
+        self.assertFalse(self.a.stream.login.exists())
+
+    def test_a_poster_that_fails_is_not_retried_in_a_loop(self):
+        with mock.patch.object(app.tools, "grab_poster", side_effect=app.tools.ToolError("no frame")) as grab:
+            self.a.posters_start()
+            self.a._poster_worker.join(60)
+        self.assertEqual(grab.call_count, 2)
+        self.assertEqual(self.a.movies({})["poster_error"], "no frame")
+
+    def test_deleting_a_movie_removes_its_poster(self):
+        dune = self.ids["Dune"]
+        self.a.posters.mkdir(parents=True)
+        for ext in ("jpg", "json"):
+            (self.a.posters / f"{dune}.{ext}").write_text("x", encoding="utf-8")
+        self.a.delete({"ids": [dune]})
+        self.assertEqual(list(self.a.posters.iterdir()), [])
+
+
+class PlayTest(MovieCase):
+    def fake_player(self, seconds):
+        return mock.patch.object(app.tools, "play", side_effect=lambda url, title, wl: subprocess.Popen(
+            [sys.executable, "-c", f"import time; time.sleep({seconds})"]))
+
+    def test_one_movie_at_a_time_and_the_stream_stops_after(self):
+        with self.fake_player(2) as play:
+            self.a.play({"id": self.ids["Dune"]})
+            self.assertEqual(play.call_args[0][:2], (self.url(self.ids["Dune"]), "Dune (2021)"))
+            self.assertIsNotNone(self.a.stream.proc, "streaming while mpv plays")
+            self.assertTrue(next(m for m in self.a.movies({})["items"] if m["title"] == "Dune")["playing"])
+            with self.assertRaises(ValueError):
+                self.a.play({"id": self.ids["Home Video"]})
+            with self.assertRaises(ValueError):  # the stream belongs to the movie
+                self.a.view({"id": self.ids["Home Video"]})
+            self.a.player.wait(30)
+        for _ in range(100):
+            if self.a.stream.proc is None:
+                break
+            time.sleep(0.1)
+        self.assertIsNone(self.a.stream.proc)
+        self.assertIsNone(self.a.player_msg)
+
+    def test_only_movies_play(self):
+        doc = self.make("a.pdf")
+        app.pipeline.upload(self.cfg, app._job({"path": str(doc), "kind": "doc"}, False))
+        self.a.refresh({"force": 1})
+        pdf = self.a.docs({})["items"][0]["id"]
+        for bad in (pdf, 999, "1", True):
+            with self.assertRaises(ValueError, msg=bad):
+                self.a.play({"id": bad})
+
+    def test_missing_mpv_is_a_clear_error(self):
+        with mock.patch.object(app.tools, "mpv_exe", return_value=None), self.assertRaises(app.tools.ToolError) as e:
+            self.a.play({"id": self.ids["Dune"]})
+        self.assertIn("install line", str(e.exception))
+
+
+class PosterRouteTest(MovieCase):
+    def test_poster_route(self):
+        srv = app.serve()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        srv.app.posters.mkdir(parents=True)
+        (srv.app.posters / "7.jpg").write_bytes(b"\xff\xd8poster")
+
+        def get(path):
+            c = http.client.HTTPConnection(*srv.server_address, timeout=10)
+            c.request("GET", path, headers={"Host": srv.host})
+            r = c.getresponse()
+            try:
+                return r.status, r.getheader("Content-Type"), r.read()
+            finally:
+                c.close()
+        self.assertEqual(get(f"/poster/7.jpg?t={srv.token}"), (200, "image/jpeg", b"\xff\xd8poster"))
+        self.assertEqual(get("/poster/7.jpg")[0], 403)
+        self.assertEqual(get(f"/poster/..%5C..%5Cosc.toml?t={srv.token}")[0], 404)
+        self.assertEqual(get(f"/poster/8.jpg?t={srv.token}")[0], 404)
+
+
+class ResumePointTest(MovieCase):
+    def test_resume_point_reads_mpv_files(self):
+        wl = self.a.watch_later
+        self.assertIsNone(app.tools.resume_point(wl, "http://x/1"))
+        wl.mkdir(parents=True)
+        (wl / hashlib.md5(b"http://x/1").hexdigest().upper()).write_text("start=12.5\n", encoding="utf-8")
+        self.assertEqual(app.tools.resume_point(wl, "http://x/1")[0], 12.5)

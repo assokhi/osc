@@ -148,6 +148,13 @@ class App:
         self._queue = threading.Lock()
         self._worker: threading.Thread | None = None
         self.stream = Stream(SERVE_PORT)
+        self.posters, self.watch_later = LOCAL / "posters", LOCAL / "watch_later"
+        self.player: subprocess.Popen | None = None
+        self.player_msg: int | None = None
+        self.viewing = False  # a document is open in the viewer: the poster worker waits
+        self._poster_worker: threading.Thread | None = None
+        self._poster_failed: set[int] = set()
+        self.poster_error: str | None = None
         if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
             tools.stop_orphan_streams(self.stream.login.name)
             tools.remove_own(self.stream.login)
@@ -219,7 +226,27 @@ class App:
         return {"folders": index.subfolders(self._db(), "")}
 
     def movies(self, q) -> dict:
-        return {"items": [_item(r) for r in index.movies(self._db(), str(q.get("q", "")).strip()[:100])]}
+        """The shelf: each movie with its poster, length, resume point and whether it's playing now."""
+        chat, out = config.load()["tg_chat"], []
+        for r in index.movies(self._db(), str(q.get("q", "")).strip()[:100]):
+            mid, meta = r["msg_id"], self._meta(r["msg_id"])
+            res = tools.resume_point(self.watch_later, self._url(chat, mid))
+            out.append({**_item(r), "poster": (self.posters / f"{mid}.jpg").is_file(), "duration": meta.get("duration"),
+                        "resume": res[0] if res else None, "resumed_at": res[1] if res else None,
+                        "playing": self.player_msg == mid and self._playing()})
+        return {"items": out, "posters_running": self._poster_worker is not None, "poster_error": self.poster_error}
+
+    def _url(self, chat: str, mid: int) -> str:
+        return f"http://127.0.0.1:{self.stream.port}/{chat}/{mid}"  # fixed port: resume files stay valid
+
+    def _meta(self, mid: int) -> dict:
+        try:
+            return json.loads((self.posters / f"{mid}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def _playing(self) -> bool:
+        return self.player is not None and self.player.poll() is None
 
     def uploads_poll(self, _q=None) -> dict:
         return {"running": self._worker is not None,
@@ -340,6 +367,9 @@ class App:
             raise ValueError("Nothing to delete.")
         tools.delete_messages(config.load()["tg_chat"], [r["msg_id"] for r in rows])
         index.forget(db, [r["msg_id"] for r in rows])
+        for r in rows:
+            for ext in ("jpg", "json"):
+                tools.remove_own(self.posters / f"{r['msg_id']}.{ext}")
         return {"deleted": len(rows)}
 
     def _viewable(self, mid) -> tuple:
@@ -353,12 +383,77 @@ class App:
         row, kind = self._viewable(body.get("id"))
         if not kind:
             raise ValueError("This kind of file opens in its own app. Use Open.")
+        if self._playing():
+            raise ValueError("A movie is playing. Close the player first, then open this file.")
+        self.viewing = True
         self.stream.ensure(config.load()["tg_chat"], row["msg_id"])
         return {"ok": True, "kind": kind[0]}
 
     def view_close(self, _body) -> dict:
-        self.stream.stop()
+        self.viewing = False
+        if not self._playing():
+            self.stream.stop()
         return {"ok": True}
+
+    def posters_start(self, _body=None) -> dict:
+        """Make missing posters in the background, one movie at a time (the stream serves one movie)."""
+        with self._queue:
+            if self._poster_worker is None:
+                self._poster_worker = threading.Thread(target=self._make_posters, daemon=True)
+                self._poster_worker.start()
+        return {"ok": True}
+
+    def _make_posters(self):
+        try:
+            chat = config.load()["tg_chat"]
+            while True:
+                missing = [r["msg_id"] for r in index.movies(self._db(), "")
+                           if r["msg_id"] not in self._poster_failed and not (self.posters / f"{r['msg_id']}.jpg").is_file()]
+                if not missing:
+                    break
+                if self._playing() or self.viewing:  # the stream is in use: wait for it
+                    time.sleep(2)
+                    continue
+                mid = missing[0]
+                try:
+                    self.stream.ensure(chat, mid)
+                    duration = tools.grab_poster(self._url(chat, mid), self.posters / f"{mid}.jpg")
+                    (self.posters / f"{mid}.json").write_text(json.dumps({"duration": duration}), encoding="utf-8")
+                    self.poster_error = None
+                except (tools.ToolError, OSError, subprocess.TimeoutExpired) as e:
+                    if not (self._playing() or self.viewing):  # taken over by playback: just try again later
+                        self._poster_failed.add(mid)  # don't retry in a loop; the next start tries again
+                        self.poster_error = str(e).splitlines()[-1].strip()
+            # ponytail: a viewer opening right here could lose its stream; add a stream owner if that ever bites
+            if not (self._playing() or self.viewing):
+                self.stream.stop()
+        except config.ConfigError:
+            pass
+        finally:
+            self._poster_worker = None
+
+    def play(self, body) -> dict:
+        """Stream a movie into mpv's window. One at a time; resume points are mpv's own (osc picks the folder)."""
+        mid = body.get("id")
+        row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
+        if row is None or row["kind"] != "movie":
+            raise ValueError("That movie isn't in the list any more. Press Refresh.")
+        if self._playing():
+            raise ValueError("A movie is already playing. Close the player first.")
+        self.viewing = False
+        chat = config.load()["tg_chat"]
+        self.stream.ensure(chat, mid)
+        title = f"{row['title']} ({row['year']})" if row["year"] else (row["title"] or row["name"])
+        self.player, self.player_msg = tools.play(self._url(chat, mid), title, self.watch_later), mid
+        threading.Thread(target=self._after_play, args=(self.player,), daemon=True).start()
+        return {"ok": True}
+
+    def _after_play(self, proc: subprocess.Popen):
+        proc.wait()
+        if self.player is proc:
+            self.player_msg = None
+            if not self.viewing:
+                self.stream.stop()
 
     def open_copy(self, body) -> dict:
         """Word, PowerPoint and the rest: a temporary copy opened in its Windows app; osc removes it later."""
@@ -383,9 +478,12 @@ class App:
         return {"ok": True}
 
     def stop(self):
-        """Window closed: stop logging in and streaming; cancel queued uploads but let the current one finish."""
+        """Window closed: stop logging in and streaming; cancel queued uploads but let the current one finish.
+        A movie that's playing keeps playing until its player closes (the stream must stay up for it)."""
         if self.login_job and self.login_job.running:
             self.login_job.p.kill()
+        if self._playing():
+            self.player.wait()
         self.stream.stop()
         tools.remove_own(LOCAL / "temp")  # a copy still open in Word stays; the next start removes it
         with self._queue:
@@ -442,7 +540,7 @@ POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
         "/api/delete": App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
-        "/api/open": App.open_copy,
+        "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start,
         "/api/reveal": App.reveal}
 
 
@@ -480,6 +578,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, UI.read_bytes(), "text/html; charset=utf-8")
         if self.command == "GET" and url.path.startswith("/view/"):
             return self._relay(url.path.removeprefix("/view/"))
+        if self.command == "GET" and url.path.startswith("/poster/"):
+            mid = url.path.removeprefix("/poster/").removesuffix(".jpg")
+            f = self.server.app.posters / f"{mid}.jpg" if mid.isdigit() else None
+            if f and f.is_file():
+                return self._send(200, f.read_bytes(), "image/jpeg")
+            return self._send(404, b'{"error": "no poster"}')
         fn = table.get(url.path)
         if not fn:
             return self._send(404, b'{"error": "not found"}')

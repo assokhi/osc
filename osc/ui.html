@@ -125,17 +125,51 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .banner { margin: 14px 28px 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
 .banner.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
-/* movies */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 22px 18px; }
-.tile { border: 0; background: none; padding: 0; text-align: left; cursor: default; }
-.art { aspect-ratio: 16 / 9; border-radius: 10px; display: flex; align-items: flex-end; padding: 12px; color: #fff; overflow: hidden;
-  font: 600 16px/1.2 var(--display); text-shadow: 0 1px 8px rgba(0,0,0,.35); box-shadow: 0 1px 2px rgba(0,0,0,.2); position: relative; }
-.tile:hover .art, .tile:focus-within .art { box-shadow: 0 0 0 3px var(--accent); }
-.tile .pick { position: absolute; top: 10px; left: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
-.tile.picked .art { box-shadow: 0 0 0 3px var(--accent); }
-.selecting .tile { cursor: pointer; }
-.tile .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 2px 0; font-size: 13px; }
-.tile .meta b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* movies: a cinema shelf, dark whatever the theme (Netflix-like, docs/plan 09 G-7) */
+.content.cinema { background: #0e0e10; color: #f2f2f4; }
+.cinema .muted { color: #9a9aa3; }
+.cinema .empty h2 { color: #f2f2f4; }
+.hero { position: relative; height: 52vh; min-height: 340px; max-height: 560px; display: flex; align-items: flex-end;
+  padding: 0 48px 42px; background-size: cover; background-position: center 30%; }
+.hero::before { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(14,14,16,.94) 0%, rgba(14,14,16,.55) 45%, rgba(14,14,16,0) 78%),
+              linear-gradient(0deg, #0e0e10 0%, rgba(14,14,16,0) 42%); }
+.hero > div { position: relative; max-width: 580px; }
+.hero .kicker { font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #c9c9d1; margin: 0 0 12px; }
+.hero h1 { font: 700 44px/1.08 var(--display); margin: 0 0 10px; text-shadow: 0 2px 22px rgba(0,0,0,.5); }
+.hero .meta { color: #c9c9d1; margin: 0 0 18px; }
+.hero .progress2 { height: 4px; border-radius: 2px; background: rgba(255,255,255,.25); margin: -6px 0 18px; max-width: 320px; }
+.hero .progress2 > i { display: block; height: 100%; border-radius: 2px; background: #e50914; }
+.hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.btn.play { background: #fff; color: #111; border-color: #fff; height: 42px; padding: 0 22px; font-size: 15px; font-weight: 600; }
+.btn.play:hover { background: #e6e6e6; }
+.btn.ghost { background: rgba(120,120,128,.38); color: #fff; border-color: transparent; height: 42px; padding: 0 18px; }
+.btn.ghost:hover { background: rgba(120,120,128,.55); }
+.shelf { padding: 10px 48px 26px; }
+.shelf h2 { font: 600 18px var(--display); margin: 0 0 12px; color: #f2f2f4; }
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 280px); gap: 14px; overflow-x: auto; padding: 6px 4px 10px; }
+.cinema .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 24px 14px; padding: 6px 4px; }
+.card { position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 8px; }
+.card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #1c1c20;
+  transition: transform .18s ease, box-shadow .18s ease; }
+.card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .ph { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 12px; font: 600 16px/1.2 var(--display); color: #fff; }
+.card:hover .pic, .card:focus-visible .pic { transform: scale(1.04); box-shadow: 0 10px 30px rgba(0,0,0,.6), 0 0 0 2px #fff; }
+.card:focus-visible { outline: none; }
+.card .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .18s; }
+.card:hover .playicon, .card:focus-visible .playicon { opacity: 1; }
+.playicon span { width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid #fff; display: flex; align-items: center; justify-content: center; }
+.playicon svg { width: 18px; height: 18px; fill: #fff; margin-left: 3px; }
+.bar2 { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.25); }
+.bar2 > i { display: block; height: 100%; background: #e50914; }
+.badge { position: absolute; top: 8px; left: 8px; background: #e50914; color: #fff; font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 4px; letter-spacing: .04em; }
+.card .t { display: flex; justify-content: space-between; gap: 8px; padding: 8px 2px 0; font-size: 13.5px; }
+.card .t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .sub { font-size: 12px; padding: 2px 2px 0; color: #9a9aa3; }
+.card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
+.card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
+@media (prefers-reduced-motion: reduce) { .card .pic, .card .playicon { transition: none; } .card:hover .pic { transform: none; } }
+@media (max-width: 720px) { .hero { padding: 0 18px 28px; } .hero h1 { font-size: 30px; } .shelf { padding: 8px 16px 20px; } }
 
 /* settings: grouped inset rows */
 .group { background: var(--side); border-radius: 12px; margin: 8px 0 22px; overflow: hidden; }
@@ -403,6 +437,8 @@ function toolbar() {
 async function go(v, keepFocus) {
   if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
+  $("content").classList.toggle("cinema", V.name === "movies");
+  clearTimeout(movieTimer);
   sidebar(); toolbar();
   if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $("pager").innerHTML = "";
@@ -556,10 +592,43 @@ function art(title) {
   const a = h % 360, b = (a + 40) % 360;
   return `background: linear-gradient(135deg, hsl(${a} 45% 32%), hsl(${b} 55% 18%))`;
 }
+const fmtTime = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+const fmtLen = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+const posterSrc = m => `/poster/${m.id}.jpg?t=${encodeURIComponent(T)}`;
+const titleOf = m => m.title || m.name;
+const pctOf = m => m.resume && m.duration ? Math.min(100, m.resume / m.duration * 100) : 0;
+const PLAY = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.5v13l11-6.5z"/></svg>';
+let movieTimer = null, shelf = [];
+
+function card(m) {
+  return `<button class="card${sel.has(m.id) ? " picked" : ""}" data-movie="${m.id}"
+    aria-label="${selecting ? "Select" : m.resume ? "Resume" : "Play"} ${esc(titleOf(m))}${m.year ? ` (${m.year})` : ""}">
+    <div class="pic">${m.poster ? `<img src="${posterSrc(m)}" alt="" loading="lazy">` : `<div class="ph" style="${art(titleOf(m))}">${esc(titleOf(m))}</div>`}
+      ${m.playing ? '<span class="badge">NOW PLAYING</span>' : ""}
+      ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(m.id) ? "checked" : ""}>` : `<div class="playicon"><span>${PLAY}</span></div>`}
+      ${pctOf(m) ? `<div class="bar2"><i style="width:${pctOf(m)}%"></i></div>` : ""}</div>
+    <div class="t"><b>${esc(titleOf(m))}</b><span class="muted">${m.year || ""}</span></div>
+    ${m.resume ? `<div class="sub">Resume at ${fmtTime(m.resume)}${m.duration ? ` · ${fmtLen(Math.max(0, m.duration - m.resume))} left` : ""}</div>` : ""}</button>`;
+}
+
+function hero(m) {
+  return `<section class="hero" style="${m.poster ? `background-image:url('${posterSrc(m)}')` : art(titleOf(m))}">
+    <div><p class="kicker">${m.playing ? "Now playing" : m.resume ? "Continue watching" : "Recently added"}</p><h1>${esc(titleOf(m))}</h1>
+      <p class="meta">${[m.year, m.duration && fmtLen(m.duration), m.size].filter(Boolean).map(esc).join(" · ")}</p>
+      ${pctOf(m) ? `<div class="progress2"><i style="width:${pctOf(m)}%"></i></div>` : ""}
+      <div class="hero-actions"><button class="btn play" id="hplay" ${m.playing ? "disabled" : ""}>${PLAY.replace('aria-hidden', 'style="width:16px;height:16px;fill:#111" aria-hidden')}
+        ${m.playing ? "Playing" : m.resume ? `Resume from ${fmtTime(m.resume)}` : "Play"}</button>
+        <button class="btn ghost" id="hdl">${icon("down")}Download</button></div></div></section>`;
+}
+
 async function moviesView() {
   const c = $("content");
   let d;
-  try { d = await api("/api/movies?" + qs({q: V.q})); } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
+  try { d = await api("/api/movies?" + qs({q: V.q})); }
+  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
+  if (V.name !== "movies") return;
+  shelf = d.items;
   if (!d.items.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No movies match “${esc(V.q)}”</h2></div>`
       : `<div class="empty">${icon("film")}<h2>No movies yet</h2><p>Upload .mp4 or .mkv files and choose Movies.</p>
@@ -567,21 +636,39 @@ async function moviesView() {
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     return;
   }
-  c.innerHTML = `<div class="pad${selecting ? " selecting" : ""}"><p class="muted" style="margin-bottom:18px">${plural(d.items.length, "movie")} · Streaming and posters are coming in the next update.</p>
-    <div class="grid">${d.items.map(m => `<div class="tile${sel.has(m.id) ? " picked" : ""}" data-tile="${m.id}" data-name="${esc(m.title || m.name)}">
-      <div class="art" style="${art(m.title || m.name)}">${selecting ? `<input type="checkbox" class="pick" ${sel.has(m.id) ? "checked" : ""} aria-label="Select ${esc(m.title || m.name)}">` : ""}${esc(m.title || m.name)}</div>
-      <div class="meta"><b title="${esc(m.name)}">${esc(m.title || m.name)}</b><span class="muted">${m.year || ""}</span></div>
-      <div class="meta"><span class="muted">${esc(m.size)}</span><span id="a-${m.id}"${selecting ? ' style="visibility:hidden"' : ""}><button class="btn small" data-dl="${m.id}" data-name="${esc(m.name)}"
-        aria-label="Download ${esc(m.title || m.name)}">${icon("down")}Download</button></span></div></div>`).join("")}</div></div>`;
-  c.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl, b.dataset.name));
-  $("pager").innerHTML = '<div id="selbar"></div>';
-  if (selecting) c.querySelectorAll("[data-tile]").forEach(tile => {
-    const box = tile.querySelector(".pick"), id = +tile.dataset.tile;
-    const set = on => { box.checked = on; tile.classList.toggle("picked", on); if (on) sel.set(id, tile.dataset.name); else sel.delete(id); selbar(); };
-    box.onchange = () => set(box.checked);
-    tile.onclick = e => { if (e.target !== box) set(!box.checked); };
+  if (!V.q && d.items.some(m => !m.poster) && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
+  const cont = d.items.filter(m => m.resume != null).sort((a, b) => b.resumed_at - a.resumed_at);
+  const top = !V.q && !selecting ? (d.items.find(m => m.playing) || cont[0] || d.items[0]) : null;
+  const y = c.scrollTop;
+  c.innerHTML = `${top ? hero(top) : ""}
+    ${cont.length && !V.q ? `<section class="shelf"><h2>Continue watching</h2><div class="rail">${cont.map(card).join("")}</div></section>` : ""}
+    <section class="shelf"${top ? "" : ' style="padding-top:26px"'}><h2>${V.q ? `Results for “${esc(V.q)}”` : "All movies"}</h2>
+      <div class="grid">${d.items.map(card).join("")}</div></section>
+    ${d.poster_error && !d.posters_running ? `<p class="muted shelf" style="font-size:12.5px">Some posters couldn't be made: ${esc(d.poster_error)}</p>` : ""}`;
+  c.scrollTop = y;
+  if (top) {
+    $("hplay").onclick = () => playMovie(top);
+    $("hdl").onclick = () => download(top.id, top.name);
+  }
+  c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
+    const m = shelf.find(x => x.id === +b.dataset.movie);
+    if (!selecting) return playMovie(m);
+    if (sel.has(m.id)) sel.delete(m.id); else sel.set(m.id, titleOf(m));
+    c.querySelectorAll(`[data-movie="${m.id}"]`).forEach(x => { x.classList.toggle("picked", sel.has(m.id)); x.querySelector(".pick").checked = sel.has(m.id); });
+    selbar();
   });
+  $("pager").innerHTML = '<div id="selbar"></div>';
   selbar();
+  if (d.posters_running || d.items.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "movies") moviesView(); }, 3000);
+}
+
+async function playMovie(m) {
+  toast(`Starting ${titleOf(m)}…`);
+  try {
+    await api("/api/play", {id: m.id});
+    toast("Playing in the mpv window. Close it to come back; osc remembers where you stopped.", 7000);
+  } catch (e) { alert(e.message); }
+  if (V.name === "movies") moviesView();
 }
 
 // ------------------------------------------------------------------ delete --

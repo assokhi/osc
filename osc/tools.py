@@ -2,10 +2,12 @@
 import base64
 import contextlib
 import ctypes
+import hashlib
 import html
 import json
 import msvcrt
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -373,3 +375,63 @@ def delete_messages(chat: str, ids: list[int]) -> None:
     The ONLY place osc deletes anything on Telegram; the app passes only ids from its own catalog."""
     if ids:
         _run_tdl(["osc", "delete", str(chat), *map(str, ids)], 60)
+
+
+# --- movies (docs/plan 09, G-7) ----------------------------------------------------------------------------------
+INSTALLED_MPV = INSTALLED_TDL.parent / "mpv" / "mpv.exe"
+
+
+def mpv_exe() -> Path | None:
+    """The installer's mpv, else one on PATH, else a winget/installer copy in Program Files."""
+    found = shutil.which("mpv")
+    for p in (INSTALLED_MPV, Path(found) if found else None,
+              Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "MPV Player" / "mpv.exe"):
+        if p and p.with_name("mpv.exe").is_file():
+            return p.with_name("mpv.exe")
+    return None
+
+
+def _need_mpv() -> Path:
+    mpv = mpv_exe()
+    if mpv is None:
+        raise ToolError("mpv (the video player) is missing. Run the install line again.")
+    return mpv
+
+
+def grab_poster(url: str, out: Path) -> float | None:
+    """One frame from 10% into a stream, saved as a JPEG poster. Returns the length in seconds (for resume bars).
+    mpv.com is the console twin of mpv.exe: it prints the length marker (D3: 1.7 s on a real stream)."""
+    mpv = _need_mpv()
+    com = mpv.with_name("mpv.com")
+    with tempfile.TemporaryDirectory() as d:
+        p = subprocess.run([str(com if com.is_file() else mpv), "--no-config", "--quiet", "--no-audio", "--no-sub",
+                            "--start=10%", "--frames=1", "--vo=image", "--vo-image-format=jpg", "--vo-image-jpeg-quality=85",
+                            "--vf=scale=640:-2", f"--vo-image-outdir={d}", "--term-playing-msg=OSC-DURATION=${=duration}", url],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, check=False,
+                           creationflags=NO_WINDOW)
+        img = next(Path(d).glob("*.jpg"), None)
+        if img is None:
+            raise ToolError("mpv couldn't take a frame from the stream.")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(img, out)
+    m = re.search(r"OSC-DURATION=([\d.]+)", p.stdout)
+    return float(m[1]) if m else None
+
+
+def play(url: str, title: str, watch_later: Path) -> subprocess.Popen:
+    """The movie in mpv's own window. osc picks where mpv keeps resume points, so it can read them back."""
+    watch_later.mkdir(parents=True, exist_ok=True)
+    return subprocess.Popen([str(_need_mpv()), "--save-position-on-quit", f"--watch-later-dir={watch_later}",
+                             f"--force-media-title={title}", "--force-window=immediate", "--window-maximized=yes", url])
+
+
+def resume_point(watch_later: Path, url: str) -> tuple[float, float] | None:
+    """(seconds, when saved) from mpv's resume file for `url`: the uppercase MD5 of the URL (runbook M0).
+    mpv deletes it when a movie plays to the end, so None also means 'finished' or 'never started'."""
+    f = watch_later / hashlib.md5(url.encode()).hexdigest().upper()
+    try:
+        text, saved = f.read_text(encoding="utf-8", errors="replace"), f.stat().st_mtime
+    except OSError:
+        return None
+    m = re.search(r"^start=([\d.]+)", text, re.MULTILINE)
+    return (float(m[1]), saved) if m else None

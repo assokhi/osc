@@ -54,6 +54,8 @@ class ReleasePins(unittest.TestCase):
         self.assertIn(lock["tdl"][1], install)
         self.assertIn(f"/{lock['python'][0]}/python-{lock['python'][0]}-embed-amd64.zip", release)
         self.assertIn(lock["python"][1], release)
+        self.assertIn(f"/mpv-{lock['mpv'][0]}-x86_64.7z", install)
+        self.assertIn(lock["mpv"][1], install)
         gomod = (root / "ext" / "tdl-osc" / "go.mod").read_text(encoding="utf-8")
         self.assertIn(f"github.com/iyear/tdl/extension v{lock['tdl'][0]}", gomod, "rebuild tdl-osc for the pinned tdl")
 

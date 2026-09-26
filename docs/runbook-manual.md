@@ -77,3 +77,19 @@ mpv --save-position-on-quit http://127.0.0.1:8765/3933153761/<msg>
   (`bytes=N-`) work from any offset. mpv only sends open ranges (why M0 worked); Edge's PDF viewer sends closed
   ones. The relay always asks tdl for `bytes=N-` and forwards exactly the requested bytes. Re-check on tdl upgrades
   (the fake tdl reproduces the bug, so tests fail if the relay regresses).
+
+## D3 — movie shelf (2026-09-27)
+
+- **Posters:** osc streams the movie (login copy), then
+  `mpv.com --no-config --quiet --no-audio --no-sub --start=10% --frames=1 --vo=image --vo-image-format=jpg
+  --vf=scale=640:-2 --vo-image-outdir=<dir> --term-playing-msg=OSC-DURATION=${=duration} <url>`
+  → one JPEG and the length (Tom & Jerry: 3981.141 s, matches ffprobe). ~2–5 s per movie. `--msg-level=all=no`
+  also hides the length marker; `--quiet` doesn't. mpv.com (console) prints; mpv.exe (GUI) doesn't.
+- **Play:** `mpv.exe --save-position-on-quit --watch-later-dir=%LOCALAPPDATA%\osc\watch_later
+  --force-media-title=<title> --force-window=immediate --window-maximized=yes http://127.0.0.1:8765/<chat>/<msg>`.
+  Continue watching reads `start=` from `<MD5(url) uppercase>` in that folder; mpv deletes it at end of file.
+- **Smart App Control (on for this PC) blocks unsigned files with no reputation:** shinchiro's *daily* mpv build
+  (GitHub, 2026-09-26) → "An Application Control policy has blocked this file" (CodeIntegrity events 3033/3077).
+  The *stable* `mpv-0.41.0-x86_64.7z` from the official SourceForge project runs → that's what the installer pins.
+  Windows' built-in `tar.exe` (bsdtar 3.8.8) unpacks `.7z`. The locally built `tdl-osc.exe` ran here; whether a
+  downloaded copy passes on a family PC is **not verified yet**.
