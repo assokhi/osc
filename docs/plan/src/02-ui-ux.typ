@@ -35,8 +35,8 @@ Shortcuts, like ani-cli's flags:
   [`osc`], [The main menu above.],
   [`osc play "<search>"`], [Fuzzy-match a title or episode (`osc play "dark s01e05"`) and play it. With several matches, fzf opens with them.],
   [`osc -c`], [Continue the last unfinished item right away.],
-  [`osc sync [--free] [--dry-run]`], [Store: scan, remux, upload, verify; `--free` deletes local copies Telegram has confirmed.],
-  [`osc add <folder> --kind docs|movies|series`], [Adds a folder. For series, each subfolder becomes a topic ("D:/Series/Dark" becomes "Dark").],
+  [`osc sync [--free] [--dry-run]`], [Store: scan, upload, verify; `--free` deletes local copies Telegram has confirmed.],
+  [`osc add <folder> --kind docs|movies|series`], [Adds a folder. For series, each subfolder is a show ("D:/Series/Dark" becomes "Dark"); all episodes go to the one "Series" topic (D-9).],
   [`osc get "<search>" --to <dir>`], [Download documents (never overwrites; adds a suffix).],
   [`osc status` · `osc doctor` · `osc rebuild`], [Summary · health checks, including the firewall rule · rebuild the index from the export.],
   [`osc init`], [First run: checks tools, runs `tdl login`, picks the group, creates topics, writes `osc.toml`, and prints the firewall command to run.],
@@ -54,7 +54,6 @@ Shortcuts, like ani-cli's flags:
 ```
 > osc sync --free
 Scanning 4 folders ... 1,910 new files (12.1 GB)
-Remuxing "Dune.2021.mkv" -> mp4 (lossless) ... done
 [##########----------]  51%  975/1910  5.8 MB/s  ETA 18m
 Uploaded 1,910. Verified 1,910.
 1,910 files are confirmed on Telegram. Deleting them frees 12.1 GB.
@@ -63,8 +62,8 @@ Freed 12.1 GB. Watch any time with: osc
 ```
 
 ```
-! Skipped "Dune Part Two (2024).mkv": 5.8 GB after remux, Telegram limit is 2 GB.
-  Kept on disk. Options: a smaller release, Telegram Premium (4 GB), or re-encode.
+! Skipped "Dune Part Two (2024).mkv": 5.8 GB, Telegram limit is 2 GB.
+  Kept on disk. Options: a smaller release, or Telegram Premium (4 GB).
 ```
 
 ```

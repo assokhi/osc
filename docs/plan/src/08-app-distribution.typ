@@ -21,7 +21,7 @@ The app is a window on top of the *same engine* as the CLI (docs 01–03). Nothi
   [A-3], [Bundle the official *Python 3.14 embeddable zip* (\~12 MB, SHA-256 checked) in the release zip.], [osc is stdlib-only, so no pip and no Python install on family PCs. A0: 3.14.7 runs all tests; 3.12 gets no more Windows binaries.],
   [A-4], [The window is *Edge in app mode* (`msedge --app=http://127.0.0.1:<port>/…`) showing pages from a stdlib `http.server`.], [Looks like a normal app window; Edge ships with Windows; zero new dependencies. Rejected: tkinter (missing from embeddable Python, dated look), pywebview/Electron (dependencies, size).],
   [A-5], [The app runs the existing `osc` commands as child processes and streams their output lines to the page.], [One copy of the pipeline. `free_local()` stays the only delete (doc 05).],
-  [A-6], [tdl is downloaded at install from its official GitHub release and checked against the pinned SHA-256 (`tools.lock`). mpv and ffmpeg join in A2.], [We don't redistribute GPL/AGPL binaries inside our zip; the About page links their licences and sources.],
+  [A-6], [tdl is downloaded at install from its official GitHub release and checked against the pinned SHA-256 (`tools.lock`). mpv joins in A2 (no ffmpeg: D-8).], [We don't redistribute GPL/AGPL binaries inside our zip; the About page links their licences and sources.],
   [A-7], [*One* admin prompt, from the *Fix* button on the app's Checks screen: firewall rule for the `tdl.exe` osc runs, Windows Time set to automatic + resync.], [Both bit us in M0. Asked in context (the person sees why) and kept in one place (`tools.fix_admin`). If declined: Sync still works, Watch refuses without the firewall rule.],
   [A-8], [The window uses its own Edge profile, so it is its own process; the local server stops when that process exits.], [No background service (NFR-3 spirit). A0: closing the window ends the process cleanly. Rejected: page heartbeats (Edge throttles timers in minimised windows).],
   [A-9], [*Browse…* opens the native Windows folder dialog (from the server); a box also accepts a pasted path.], [A web page can't see full folder paths, so the picker must run on the server side.],
@@ -73,7 +73,7 @@ Running the same line again = update. `osc uninstall` hands over to `uninstall.p
   [ID], [Scope], [Definition of Done],
   [A0], [*Spike, no app code.* (1) `tdl login -T qr` output can be captured from a child process, and how two-step passwords are asked; (2) the embeddable Python runs the test suite; (3) Edge app window + heartbeat shutdown; ✔ Done 2026-09-26, see `docs/runbook-manual.md`.], [QR ✔ via pipe; 2FA → console fallback; Python 3.14.7 ✔; Edge window ✔ (no heartbeat).],
   [A1], [`install.ps1`, `release.ps1`, `osc-releases` repo, setup screens, Home for docs (sync, status, free), `osc uninstall`.], [Clean install on a *second Windows user account* (Windows Home has no Sandbox); then a family member installs from the one line and syncs a folder while you watch without touching the keyboard.],
-  [A2], [After M2: Watch in the app; mpv + ffmpeg added to the installer.], [Movie plays with seeking from the app; tdl server gone after mpv closes.],
+  [A2], [After M2: Watch in the app; mpv added to the installer.], [Movie plays with seeking from the app; tdl server gone after mpv closes.],
 )
 
 = Risks

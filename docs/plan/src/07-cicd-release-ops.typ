@@ -6,7 +6,7 @@
 + `git init` in `D:\projects\osc`, then push to a *private* GitHub repository.
 + `main` is always releasable. Work happens on short branches (git worktrees for parallel work), merged by pull request once CI passes.
 + `.gitignore`: `osc.toml`, `*.db`, the temp, watch and log folders, and anything from tdl's data folder. *No session or config ever enters git.*
-+ On a fresh clone, "run the tests" works first try: `py -3.12 -m unittest`, with ffmpeg taken from `tools.lock`.
++ On a fresh clone, "run the tests" works first try: `py -3.12 -m unittest`, no external tools needed.
 
 = Continuous integration (GitHub Actions)
 
@@ -15,10 +15,10 @@ Runs on every push and pull request, on `windows-latest`.
 #table(
   columns: (auto, 1fr),
   [Step], [Check],
-  [1 Setup], [Python 3.12; ffmpeg at the `tools.lock` version, SHA-256 verified.],
+  [1 Setup], [Python 3.12 and 3.14.],
   [2 Lint], [`ruff check .`],
   [3 Delete guard], [Fails if a delete call appears outside `free_local()` and the temp/watch cleanup.],
-  [4 Tests], [`python -m unittest discover -s tests` (fake tdl, real ffmpeg on tiny clips).],
+  [4 Tests], [`python -m unittest discover -s tests` (fake tdl and fake mpv).],
   [5 Coverage gate], [100% branches on `free_local()`, the playback `try/finally` and the store states.],
   [6 Audit], [`pip-audit` on the development dependencies.],
 )
@@ -30,7 +30,7 @@ Runs on every push and pull request, on `windows-latest`.
 + The doc-06 release checklist is green.
 + Bump the version in `pyproject.toml` (`0.x` until v1.0) and add to `CHANGELOG.md`.
 + Tag `vX.Y.Z`. A release workflow builds the wheel and attaches it to a GitHub Release.
-+ Install: `py -3.12 -m pip install --user <wheel>`. tdl, ffmpeg, mpv and fzf are installed from `tools.lock` (see `docs/runbook-manual.md`).
++ Install: `py -3.12 -m pip install --user <wheel>`. tdl, mpv and fzf are installed from `tools.lock` (see `docs/runbook-manual.md`).
 + Run `osc doctor`, then `osc sync --dry-run`, before re-enabling the schedule.
 
 *Rollback:* reinstall the previous wheel. Schema migrations back up the index first (`index.pre-vN.db`). The index can be rebuilt anyway (`osc rebuild`).
@@ -53,7 +53,7 @@ Runs on every push and pull request, on `windows-latest`.
   columns: (auto, 1fr),
   [When], [Task],
   [Weekly], [Glance at `osc status`: nothing stuck, no pile-up of `TOO_BIG` files.],
-  [Quarterly], [Check tdl, ffmpeg and mpv releases. Upgrade on a branch, re-capture the export fixtures, and run all tests and E2E before merging.],
+  [Quarterly], [Check tdl, Python and mpv releases. Upgrade on a branch, re-capture the export fixtures, and run all tests and E2E before merging.],
   [When needed], [Telegram → Settings → Devices: remove sessions you don't recognize.],
 )
 

@@ -9,7 +9,7 @@ osc/
   osc/  cli.py  config.py  index.py  tools.py  pipeline.py  player.py
   tests/  test_*.py  fakes/tdl_fake.py  data/
   docs/plan/  docs/runbook-manual.md
-  tools.lock            # pinned tdl / ffmpeg / mpv / fzf
+  tools.lock            # pinned tdl / python / mpv / fzf
 ```
 
 Runtime dependencies: *none* beyond the standard library. Development: `ruff` and `unittest`.
@@ -21,8 +21,10 @@ Folders aren't listed here. `osc add <folder> --kind …` stores them in the ind
 ```
 tg_chat       = "-100xxxxxxxxxx"         # private group, topics on
 docs_topic    = 3                        # "Documents" topic id  (M1)
+movies_topic  = 2                        # "Movies" topic id     (M2)
+series_topic  = 4                        # "Series" topic id     (M2, D-9)
 serve_port    = 8765                     # fixed so mpv resume works
-temp_dir      = "D:/osc-temp"            # remux output + --download fallback
+temp_dir      = "D:/osc-temp"            # --download fallback (M3)
 temp_max_gb   = 3
 dry_run_until = "2026-10-05"
 ```
@@ -39,9 +41,8 @@ dry_run_until = "2026-10-05"
   [Upload], [`tdl up -c <chat> --topic <id> -p <file> --caption <expr>` (no `--rm`, no `--photo`)], [Exit 0],
   [Export (catalog + verify)], [`tdl chat export -c <chat> --topic <id> --with-content -o <json>` (all, or `-T last -i N` for verify)], [Per message: id, file name, size, caption text. *Field names fixed by a contract test.*],
   [Stream], [`tdl dl -u https://t.me/c/<chat>/<msg> --serve --port <port>`], [HTTP on `<port>` at `/<peer>/<msg>`, with seeking. Found in tdl v0.20.4 `app/dl/serve.go`.],
-  [Play], [`mpv --save-position-on-quit --force-media-title=<caption> <url>`], [Blocks until closed. A resume file for that URL means unfinished (*verify in M0*).],
+  [Play], [`mpv --save-position-on-quit --watch-later-dir=%LOCALAPPDATA%\osc\watch_later --force-media-title=<title> <url>`], [Blocks until closed. A resume file (MD5 of the URL) means unfinished; M0 verified mpv deletes it at end of file. osc chooses the folder, so no guessing mpv's config dir.],
   [Menu], [`fzf --prompt <p> --with-nth 2.. --delimiter \t` (items on stdin)], [The chosen line on stdout; exit 130 on Esc],
-  [Probe / Remux], [`ffprobe … -of json` / `ffmpeg -i in -map 0:v:0 -map 0:a -c copy -movflags +faststart out.mp4`], [Codecs; lossless MP4 with the index at the front],
   [Download], [`tdl dl -f <export filtered to msg> -d <dir>`], [The file in `<dir>` (docs, and the `--download` fallback)],
 )
 
@@ -51,7 +52,7 @@ dry_run_until = "2026-10-05"
 
 - *Scan:* walk the sources; new or changed means size or mtime differs from the index.
 - *Upload:* before uploading, look up the name and size in the topic export. If it's already there, record it and skip. Media uses `-l 1`; docs `-l 2 -t 4`.
-- *Captions:* `Title (Year)` or `Show S01E03`, parsed from the file name. Docs use the relative path. If parsing fails, the file name is used.
+- *Captions:* media get two lines: the display name (`Title (Year)` or `Show S01E03`, parsed from the file name; the show is the series subfolder) and the relative path, which keeps captions unique, lets `osc rebuild` work, and survives tdl renaming the file (M0). Docs keep the one-line relative path. If parsing fails, the display line is the file name.
 
 ```
 def free_local(row):
@@ -100,7 +101,7 @@ def play(item):
   [M], [Tasks],
   [M0], [✔ tools installed. `tdl login`; group and topics; the firewall rule; manual upload and export (save the JSON); `--serve` + mpv with seeking; check the mpv resume file; measure upload and stream speeds; write `docs/runbook-manual.md`.],
   [M1], [pyproject; `config.py`; `index.py`; scan; docs upload; export parser plus contract test; `free_local()`; dry-run; `osc add`, `osc sync`.],
-  [M2], [ffprobe and remux; series topics; captions; the catalog; fzf and numbered menus; `player.py` serve→mpv life cycle; `osc`, `osc play`.],
+  [M2], [Movies/series folders (video files as-is, D-8); one Series topic (D-9); two-line captions; the catalog; fzf and numbered menus; `player.py` serve→mpv life cycle; `osc`, `osc play`.],
   [M3], [After-play menu; history and Continue; `osc -c`; doc download; `--download` fallback; `status`, `doctor` (with the firewall check), `rebuild`; scheduling.],
 )
 

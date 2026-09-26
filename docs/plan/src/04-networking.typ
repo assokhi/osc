@@ -44,7 +44,7 @@ The docs backlog is a single sitting. Movies are occasional, since you choose wh
 #table(
   columns: (auto, 1fr),
   [Limit], [osc response],
-  [2 GB per file (4 GB with Premium)], [Media over the limit after remux is refused and kept local (`TOO_BIG`). Documents over 2 GB are refused too, since they're very rare.],
+  [2 GB per file (4 GB with Premium)], [Media over the limit is refused and kept local (`TOO_BIG`). Documents over 2 GB are refused too, since they're very rare.],
   [`FLOOD_WAIT_n` (wait n seconds)], [Wait exactly n seconds; never retry early. Start with low parallelism: docs `-l 2 -t 4`, media `-l 1`.],
   [Terms of service], [Personal storage in a private group is normal use. No bots, no public links, no mass automation.],
 )

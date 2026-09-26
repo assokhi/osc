@@ -1,7 +1,6 @@
 # Pinned external tools for osc. release/install.ps1 and release/release.ps1 must match (test_guards).
 # tool     version   source                                         sha256 (verified at install)
 tdl        0.20.4    github.com/iyear/tdl/releases (tdl_Windows_64bit.zip)   3f219779c07a4be628c34491b9910c18a3b0a0ca0b0aa4f283bb83ab33b007c8
-ffmpeg     9.0.2     winget Gyan.FFmpeg (gyan.dev full_build)        winget-verified
 fzf        0.74.4    winget junegunn.fzf (official GitHub release zip)     winget-verified
 mpv        0.41.0   winget shinchiro.mpv (repackaged by 0GMou/mpv2winget)   winget-verified
 python     3.14.7    python.org (python-3.14.7-embed-amd64.zip, bundled by release.ps1)   d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15

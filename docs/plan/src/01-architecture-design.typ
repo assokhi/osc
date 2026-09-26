@@ -12,7 +12,7 @@ osc has two jobs. Neither leaves anything running afterward.
 
 #align(center, grid(
   columns: 7, align: horizon, column-gutter: 3pt,
-  box_[Docs / Movies / \ Series folders], arr, box_[scan; probe + \ remux (media)], arr, box_[`tdl up` → \ group topic], arr, box_[verify in export \ → delete local],
+  box_[Docs / Movies / \ Series folders], arr, box_[scan \ (media as-is)], arr, box_[`tdl up` → \ group topic], arr, box_[verify in export \ → delete local],
 ))
 
 *Watch* (`osc`, interactive):
@@ -22,7 +22,7 @@ osc has two jobs. Neither leaves anything running afterward.
   box_[fzf menu over \ cached catalog], arr, box_[`tdl dl --serve` \ (this title only)], arr, box_[`mpv http://` \ `127.0.0.1:<port>/…`], arr, box_[mpv exits → \ stop tdl → menu],
 ))
 
-The Telegram group is the *only* store and the catalog source: topics "Movies", one per series, and "Documents". All connections to Telegram are outbound. The temporary stream server is reached only through `127.0.0.1`, and a firewall rule blocks it from the network (doc 05).
+The Telegram group is the *only* store and the catalog source: topics "Movies", "Series" and "Documents". All connections to Telegram are outbound. The temporary stream server is reached only through `127.0.0.1`, and a firewall rule blocks it from the network (doc 05).
 
 = Components
 
@@ -32,7 +32,7 @@ The Telegram group is the *only* store and the catalog source: topics "Movies", 
   [`cli.py`], [Commands, the fzf/numbered menus, output and exit codes (doc 02).],
   [`config.py`], [Loads and validates `osc.toml`.],
   [`index.py`], [SQLite: files, catalog, history. All of it can be rebuilt.],
-  [`tools.py`], [The *only* place `tdl`, `ffprobe`, `ffmpeg`, `mpv` and `fzf` commands are built.],
+  [`tools.py`], [The *only* place `tdl`, `mpv`, `fzf` and PowerShell commands are built.],
   [`pipeline.py`], [Store: scan, prepare, upload, verify, `free_local()`.],
   [`player.py`], [Watch: catalog refresh, caption parsing, the serve→mpv life cycle, after-play menu, history.],
 )
@@ -56,10 +56,10 @@ The Telegram group is the *only* store and the catalog source: topics "Movies", 
   columns: (auto, 1fr, 1fr),
   [State], [Entered when], [On crash / rerun],
   [`NEW`], [Scan finds the file], [Rescan is harmless],
-  [`READY`], [Docs: immediately. Media: probe passed, remuxed if needed, 2 GB or smaller.], [The temp remux file is deleted and redone],
+  [`READY`], [Docs: immediately. Media: a video file, 2 GB or smaller.], [Re-scanned],
   [`TG_OK`], [Upload done *and* the export shows the same name and size], [Look it up in the export *before* uploading, so no duplicates],
   [`FREED`], [Local file deleted], [Terminal],
-  [`TOO_BIG`], [Media over 2 GB after remux], [Kept local and listed in status],
+  [`TOO_BIG`], [Media over 2 GB], [Kept local and listed in status],
 )
 
 #warn[`free_local()` is the only function that deletes a user file. In one call, right before deleting, it checks: (1) the state is `TG_OK`; (2) the size and mtime on disk still match; (3) a *fresh* export still shows the message with the same name and size; (4) dry-run is off. If any check fails, nothing is deleted.]
