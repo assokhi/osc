@@ -111,6 +111,7 @@
   [06], [Testing & QA], [With the code; release pass],
   [07], [CI/CD, Release & Ops], [Repo setup in M1; releases; quarterly],
   [08], [App & Distribution (Windows)], [A0 spike next; A1 app + one-line install; A2 after M2],
+  [09], [Drive & Movies (replaces folder sync, FR-1…FR-5)], [D1 drive + upload; D2 viewer; D3 movies gallery],
 )
 
 = Top risks

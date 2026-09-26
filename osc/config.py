@@ -1,5 +1,4 @@
 """Load and validate osc.toml. This is the input trust boundary: bad values stop here."""
-import datetime
 import os
 import tomllib
 from pathlib import Path
@@ -10,16 +9,10 @@ class ConfigError(Exception):
 
 
 def home() -> Path:
-    """Folder holding osc.toml, osc.db and logs. OSC_HOME overrides it (tests)."""
+    """Folder holding osc.toml and osc.db. OSC_HOME overrides it (tests)."""
     if os.environ.get("OSC_HOME"):
         return Path(os.environ["OSC_HOME"])
     return Path(os.environ.get("APPDATA", Path.home())) / "osc"
-
-
-EXAMPLE = """tg_chat = "3933153761"       # group ID column from: tdl chat ls
-docs_topic = 3                 # id of the "Documents" topic
-dry_run_until = 2026-10-05     # --free only reports until this date (optional)
-"""
 
 
 def load() -> dict:
@@ -27,25 +20,25 @@ def load() -> dict:
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise ConfigError(f"no config file at {path}. Create it with:\n{EXAMPLE}") from None
+        raise ConfigError(f"no config file at {path}. Open osc and finish setup.") from None
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path} is not valid TOML: {e}") from None
 
     chat = str(raw.get("tg_chat", "")).strip()
     if not chat.lstrip("-").isdigit():
-        raise ConfigError("tg_chat: must be the numeric ID shown by: tdl chat ls (e.g. \"3933153761\")")
+        raise ConfigError('tg_chat: must be the numeric ID shown by: tdl chat ls (e.g. "3933153761")')
+    out = {"tg_chat": chat}
+    for key, what in (("docs_topic", "Documents"), ("movies_topic", "Movies")):
+        topic = raw.get(key)
+        if not isinstance(topic, int) or isinstance(topic, bool) or topic <= 0:
+            raise ConfigError(f"{key}: must be a positive whole number (the {what} topic id)")
+        out[key] = topic
+    if out["docs_topic"] == out["movies_topic"]:
+        raise ConfigError("docs_topic and movies_topic must be different topics")
+    return out
 
-    topic = raw.get("docs_topic")
-    if not isinstance(topic, int) or isinstance(topic, bool) or topic <= 0:
-        raise ConfigError("docs_topic: must be a positive whole number (the Documents topic id)")
 
-    dry = raw.get("dry_run_until")
-    if dry is not None and not isinstance(dry, datetime.date):
-        raise ConfigError("dry_run_until: must be a date like 2026-10-05 (no quotes)")
-
-    return {"tg_chat": chat, "docs_topic": topic, "dry_run_until": dry}
-
-
-def in_dry_run(cfg: dict, today: datetime.date | None = None) -> bool:
-    until = cfg.get("dry_run_until")
-    return until is not None and (today or datetime.date.today()) <= until
+def save(chat: int, docs_topic: int, movies_topic: int) -> None:
+    path = home() / "osc.toml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'tg_chat = "{chat}"\ndocs_topic = {docs_topic}\nmovies_topic = {movies_topic}\n', encoding="utf-8")

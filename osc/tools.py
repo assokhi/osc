@@ -91,14 +91,15 @@ def upload(chat: str, topic: int, path: str, caption: str) -> None:
     _run_tdl(["up", "-c", chat, "--topic", str(topic), "-p", f'"{path}"', "--caption", caption_expr(caption)], LONG)
 
 
-def export(chat: str, topic: int, wait: float = LONG) -> dict[int, dict]:
-    """Every media message in the topic -> {msg_id: {"name", "size", "text"}}."""
+def export(chat: str, topic: int, wait: float = LONG, last: int = 1000000) -> dict[int, dict]:
+    """The topic's newest `last` media messages -> {msg_id: {"name", "size", "text", "date"}}."""
     with tempfile.TemporaryDirectory() as d:
         out = Path(d) / "export.json"
         _run_tdl(["chat", "export", "-c", chat, "--topic", str(topic),
-                  "-T", "last", "-i", "1000000", "--with-content", "--raw", "-o", str(out)], wait)
+                  "-T", "last", "-i", str(last), "--with-content", "--raw", "-o", str(out)], wait)
         data = json.loads(out.read_text(encoding="utf-8"))
-    return {m["id"]: {"name": m.get("file", ""), "size": raw_size(m.get("raw")), "text": m.get("text", "")}
+    return {m["id"]: {"name": m.get("file", ""), "size": raw_size(m.get("raw")), "text": m.get("text", ""),
+                      "date": m.get("date")}
             for m in data.get("messages", []) if m.get("type") == "message"}
 
 
@@ -182,9 +183,18 @@ def _com(obj, index: int, argtypes: list, *args):
     return ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, *argtypes)(vtbl[index])(obj, *args)
 
 
-def pick_folder(owner: int | None = None) -> str | None:
-    """Windows' "Select folder" dialog (IFileOpenDialog), owned by the osc window so it opens in front of it
-    and disables it while open. A web page can't see full paths, so the server shows this. None = cancelled."""
+def _item_path(item) -> str:
+    text = ctypes.c_void_p()
+    _com(item, 5, [wt.DWORD, ctypes.POINTER(ctypes.c_void_p)], 0x80058000, ctypes.byref(text))  # FILESYSPATH
+    try:
+        return ctypes.wstring_at(text.value)
+    finally:
+        _ole.CoTaskMemFree(text)
+
+
+def pick_files(owner: int | None = None) -> list[str]:
+    """Windows' Open dialog with multi-select (IFileOpenDialog), owned by the osc window so it opens in front of
+    it and disables it while open. A web page can't see full paths, so the server shows this. [] = cancelled."""
     ctypes.oledll.ole32.CoInitializeEx(None, 2)  # apartment-threaded, required for shell dialogs
     try:
         dlg = ctypes.c_void_p()
@@ -192,25 +202,31 @@ def pick_folder(owner: int | None = None) -> str | None:
                               _guid("{d57c7288-d4ad-4768-be02-9d969532d960}"), ctypes.byref(dlg))
         try:
             opts = wt.DWORD()
-            _com(dlg, 10, [ctypes.POINTER(wt.DWORD)], ctypes.byref(opts))            # GetOptions
-            _com(dlg, 9, [wt.DWORD], opts.value | 0x20 | 0x40)                          # FOS_PICKFOLDERS|FORCEFILESYSTEM
-            _com(dlg, 17, [wt.LPCWSTR], "Choose a folder for osc")                      # SetTitle
+            _com(dlg, 10, [ctypes.POINTER(wt.DWORD)], ctypes.byref(opts))              # GetOptions
+            _com(dlg, 9, [wt.DWORD], opts.value | 0x200 | 0x40 | 0x1000)                  # MULTISELECT|FILESYSTEM|MUSTEXIST
+            _com(dlg, 17, [wt.LPCWSTR], "Choose files to upload to Telegram")             # SetTitle
+            _com(dlg, 18, [wt.LPCWSTR], "Choose")                                         # SetOkButtonLabel
             try:
-                _com(dlg, 3, [wt.HWND], owner)                                          # Show (modal)
+                _com(dlg, 3, [wt.HWND], owner)                                            # Show (modal)
             except OSError as e:
                 if (e.winerror or 0) & 0xFFFFFFFF == _CANCELLED:
-                    return None
+                    return []
                 raise
-            item, text = ctypes.c_void_p(), ctypes.c_void_p()
-            _com(dlg, 20, [ctypes.POINTER(ctypes.c_void_p)], ctypes.byref(item))        # GetResult
+            items, n = ctypes.c_void_p(), wt.DWORD()
+            _com(dlg, 27, [ctypes.POINTER(ctypes.c_void_p)], ctypes.byref(items))         # GetResults
             try:
-                _com(item, 5, [wt.DWORD, ctypes.POINTER(ctypes.c_void_p)], 0x80058000,  # GetDisplayName(FILESYSPATH)
-                     ctypes.byref(text))
-                path = ctypes.wstring_at(text.value)
-                _ole.CoTaskMemFree(text)
-                return path
+                _com(items, 7, [ctypes.POINTER(wt.DWORD)], ctypes.byref(n))              # IShellItemArray.GetCount
+                paths = []
+                for i in range(n.value):
+                    item = ctypes.c_void_p()
+                    _com(items, 8, [wt.DWORD, ctypes.POINTER(ctypes.c_void_p)], i, ctypes.byref(item))  # GetItemAt
+                    try:
+                        paths.append(_item_path(item))
+                    finally:
+                        _com(item, 2, [])                                                 # Release
+                return paths
             finally:
-                _com(item, 2, [])                                                       # Release
+                _com(items, 2, [])
         finally:
             _com(dlg, 2, [])
     finally:
@@ -240,12 +256,10 @@ def fix_admin(program: str) -> bool:
     return True
 
 
-def osc_process(*args: str) -> subprocess.Popen:
-    """Run the osc CLI as a child (the app reuses it, docs/plan 08 A-5). python.exe: pythonw has no stdout."""
-    return subprocess.Popen([str(Path(sys.executable).with_name("python.exe")), "-m", "osc", *args],
-                            cwd=Path(__file__).resolve().parent.parent, env=dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1"),
-                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            creationflags=NO_WINDOW)
+def open_app() -> None:
+    """Start the osc window as its own process (pythonw: no console), independent of this terminal."""
+    subprocess.Popen([str(Path(sys.executable).with_name("pythonw.exe")), "-m", "osc.app"],
+                     cwd=Path(__file__).resolve().parent.parent, creationflags=subprocess.DETACHED_PROCESS)
 
 
 EDGE = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Microsoft/Edge/Application/msedge.exe"

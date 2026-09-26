@@ -1,0 +1,160 @@
+"""Upload, confirm, remove, and the catalog, against the fake tdl (docs/plan 09; T-10, T-20, NFR-1, NFR-2)."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from osc import app, config, index, pipeline, tools
+
+FAKE = str(Path(__file__).parent / "fakes" / "tdl_fake.py")
+
+
+class ParseTest(unittest.TestCase):
+    def test_titles_from_file_names(self):  # T-10
+        cases = {
+            "The.Wolf.Of.Wall.Street.2013.720p.BRRip.Hindi.English.MoviesVerse.B.mkv": ("The Wolf Of Wall Street", 2013),
+            "Tom.And.Jerry.Shiver.Me.Whiskers.2006.Shiver.Me.Whiskers.720P.Web-Dl.mkv": ("Tom And Jerry Shiver Me Whiskers", 2006),
+            "1917.2019.1080p.mkv": ("1917", 2019),
+            "Dune Part Two (2024) [1080p].mp4": ("Dune Part Two", 2024),
+            "Movie_Name.1080p.WEB-DL.mkv": ("Movie Name", None),
+            "birthday party.mp4": ("birthday party", None),
+        }
+        for name, want in cases.items():
+            self.assertEqual(pipeline.parse_title(name), want, name)
+
+    def test_routing_folders_and_captions(self):
+        self.assertEqual([pipeline.kind_for(n) for n in ("a.MKV", "b.mp4", "c.pdf", "d")], ["movie", "movie", "doc", "doc"])
+        self.assertEqual(pipeline.clean_folder(" Taxes\\2025//Q1 "), "Taxes/2025/Q1")
+        self.assertEqual(pipeline.clean_folder("../../.."), "")
+        self.assertEqual(pipeline.caption("doc", "a.pdf"), "/a.pdf")
+        for kind, cap, want in (
+            ("doc", "Taxes/2025/a & b.pdf", {"folder": "Taxes/2025", "name": "a & b.pdf"}),
+            ("doc", "/top.pdf", {"folder": "", "name": "top.pdf"}),
+            ("doc", "Scan - application/pdf", {"folder": "", "name": "file.bin"}),  # uploaded outside osc
+            ("movie", "Dune (2021)\nDune.2021.mkv", {"title": "Dune", "year": 2021, "name": "Dune.2021.mkv"}),
+            ("movie", "Home video\nclip.mp4", {"title": "Home video", "year": None, "name": "clip.mp4"}),
+            ("movie", "Tom.And.Jerry.2006.720P - video/matroska",
+             {"title": "Tom And Jerry", "year": 2006, "name": "Tom.And.Jerry.2006.720P"}),
+        ):
+            self.assertEqual(pipeline.describe(kind, 7, {"text": cap, "name": "file.bin"}), want, cap)
+
+
+class UploadCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        root = Path(self._tmp.name).resolve()
+        self.home, self.pc = root / "home", root / "pc"
+        self.home.mkdir()
+        self.pc.mkdir()
+        self.state = root / "tdl_state.json"
+        env = {"OSC_HOME": str(self.home), "OSC_TDL": json.dumps([sys.executable, FAKE]), "FAKE_TDL_STATE": str(self.state)}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self._tmp.cleanup)
+        config.save(123, 3, 2)
+        self.cfg = config.load()
+
+    def make(self, name, data=b"hello"):
+        p = self.pc / name
+        p.write_bytes(data)
+        return p
+
+    def remote(self):
+        return json.loads(self.state.read_text(encoding="utf-8"))["messages"] if self.state.exists() else []
+
+    def job(self, path, kind="doc", folder="", remove=True):
+        return app._job({"path": str(path), "kind": kind, "folder": folder}, remove)
+
+
+class UploadTest(UploadCase):
+    def test_upload_confirm_remove(self):
+        a = self.make("R&D notes, 📄 ünï.pdf", b"x" * 50)  # T-20: &, comma (tdl -p is CSV), emoji, unicode
+        j = self.job(a, folder="Work/2026")
+        pipeline.upload(self.cfg, j)
+        self.assertEqual([(m["topic"], m["text"]) for m in self.remote()], [(3, "Work/2026/R&D notes, 📄 ünï.pdf")])
+        self.assertEqual((j["msg_id"], j["kept"]), (1, None))
+        self.assertFalse(a.exists(), "removed from the PC after Telegram confirmed it")
+
+    def test_keep_when_asked_and_movies_go_to_movies(self):
+        m = self.make("Dune.2021.1080p.mkv", b"v" * 10)
+        j = app._job({"path": str(m), "kind": "movie", "title": "Dune", "year": 2021}, False)
+        pipeline.upload(self.cfg, j)
+        self.assertEqual([(r["topic"], r["text"]) for r in self.remote()], [(2, "Dune (2021)\nDune.2021.1080p.mkv")])
+        self.assertTrue(m.exists())
+
+    def test_retry_after_crash_does_not_upload_twice(self):  # NFR-2
+        a = self.make("a.pdf")
+        pipeline.upload(self.cfg, self.job(a, remove=False))
+        j = self.job(a)
+        pipeline.upload(self.cfg, j)  # e.g. osc died after the upload, before recording it
+        self.assertEqual(len(self.remote()), 1)
+        self.assertEqual((j["msg_id"], a.exists()), (1, False))
+
+    def test_changed_after_picking_is_refused(self):
+        a = self.make("a.pdf")
+        j = self.job(a)
+        a.write_bytes(b"edited meanwhile")
+        with self.assertRaises(pipeline.UploadError):
+            pipeline.upload(self.cfg, j)
+        self.assertEqual(self.remote(), [])
+        a.unlink()
+        with self.assertRaises(pipeline.UploadError):
+            pipeline.upload(self.cfg, j)
+
+    def test_failed_upload_keeps_the_file(self):  # NFR-1
+        a = self.make("a.pdf")
+        with mock.patch.dict(os.environ, {"FAKE_TDL_FAIL_UP": "a.pdf"}), self.assertRaises(tools.ToolError):
+            pipeline.upload(self.cfg, self.job(a))
+        self.assertTrue(a.exists())
+
+    def test_not_confirmed_keeps_the_file(self):
+        a = self.make("a.pdf")
+        with mock.patch.object(pipeline.tools, "upload"), self.assertRaises(pipeline.UploadError):
+            pipeline.upload(self.cfg, self.job(a))  # "uploaded" but nothing arrived on Telegram
+        self.assertTrue(a.exists())
+
+    def test_free_local_guards(self):  # the only delete: every branch
+        a = self.make("a.pdf")
+        st = a.stat()
+        good = {"size": st.st_size, "text": "/a.pdf"}
+        self.assertEqual(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns, None, "/a.pdf"),
+                         "the Telegram copy is missing or different")
+        self.assertIsNotNone(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns, {**good, "size": 1}, "/a.pdf"))
+        self.assertIsNotNone(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns, good, "/b.pdf"))
+        self.assertEqual(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns + 1, good, "/a.pdf"),
+                         "it changed during the upload")
+        self.assertTrue(a.exists())
+        self.assertIsNone(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns, good, "/a.pdf"))
+        self.assertFalse(a.exists())
+        self.assertEqual(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns, good, "/a.pdf"),
+                         "it was already gone from this PC")
+
+
+class CatalogTest(UploadCase):
+    def test_refresh_builds_and_replaces_the_catalog(self):
+        pipeline.upload(self.cfg, self.job(self.make("a.pdf"), folder="Taxes", remove=False))
+        pipeline.upload(self.cfg, app._job({"path": str(self.make("Dune.2021.mkv")), "kind": "movie"}, False))
+        db = index.connect(self.home / "osc.db")
+        pipeline.refresh(db, self.cfg)
+        self.assertEqual([dict(r)["name"] for r in index.docs(db, "Taxes", "", 1)[0]], ["a.pdf"])
+        movie = index.movies(db, "")[0]
+        self.assertEqual((movie["title"], movie["year"], movie["topic"]), ("Dune", 2021, 2))
+        self.state.write_text(json.dumps({"next_id": 9, "messages": []}), encoding="utf-8")  # deleted in Telegram
+        pipeline.refresh(db, self.cfg)
+        self.assertEqual(index.counts(db), {})
+
+    def test_app_queue_uploads_then_lists(self):
+        a = app.App()
+        a.upload({"files": [{"path": str(self.make("x.pdf")), "kind": "doc", "folder": "Inbox"},
+                            {"path": str(self.make("y.pdf")), "kind": "doc"}], "remove_local": True})
+        worker = a._worker  # the worker clears a._worker itself when it finishes
+        if worker:
+            worker.join(60)  # each fake upload starts several processes: slow when the PC is busy
+        self.assertEqual([j["state"] for j in a.uploads_poll()["jobs"]], ["done", "done"])
+        self.assertEqual([i["name"] for i in a.docs({"folder": "Inbox"})["items"]], ["x.pdf"])
+        self.assertEqual(a.folders()["folders"], ["Inbox"])
+        self.assertEqual(os.listdir(self.pc), [], "both PC copies removed after confirmation")

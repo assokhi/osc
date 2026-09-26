@@ -1,0 +1,32 @@
+#import "template.typ": *
+#show: doc.with(title: "Drive & Movies (replaces folder sync)", number: "09", owner: "Product")
+
+= Why this changes
+
+Folder sync (FR-1…FR-5: `osc add`, `osc sync`, a watched folder, a 7-day dry-run) keeps a special folder on the PC in step with Telegram. The owner doesn't want files gathering on the PC at all. So osc becomes a *Telegram drive with a movie shelf*: you put files into Telegram when you choose, browse them there, and view or stream them from there. Decided 2026-09-26.
+
+#table(
+  columns: (auto, 1fr, 1fr),
+  [ID], [Decision], [Why / rejected],
+  [G-1], [*Remove folder sync* from the app and the CLI. The CLI keeps `osc` (opens the app) and `osc uninstall`.], [One way of doing things; less code. Files already on Telegram appear in the new views.],
+  [G-2], [*Upload on demand* from the app: pick files; `.mp4`/`.mkv`/other video → Movies (title parsed from the file name, editable), everything else → Documents (choose or type a folder). Over 2 GB is refused.], [The owner's workflow.],
+  [G-3], [After upload, *"Remove from this PC after upload"* (ticked by default) deletes the local copy only after a fresh export shows the same caption and size, and the file is unchanged since it was picked. `free_local()` stays the only delete (doc 05).], [Frees space without trusting an upload blindly.],
+  [G-4], [*osc keeps a catalog* (SQLite `items`: message id, topic, folder, name, title, year, size, date), rebuilt from the Telegram export. Browsing reads only the catalog, with *pagination*.], [Instant pages; the export stays the source of truth (`osc` can always rebuild).],
+  [G-5], [*Folders live in captions*: documents are captioned `Folder/Sub/name.ext` (root: `/name.ext`); movies `Title (Year)` + a second line with the original file name (M0/D1: two-line captions round-trip exactly).], [Telegram has no folders; captions survive reinstalls and other PCs.],
+  [G-6], [*View without downloading* (D2): the app relays tdl's stream and marks it inline (tdl sends `Content-Disposition: attachment`); PDFs, images, text, audio and MP4 show in the window. Word/PowerPoint open from a temporary copy that osc deletes.], [Spike 2026-09-26.],
+  [G-7], [*Movies gallery* (D3): 16:9 tiles with a frame grabbed by mpv at 10% (2.5 s, straight from the stream, cached); click plays in mpv with resume; *Continue watching* row.], [Spike 2026-09-26: no ffmpeg or poster service needed.],
+  [G-8], [Streams run from a *copy of the tdl login* (`--storage path=…`), deleted after, so browsing and uploads keep working while a movie plays.], [Spike 2026-09-26: serve on the copy and `chat ls` on the original ran together.],
+  [G-9], [Mac-style look: sidebar (Documents with folders, Movies, Settings), toolbar with search and *Upload*, sheets for dialogs; Segoe UI Variable (Apple's font can't ship on Windows).], [Owner's brief.],
+)
+
+= Milestones
+
+#table(
+  columns: (auto, 1fr, 1fr),
+  [ID], [Scope], [Definition of Done],
+  [D1], [Mac-style redesign; catalog + Documents browser (folders, search, pagination); Upload sheet and queue (route by type, verify, optional remove); Movies list; setup picks the Movies topic too; folder sync removed.], [Upload a PDF into a new folder and a movie, remove the PC copies, see both listed; tests green.],
+  [D2], [Viewer: stream relay (inline), login copy, temporary copies for Office files.], [A PDF and an image open in the window without a download; the temp copy is gone after closing.],
+  [D3], [Movies gallery: posters, streaming in mpv, resume, Continue watching; mpv in the installer.], [Click a poster → it plays with seeking; the tdl server and login copy are gone after mpv closes.],
+)
+
+Series (D-9) comes after D3. Deleting/renaming on Telegram and drag-and-drop uploads are out of scope until asked for.

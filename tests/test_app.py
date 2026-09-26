@@ -1,6 +1,5 @@
-"""The app window's server (docs/plan 08): security gate, QR parsing, input checks."""
+"""The app window's server (docs/plan 08, 09): security gate, QR parsing, input checks, pages."""
 import contextlib
-import datetime
 import http.client
 import io
 import json
@@ -10,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from osc import app, cli, config, pipeline
+from osc import app, cli, config, index
 
 QR1 = ["█" * 9, "█ ▄▄ ▀ █", *(["█▄▀ █ ▄█"] * 9), "▀" * 9]
 QR2 = ["█" * 9, "█ ▀▀ ▄ █", *(["█ ▄█▀▄ █"] * 9), "▀" * 9]
@@ -28,7 +27,7 @@ class QrTest(unittest.TestCase):
         self.assertEqual(app.latest_qr(head), "")
 
 
-class ServerTest(unittest.TestCase):
+class HomeCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.home = Path(self._tmp.name).resolve()
@@ -36,6 +35,11 @@ class ServerTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
+
+
+class ServerTest(HomeCase):
+    def setUp(self):
+        super().setUp()
         self.srv = app.serve()
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
@@ -55,87 +59,76 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.req("GET", "/")[0], 403, "no token")
         self.assertEqual(self.req("GET", f"/?t={t}x")[0], 403, "wrong token")
         self.assertEqual(self.req("GET", f"/?t={t}", {"Host": "evil.example:80"})[0], 403, "DNS rebinding")
-        self.assertEqual(self.req("POST", "/api/sync", {"X-Token": t, "Origin": "https://evil.example"},
-                                  {"mode": "sync"})[0], 403, "foreign page")
+        self.assertEqual(self.req("POST", "/api/upload", {"X-Token": t, "Origin": "https://evil.example"},
+                                  {"files": []})[0], 403, "foreign page")
         code, body = self.req("GET", f"/?t={t}")
         self.assertEqual((code, b"<title>osc</title>" in body), (200, True))
         code, body = self.req("GET", "/api/state", {"X-Token": t})
         self.assertEqual(code, 200)
         self.assertIsNone(json.loads(body)["config"], "fresh install: setup runs")
 
-    def test_free_needs_typed_confirmation(self):
-        code, body = self.req("POST", "/api/sync", {"X-Token": self.srv.token}, {"mode": "free", "confirm": "yes"})
-        self.assertEqual(code, 400)
-        self.assertIn("FREE", json.loads(body)["error"])
+    def test_pages_of_a_folder_from_query_params(self):
+        db = index.connect(self.home / "osc.db")
+        index.replace_topic(db, 3, "doc", [{"msg_id": i, "folder": "Taxes/2025", "name": f"f{i:03}.pdf", "size": 1}
+                                           for i in range(1, 121)] + [{"msg_id": 500, "name": "top.pdf"}])
+        code, body = self.req("GET", "/api/docs?folder=Taxes/2025&page=3", {"X-Token": self.srv.token})
+        page = json.loads(body)
+        self.assertEqual((code, page["pages"], page["total"], len(page["items"])), (200, 3, 120, 20))
+        self.assertEqual(page["items"][0]["name"], "f101.pdf")
+        top = json.loads(self.req("GET", "/api/docs", {"X-Token": self.srv.token})[1])
+        self.assertEqual(([i["name"] for i in top["items"]], top["subfolders"]), (["top.pdf"], ["Taxes"]))
 
-    def test_folder_input_is_checked(self):
+
+class UploadInputTest(HomeCase):
+    def test_upload_input_is_checked(self):
         a = app.App()
-        for bad in ("", "relative\\path", str(self.home / "missing"), __file__):
+        f = self.home / "a.pdf"
+        f.write_bytes(b"x")
+        for bad in ({"path": "relative.pdf", "kind": "doc"}, {"path": str(self.home / "missing.pdf"), "kind": "doc"},
+                    {"path": str(self.home), "kind": "doc"}, {"path": str(f), "kind": "photos"}, "not a dict"):
             with self.assertRaises(ValueError, msg=bad):
-                a.preview({"path": bad})
-        self.assertEqual(a.preview({"path": f'  "{self.home}"  '})["files"], 0, "quotes from Explorer's copy-path")
+                app._job(bad, True)
+        (self.home / "empty.txt").write_bytes(b"")
         with self.assertRaises(ValueError):
-            a.remove_folder({"path": "--kind"})  # only folders osc knows reach the CLI
+            app._job({"path": str(self.home / "empty.txt"), "kind": "doc"}, True)
+        with self.assertRaises(ValueError):
+            a.upload({"files": []})
+        job = app._job({"path": str(f), "kind": "doc", "folder": "..\\..\\Windows/ Tax:es "}, True)
+        self.assertEqual(job["caption"], "Windows/Tax_es/a.pdf", "no escaping the folder tree, no bad characters")
+        movie = self.home / "The.Wolf.Of.Wall.Street.2013.720p.mkv"
+        movie.write_bytes(b"v")
+        job = app._job({"path": str(movie), "kind": "movie", "title": " The Wolf\nof Wall Street ", "year": 2013}, False)
+        self.assertEqual(job["caption"], "The Wolf of Wall Street (2013)\nThe.Wolf.Of.Wall.Street.2013.720p.mkv")
+        job = app._job({"path": str(movie), "kind": "movie", "title": "", "year": "2013"}, False)
+        self.assertEqual(job["caption"], "The Wolf Of Wall Street\nThe.Wolf.Of.Wall.Street.2013.720p.mkv",
+                         "empty title: parsed from the name; a year must be a number")
 
-    def test_one_folder_window_at_a_time(self):
+    def test_one_file_window_at_a_time(self):
         a = app.App()
         with a.picking, self.assertRaises(ValueError):  # a dialog is open: a second click must not queue another
-            a.browse({})
-        with mock.patch.object(app.tools, "pick_folder", return_value="D:\\Docs") as pick:
-            self.assertEqual(a.browse({}), {"path": "D:\\Docs"})
+            a.pick({})
+        with mock.patch.object(app.tools, "pick_files", return_value=[]) as pick:
+            self.assertEqual(a.pick({}), {"files": []})
         pick.assert_called_once_with(None)  # no Edge window known: unowned dialog
 
-    def test_save_group_checks_choice_and_sets_safety_period(self):
+    def test_save_group_needs_two_different_topics_of_that_group(self):
         a = app.App()
-        groups = [{"id": 42, "name": "Files", "topics": [{"id": 3, "title": "Documents"}]}]
+        groups = [{"id": 42, "name": "Files", "topics": [{"id": 2, "title": "Movies"}, {"id": 3, "title": "Documents"}]}]
         with mock.patch.object(app.tools, "groups", return_value=groups):
-            with self.assertRaises(ValueError):
-                a.save_group({"chat": 42, "topic": 9})
-            with self.assertRaises(ValueError):
-                a.save_group({"chat": 7, "topic": 3})
-            a.save_group({"chat": 42, "topic": 3})
-        cfg = config.load()
-        self.assertEqual((cfg["tg_chat"], cfg["docs_topic"]), ("42", 3))
-        self.assertEqual(cfg["dry_run_until"], datetime.date.today() + datetime.timedelta(days=7))
+            for bad in ({"chat": 42, "docs_topic": 3, "movies_topic": 9}, {"chat": 7, "docs_topic": 3, "movies_topic": 2},
+                        {"chat": 42, "docs_topic": 3, "movies_topic": 3}):
+                with self.assertRaises(ValueError, msg=bad):
+                    a.save_group(bad)
+            a.save_group({"chat": 42, "docs_topic": 3, "movies_topic": 2})
+        self.assertEqual(config.load(), {"tg_chat": "42", "docs_topic": 3, "movies_topic": 2})
 
 
-class SurveyAndRemoveTest(unittest.TestCase):
-    def test_survey(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            (root / "sub").mkdir()
-            (root / "a.pdf").write_bytes(b"x" * 10)
-            (root / "sub" / "bank statement.pdf").write_bytes(b"y" * 20)
-            (root / "big.iso").write_bytes(b"z" * 100)
-            (root / "empty.txt").write_bytes(b"")
-            (root / "desktop.ini").write_bytes(b"junk")
-            with mock.patch.object(pipeline, "TG_LIMIT", 50):
-                s = pipeline.survey(d)
-        self.assertEqual((s["files"], s["empty"], s["too_big"]), (4, 1, ["big.iso"]))
-        self.assertEqual(s["sensitive"], [os.path.join("sub", "bank statement.pdf")])
-
-    def test_remove_folder(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch.dict(os.environ, {"OSC_HOME": d}):
-            folder = Path(d) / "Docs"
-            folder.mkdir()
-            with contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(cli.main(["add", str(folder), "--kind", "docs"]), 0)
-                self.assertEqual(cli.main(["remove", str(folder)]), 0)
-                self.assertEqual(cli.main(["remove", str(folder)]), 2)
-            self.assertIn("nothing was deleted", out.getvalue())
-
-
-class FilesTest(unittest.TestCase):
-    def test_describe_osc_and_outside_uploads(self):
-        self.assertEqual(app._describe(1, {"text": "docs/2019/a.pdf", "name": "a.pdf"}), {"folder": "docs/2019", "name": "a.pdf"})
-        self.assertEqual(app._describe(2, {"text": "Scan - application/pdf", "name": "Scan.pdf"}), {"folder": "", "name": "Scan.pdf"})
-        self.assertEqual(app._describe(3, {"text": "", "name": ""}), {"folder": "", "name": "telegram-3"})
-
+class DownloadTest(HomeCase):
     def test_download_and_reveal_only_what_they_should(self):
         a = app.App()
         with self.assertRaises(ValueError):
-            a.download({"id": 5})  # not in the listed files
-        a._remote = (0, {5: {"text": "docs/a.pdf", "name": "a.pdf", "size": 1}})
+            a.download({"id": 5})  # not in the catalog
+        index.replace_topic(index.connect(self.home / "osc.db"), 3, "doc", [{"msg_id": 5, "name": "a.pdf"}])
         with self.assertRaises(ValueError):
             a.download({"id": "5"})  # ids are numbers, as listed
         with self.assertRaises(ValueError):
@@ -145,18 +138,25 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(app.tools.safe_name(r"..\..\evil.exe", "f"), "evil.exe")
         self.assertEqual(app.tools.safe_name("CON.txt", "f"), "f")
         self.assertEqual(app.tools.safe_name('a:b?"c.pdf. ', "f"), "a_b__c.pdf")
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "a.pdf").write_bytes(b"1")
-            (Path(d) / "a (1).pdf").write_bytes(b"2")
-            self.assertEqual(app.tools.free_path(Path(d), "a.pdf").name, "a (2).pdf")
-            self.assertEqual(app.tools.free_path(Path(d), "b.pdf").name, "b.pdf")
+        (self.home / "a.pdf").write_bytes(b"1")
+        (self.home / "a (1).pdf").write_bytes(b"2")
+        self.assertEqual(app.tools.free_path(self.home, "a.pdf").name, "a (2).pdf")
+        self.assertEqual(app.tools.free_path(self.home, "b.pdf").name, "b.pdf")
 
 
-class TdlTurnsTest(unittest.TestCase):
+class TdlTurnsTest(HomeCase):
     def test_second_tdl_call_waits_then_reports_busy(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch.dict(os.environ, {"OSC_HOME": d}):
-            with app.tools._one_tdl(1), self.assertRaises(app.tools.ToolError) as busy, app.tools._one_tdl(0.6):
-                pass
-            self.assertIn("busy", str(busy.exception))
-            with app.tools._one_tdl(0.6):  # released: the next call gets its turn
-                pass
+        with app.tools._one_tdl(1), self.assertRaises(app.tools.ToolError) as busy, app.tools._one_tdl(0.6):
+            pass
+        self.assertIn("busy", str(busy.exception))
+        with app.tools._one_tdl(0.6):  # released: the next call gets its turn
+            pass
+
+
+class CliTest(unittest.TestCase):
+    def test_osc_opens_the_app_and_uninstall_needs_the_installer(self):
+        with mock.patch.object(cli.tools, "open_app") as open_app, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([]), 0)
+            self.assertEqual(cli.main(["uninstall"]), 2)  # running from the repo, not an install
+        open_app.assert_called_once_with()
+        self.assertIn("nothing to uninstall", out.getvalue())

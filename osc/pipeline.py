@@ -1,126 +1,21 @@
-"""Store pipeline for documents: scan -> match/upload -> verify -> free."""
-import logging
+"""Upload and catalog: what osc puts on Telegram, and the list it keeps of it (docs/plan 09)."""
 import os
 import re
 from pathlib import Path
 
 from osc import index, tools
 
-log = logging.getLogger("osc")
-
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
-JUNK = {"desktop.ini", "thumbs.db", ".ds_store"}
+VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
+TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
+YEAR = re.compile(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)")
+RELEASE_JUNK = re.compile(r"\b(2160p|1080p|720p|480p|4k|web[- ]?dl|webrip|bluray|brrip|bdrip|hdrip|dvdrip|x26[45]|"
+                          r"h\.?26[45]|hevc|hdr|aac|ddp?5\.1|hindi|english|dual audio|esubs?)\b", re.IGNORECASE)
 
 
-def caption_for(path: str, source: str) -> str:
-    """'D:/Scans/2019/a.pdf' in source 'D:/Scans' -> 'Scans/2019/a.pdf' (searchable in Telegram)."""
-    return f"{Path(source).name}/{Path(path).relative_to(source).as_posix()}"
-
-
-def _skipped(name: str) -> bool:
-    return name.lower() in JUNK or name.startswith("~$")
-
-
-def survey(folder: str) -> dict:
-    """What a sync would take from a folder, shown before anything uploads."""
-    files = size = empty = 0
-    big, sensitive = [], []
-    for root, _dirs, names in os.walk(folder):
-        for name in names:
-            path = os.path.join(root, name)
-            if _skipped(name) or not os.path.isfile(path):
-                continue
-            s = os.stat(path).st_size
-            files, size, empty = files + 1, size + s, empty + (s == 0)
-            if s > TG_LIMIT:
-                big.append(os.path.relpath(path, folder))
-            if SENSITIVE.search(name):
-                sensitive.append(os.path.relpath(path, folder))
-    return {"files": files, "size": human(size), "empty": empty, "too_big": big, "sensitive": sensitive}
-
-
-def scan(db) -> tuple[int, list[str]]:
-    """Record new or changed files. Returns (count, names that look sensitive)."""
-    changed, sensitive = 0, []
-    for src in index.sources(db, "docs"):
-        for root, _dirs, names in os.walk(src["path"]):
-            for name in names:
-                if _skipped(name):
-                    continue
-                path = os.path.join(root, name)
-                try:
-                    st = os.stat(path)
-                except OSError as e:
-                    log.warning("cannot read %s: %s", path, e)
-                    continue
-                row = index.get_file(db, path)
-                if row and row["state"] != "FREED" and (row["size"], row["mtime_ns"]) == (st.st_size, st.st_mtime_ns):
-                    continue
-                state = "EMPTY" if st.st_size == 0 else "TOO_BIG" if st.st_size > TG_LIMIT else "NEW"
-                index.upsert_file(db, path, src["path"], "docs", st.st_size, st.st_mtime_ns, state)
-                changed += 1
-                if SENSITIVE.search(name):
-                    sensitive.append(path)
-    return changed, sensitive
-
-
-def match(db, remote: dict[int, dict]) -> None:
-    """Reconcile the index with a full topic export.
-    NEW files already on Telegram -> TG_OK (covers a crash after upload: no duplicate).
-    TG_OK files whose message vanished or changed size -> NEW (re-upload next run)."""
-    by_key = {(m["text"], m["size"]): mid for mid, m in remote.items() if m["size"] is not None}
-    claimed = {r["tg_msg_id"] for r in index.in_state(db, "TG_OK")}
-    for row in index.in_state(db, "TG_OK"):
-        m = remote.get(row["tg_msg_id"])
-        if not m or m["size"] != row["size"]:
-            index.set_state(db, row["path"], "NEW")
-            claimed.discard(row["tg_msg_id"])
-    for row in index.in_state(db, "NEW"):
-        mid = by_key.get((caption_for(row["path"], row["source"]), row["size"]))
-        if mid is not None and mid not in claimed:
-            index.mark_uploaded(db, row["path"], mid)
-            claimed.add(mid)
-
-
-def upload_new(db, cfg: dict) -> tuple[int, int]:
-    """Upload every NEW doc. Returns (uploaded, failed). Verification happens in match()."""
-    uploaded = failed = 0
-    rows = index.in_state(db, "NEW")
-    if rows:
-        print(f"Uploading {len(rows)} file(s):", flush=True)
-    for row in rows:
-        cap = caption_for(row["path"], row["source"])
-        try:
-            tools.upload(cfg["tg_chat"], cfg["docs_topic"], row["path"], cap)
-            uploaded += 1
-            print(f"  up  {cap}  ({human(row['size'])})", flush=True)
-        except tools.ToolError as e:
-            failed += 1
-            log.error("upload failed for %s: %s", row["path"], e)
-            print(f"  x   {cap}: {str(e).splitlines()[-1].strip()}")
-    return uploaded, failed
-
-
-def free_local(db, row, remote: dict[int, dict], dry_run: bool) -> str | None:
-    """The ONLY function that deletes a user file. Returns None if deleted, else why it was kept.
-    Every check runs here, right before the delete, against a fresh export (remote)."""
-    if row["state"] != "TG_OK":
-        return "not confirmed on Telegram"
-    m = remote.get(row["tg_msg_id"])
-    if m is None or m["size"] != row["size"] or m["text"] != caption_for(row["path"], row["source"]):
-        return "Telegram copy missing or different"
-    try:
-        st = os.stat(row["path"])
-    except FileNotFoundError:
-        return "already gone from disk"
-    if (st.st_size, st.st_mtime_ns) != (row["size"], row["mtime_ns"]):
-        return "changed since upload"
-    if dry_run:
-        return "dry-run"
-    os.remove(row["path"])
-    index.mark_freed(db, row["path"])
-    return None
+class UploadError(Exception):
+    pass
 
 
 def human(n: int) -> str:
@@ -128,3 +23,117 @@ def human(n: int) -> str:
         if n < 1024 or unit == "GB":
             return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
         n /= 1024
+
+
+def parse_title(filename: str) -> tuple[str, int | None]:
+    """'The.Wolf.Of.Wall.Street.2013.720p.BRRip.mkv' -> ('The Wolf Of Wall Street', 2013). Falls back to the name."""
+    stem = Path(filename).stem
+    s = re.sub(r"[._]+", " ", stem)
+    m = YEAR.search(s, 1)  # not at position 0: '1917 2019 1080p' is the film 1917
+    if m:
+        title, year = s[:m.start()], int(m.group())
+    else:
+        j = RELEASE_JUNK.search(s)
+        title, year = (s[:j.start()] if j else s), None
+    title = title.strip(" -([{")
+    return (title or stem), year
+
+
+def kind_for(path: str) -> str:
+    return "movie" if Path(path).suffix.lower() in VIDEO else "doc"
+
+
+def clean_folder(folder: str) -> str:
+    """Trust boundary: a folder typed in the page becomes 'A/B', made only of safe names (no '..', no drive)."""
+    parts = [tools.safe_name(p, "") for p in re.split(r"[\\/]+", folder or "")]
+    return "/".join(p for p in parts if p)
+
+
+def caption(kind: str, name: str, folder: str = "", title: str = "", year: int | None = None) -> str:
+    """Documents: 'Folder/Sub/name.ext' ('/name.ext' at the top). Movies: 'Title (Year)' + a line with the file name."""
+    if kind == "doc":
+        return f"{folder}/{name}" if folder else f"/{name}"
+    return f"{title} ({year})\n{name}" if year else f"{title}\n{name}"
+
+
+def describe(kind: str, msg_id: int, m: dict) -> dict:
+    """Read osc's caption back; anything uploaded another way still gets a sensible name and title."""
+    text = (m["text"] or "").strip()
+    fallback = m["name"] or f"telegram-{msg_id}"
+    if kind == "doc":
+        if "/" in text and "\n" not in text and not TDL_CAPTION.search(text):
+            folder, _, name = text.rpartition("/")
+            return {"folder": folder.strip("/"), "name": name or fallback}
+        return {"folder": "", "name": fallback}
+    first, _, rest = text.partition("\n")
+    if rest:
+        m2 = re.fullmatch(r"(.+?) \((\d{4})\)", first.strip())
+        return {"title": m2[1] if m2 else first.strip(), "year": int(m2[2]) if m2 else None, "name": rest.strip()}
+    name = TDL_CAPTION.sub("", first).strip() or fallback
+    title, year = parse_title(name)
+    return {"title": title, "year": year, "name": name}
+
+
+def refresh(db, cfg: dict, wait: float = tools.LONG) -> None:
+    """Rebuild the catalog from both topics' exports."""
+    for kind, topic in (("doc", cfg["docs_topic"]), ("movie", cfg["movies_topic"])):
+        remote = tools.export(cfg["tg_chat"], topic, wait=wait)
+        index.replace_topic(db, topic, kind, [{**describe(kind, mid, m), "msg_id": mid, "size": m["size"],
+                                               "date": m["date"]} for mid, m in remote.items()])
+
+
+def plan(path: str) -> dict:
+    """What the upload sheet shows for a picked file, before anything is sent."""
+    p = Path(path)
+    size = p.stat().st_size
+    kind = kind_for(path)
+    title, year = parse_title(p.name) if kind == "movie" else ("", None)
+    problem = ("It's over 2 GB, Telegram's limit." if size > TG_LIMIT else "It's empty." if size == 0 else None)
+    return {"path": str(p), "name": p.name, "bytes": size, "size": human(size), "kind": kind, "title": title,
+            "year": year, "sensitive": bool(SENSITIVE.search(p.name)), "problem": problem}
+
+
+def _find(remote: dict[int, dict], text: str, size: int) -> int | None:
+    hits = [mid for mid, m in remote.items() if m["text"] == text and m["size"] == size]
+    return max(hits) if hits else None
+
+
+def upload(cfg: dict, job: dict) -> None:
+    """One file: upload, confirm it on Telegram, then (if asked) remove the PC copy. Moves job['state'] along."""
+    path, size, mtime, cap = job["path"], job["bytes"], job["mtime_ns"], job["caption"]
+    chat, topic = cfg["tg_chat"], cfg["docs_topic"] if job["kind"] == "doc" else cfg["movies_topic"]
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        raise UploadError("The file isn't on this PC any more.") from None
+    if (st.st_size, st.st_mtime_ns) != (size, mtime):
+        raise UploadError("The file changed after you picked it. Pick it again.")
+    # ponytail: the last 50 messages cover a retry after a crash or a busy group; export all if that ever misses
+    mid = _find(tools.export(chat, topic, last=50), cap, size)  # already there (a retry): no duplicate
+    if mid is None:
+        job["state"] = "uploading"
+        tools.upload(chat, topic, path, cap)
+        job["state"] = "confirming"
+    remote = tools.export(chat, topic, last=50)
+    mid = _find(remote, cap, size)
+    if mid is None:
+        raise UploadError("Telegram didn't confirm the upload. Try again.")
+    job["msg_id"] = mid
+    if job["remove_local"]:
+        job["state"] = "removing"
+        job["kept"] = free_local(path, size, mtime, remote.get(mid), cap)
+
+
+def free_local(path: str, size: int, mtime_ns: int, remote: dict | None, cap: str) -> str | None:
+    """The ONLY function that deletes a user file. Returns None if deleted, else why it was kept.
+    Checked right before the delete: Telegram has this caption and size, and the file is unchanged since picked."""
+    if remote is None or remote["size"] != size or remote["text"] != cap:
+        return "the Telegram copy is missing or different"
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return "it was already gone from this PC"
+    if (st.st_size, st.st_mtime_ns) != (size, mtime_ns):
+        return "it changed during the upload"
+    os.remove(path)
+    return None

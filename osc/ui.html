@@ -6,214 +6,247 @@
 <title>osc</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232481cc'/%3E%3Cpath d='M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z' fill='white'/%3E%3C/svg%3E">
 <style>
-/* Archive look: paper sheets, folder tabs, receipt lines. Bahnschrift (ships with Windows) for labels. */
+/* macOS-style: sidebar, toolbar, quiet list, sheets. Segoe UI Variable stands in for SF Pro on Windows. */
 :root {
-  --paper: #e9edf2; --sheet: #ffffff; --ink: #16202b; --muted: #5a6877; --rule: #d3dbe4; --tab: #dce3eb;
-  --accent: #2456c5; --accent-ink: #ffffff; --seal: #17784f; --seal-bg: #e5f3eb;
-  --amber: #8a5600; --amber-bg: #fff4d6; --red: #b3261e; --red-bg: #fdecea;
-  --label: "Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI", sans-serif;
-  --display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --mono: "Cascadia Mono", Consolas, monospace;
+  --win: #ffffff; --side: #f2f2f7; --bar: #fbfbfd; --line: #e3e3e8; --text: #1d1d1f; --text2: #6e6e73;
+  --hover: #f0f0f5; --sel: #e2e2e8; --zebra: #f9f9fb; --accent: #007aff; --accent-text: #ffffff; --accent-soft: #e6f0ff;
+  --green: #1e8a3a; --red: #d70015; --orange: #b25000; --field: #ffffff; --shadow: 0 12px 40px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.12);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #0d1217; --sheet: #151c24; --ink: #e2e8ee; --muted: #93a1af; --rule: #293443; --tab: #1c2531;
-    --accent: #7ba6ff; --accent-ink: #0b1526; --seal: #52c48d; --seal-bg: #10251b;
-    --amber: #e6b44d; --amber-bg: #2a220f; --red: #ff8a80; --red-bg: #2c1614;
+    --win: #1e1e1f; --side: #262628; --bar: #242426; --line: #38383b; --text: #f5f5f7; --text2: #98989f;
+    --hover: #2c2c2f; --sel: #3a3a3d; --zebra: #222224; --accent: #0a84ff; --accent-soft: #0a2a4d;
+    --green: #30d158; --red: #ff453a; --orange: #ff9f0a; --field: #2c2c2e; --shadow: 0 12px 40px rgba(0,0,0,.5), 0 0 0 .5px rgba(255,255,255,.12);
   }
 }
 * { box-sizing: border-box; }
-html { background: var(--paper); }
-body { margin: 0; color: var(--ink); font: 15px/1.55 var(--body); background: var(--paper); }
+html, body { height: 100%; }
+body { margin: 0; background: var(--win); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
 a { color: var(--accent); }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 6px; }
+.muted { color: var(--text2); }
 
-/* header */
-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 28px;
-  background: var(--sheet); border-bottom: 1px solid var(--rule); }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand svg { width: 28px; height: 28px; }
-.brand b { font: 700 22px/1 var(--display); letter-spacing: .02em; }
-.conn { font: 600 13px/1.2 var(--label); letter-spacing: .04em; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-.conn::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--rule); }
-.conn.ok::before { background: var(--seal); } .conn.bad { color: var(--red); } .conn.bad::before { background: var(--red); }
+/* shell */
+.shell { display: grid; grid-template-columns: 230px 1fr; height: 100vh; }
+aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 10px; overflow: auto; }
+.brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 16px; font: 600 16px var(--display); }
+.brand svg { width: 24px; height: 24px; }
+.sect { font-size: 11.5px; font-weight: 600; color: var(--text2); padding: 12px 8px 4px; }
+.nav { display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; text-align: left; padding: 6px 8px;
+  border-radius: 7px; cursor: pointer; font-size: 13.5px; color: var(--text); }
+.nav:hover { background: var(--hover); }
+.nav[aria-current="page"] { background: var(--sel); font-weight: 600; }
+.nav .i { color: var(--accent); }
+.nav.sub { padding-left: 30px; }
+.nav.sub .i { color: var(--text2); }
+.nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status { margin-top: auto; padding: 10px 8px 2px; font-size: 12.5px; color: var(--text2); display: flex; gap: 7px; align-items: center; }
+.status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+.status.ok::before { background: var(--green); } .status.bad { color: var(--red); } .status.bad::before { background: var(--red); }
 
-main { max-width: 840px; margin: 0 auto; padding: 28px 24px 56px; }
-.eyebrow { font: 600 12.5px/1.2 var(--label); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
-h2 { font: 600 30px/1.2 var(--display); margin: 0 0 6px; letter-spacing: -.005em; }
-h2:focus { outline: none; }
-h3 { font: 600 12.5px/1.2 var(--label); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 30px 0 12px; }
-p { margin: 0 0 12px; }
-.muted { color: var(--muted); }
+.main { display: flex; flex-direction: column; min-width: 0; }
+.toolbar { height: 54px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 20px; background: var(--bar);
+  border-bottom: 1px solid var(--line); }
+.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; font: 600 15px var(--display); }
+.crumbs button { border: 0; background: none; padding: 3px 6px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; }
+.crumbs button:hover { background: var(--hover); }
+.crumbs button:last-child { cursor: default; } .crumbs button:last-child:hover { background: none; }
+.crumbs .sep { color: var(--text2); font-weight: 400; }
+.spacer { flex: 1; }
+.search { display: flex; align-items: center; gap: 6px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; padding: 0 9px; height: 32px; width: 230px; color: var(--text2); }
+.search input { border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; width: 100%; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--field); cursor: pointer; font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.btn.primary:hover { filter: brightness(1.07); }
+.btn.icon { width: 32px; padding: 0; justify-content: center; }
+.btn.small { height: 27px; padding: 0 10px; font-size: 12.5px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px; border-radius: 15px; border: 1px solid var(--line);
+  background: var(--field); cursor: pointer; font-size: 12.5px; }
+.ring { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--line) 0); }
 
-/* folder tabs: the one bold thing */
-.tabs { display: flex; gap: 4px; padding-left: 14px; }
-.tabs button { font: 600 14px/1 var(--label); letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
-  background: var(--tab); border: 1px solid var(--rule); border-bottom: 0; border-radius: 10px 10px 0 0;
-  padding: 12px 18px 11px; cursor: pointer; position: relative; top: 1px; }
-.tabs button[aria-selected="true"] { background: var(--sheet); color: var(--ink); padding-bottom: 12px; z-index: 1; }
-.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 30px 34px 34px; }
-.sheet:focus { outline: none; }
+.content { flex: 1; overflow: auto; }
+.pad { padding: 22px 28px 40px; }
+h1 { font: 600 24px/1.25 var(--display); margin: 0 0 4px; }
+h1:focus, h2:focus { outline: none; }
+h2 { font: 600 17px var(--display); margin: 0 0 6px; }
+p { margin: 0 0 10px; }
 
-/* receipt lines */
-.ledger { margin: 22px 0 6px; max-width: 560px; }
-.line { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; }
-.line i { flex: 1; border-bottom: 2px dotted var(--rule); transform: translateY(-5px); }
-.line b { font: 600 17px/1 var(--display); font-variant-numeric: tabular-nums; }
-.line small { color: var(--muted); font-size: 13px; }
+/* list */
+table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.list th { position: sticky; top: 0; background: var(--win); text-align: left; font-weight: 500; font-size: 12px; color: var(--text2);
+  padding: 8px 12px; border-bottom: 1px solid var(--line); z-index: 1; }
+.list td { padding: 7px 12px; white-space: nowrap; }
+.list tbody tr:nth-child(even) { background: var(--zebra); }
+.list tbody tr:hover { background: var(--hover); }
+.list .name { display: flex; align-items: center; gap: 9px; white-space: normal; word-break: break-word; }
+.list .name .i { color: var(--text2); } .list .folder .i { color: var(--accent); }
+.list .folder .name { cursor: pointer; font-weight: 500; }
+.list .num { color: var(--text2); font-variant-numeric: tabular-nums; }
+.list .act { text-align: right; width: 1%; }
+.list .act .btn { opacity: 0; } .list tr:hover .act .btn, .list .act .btn:focus-visible, .list .act .btn.keep { opacity: 1; }
+.list .loc { font-size: 12px; color: var(--text2); }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line);
+  font-size: 12.5px; color: var(--text2); background: var(--bar); }
+.empty { text-align: center; padding: 70px 20px; color: var(--text2); }
+.empty svg { width: 42px; height: 42px; stroke-width: 1.2; margin-bottom: 10px; color: var(--text2); }
+.empty h2 { color: var(--text); }
+.banner { margin: 14px 28px 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+.banner.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
-/* controls */
-button { font: 600 14.5px/1 var(--body); border-radius: 8px; padding: 11px 18px; cursor: pointer;
-  border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-button.danger { background: var(--red); border-color: var(--red); color: #fff; }
-button.small { padding: 7px 12px; font-size: 13.5px; }
-button.link { border: 0; background: none; color: var(--accent); padding: 4px 0; text-decoration: underline; }
-button:disabled { opacity: .55; cursor: default; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 16px; }
-label { display: block; font-weight: 600; margin-bottom: 6px; }
-input[type=text], input[type=search], select { font: inherit; width: 100%; padding: 10px 12px; border-radius: 8px;
-  border: 1px solid var(--rule); background: var(--paper); color: var(--ink); }
-.pathrow { display: flex; gap: 8px; } .pathrow input { flex: 1; }
-.note { border-radius: 8px; padding: 11px 14px; margin: 12px 0 0; }
-.note.warn { background: var(--amber-bg); } .note.bad { background: var(--red-bg); } .note.ok { background: var(--seal-bg); }
-.note ul { margin: 6px 0 0; padding-left: 20px; }
+/* movies */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 22px 18px; }
+.tile { border: 0; background: none; padding: 0; text-align: left; cursor: default; }
+.art { aspect-ratio: 16 / 9; border-radius: 10px; display: flex; align-items: flex-end; padding: 12px; color: #fff; overflow: hidden;
+  font: 600 16px/1.2 var(--display); text-shadow: 0 1px 8px rgba(0,0,0,.35); box-shadow: 0 1px 2px rgba(0,0,0,.2); position: relative; }
+.tile:hover .art, .tile:focus-within .art { box-shadow: 0 0 0 3px var(--accent); }
+.tile .meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 2px 0; font-size: 13px; }
+.tile .meta b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* progress */
-.progress { margin-top: 18px; border-top: 1px solid var(--rule); padding-top: 16px; }
-.phase { font-weight: 600; }
-.bar { height: 6px; border-radius: 3px; background: var(--tab); overflow: hidden; margin: 10px 0 4px; }
-.bar > div { height: 100%; background: var(--accent); transition: width .3s; }
-details summary { cursor: pointer; color: var(--muted); font-size: 13.5px; margin-top: 10px; }
-pre.log { background: var(--paper); border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; margin: 8px 0 0;
-  max-height: 240px; overflow: auto; font: 12.5px/1.45 var(--mono); white-space: pre-wrap; }
+/* settings: grouped inset rows */
+.group { background: var(--side); border-radius: 12px; margin: 8px 0 22px; overflow: hidden; }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); min-height: 48px; }
+.row:last-child { border-bottom: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.caption { font-size: 12px; color: var(--text2); font-weight: 600; margin: 0 4px; }
+.mark { width: 18px; text-align: center; font-weight: 700; flex: none; }
+.ok .mark { color: var(--green); } .bad .mark { color: var(--red); } .warn .mark { color: var(--orange); }
 
-/* lists */
-ul.plain { list-style: none; padding: 0; margin: 0; }
-ul.plain > li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 0;
-  border-bottom: 1px solid var(--rule); }
-ul.plain > li:last-child { border-bottom: 0; }
-.path { word-break: break-all; }
-ul.checks li { justify-content: flex-start !important; }
-.mark { width: 22px; flex: none; text-align: center; font-weight: 700; }
-.ok .mark { color: var(--seal); } .bad .mark { color: var(--red); } .warn .mark { color: var(--amber); }
-
-/* files on Telegram: each folder is a card with a tab */
-.folder { margin-top: 22px; }
-.folder > .tabl { display: inline-block; font: 600 12.5px/1 var(--label); letter-spacing: .1em; text-transform: uppercase;
-  background: var(--tab); border: 1px solid var(--rule); border-bottom: 0; border-radius: 8px 8px 0 0; padding: 8px 12px 7px;
-  margin-left: 12px; position: relative; top: 1px; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap; color: var(--muted); }
-.folder > ul { border: 1px solid var(--rule); border-radius: 10px; padding: 2px 16px; background: var(--sheet); }
-.file { display: grid !important; grid-template-columns: 1fr auto auto auto; gap: 14px; }
-.file .name { word-break: break-word; }
-.file .size { font: 13px var(--mono); color: var(--muted); }
-.where { font: 600 12px/1 var(--label); letter-spacing: .06em; padding: 5px 8px; border-radius: 5px; background: var(--tab); color: var(--muted); white-space: nowrap; }
-.where.here { background: var(--seal-bg); color: var(--seal); }
-.saved { font-size: 13.5px; color: var(--seal); white-space: nowrap; }
+/* sheets and popovers */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.28); display: flex; align-items: flex-start; justify-content: center; padding-top: 7vh; z-index: 10; }
+.sheet { background: var(--win); border-radius: 14px; box-shadow: var(--shadow); width: min(760px, 94vw); max-height: 84vh; display: flex; flex-direction: column; }
+.sheet header { padding: 18px 22px 10px; } .sheet footer { display: flex; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--line); }
+.sheet .body { overflow: auto; padding: 0 22px 12px; }
+.up { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.up:last-child { border-bottom: 0; }
+.up .fn { display: flex; gap: 8px; align-items: center; min-width: 0; font-weight: 500; }
+.up .fn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up .fields { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.up .warn { grid-column: 1 / -1; font-size: 12.5px; color: var(--orange); }
+.up .bad { grid-column: 1 / -1; font-size: 12.5px; color: var(--red); }
+.seg { display: inline-flex; background: var(--hover); border-radius: 8px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 4px 12px; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--win); box-shadow: 0 1px 2px rgba(0,0,0,.15); font-weight: 600; }
+input.f, select.f { font: inherit; font-size: 13px; height: 30px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--line); background: var(--field); color: var(--text); }
+label.chk { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cursor: pointer; }
+.pop { position: fixed; top: 58px; right: 16px; width: 380px; max-height: 70vh; overflow: auto; background: var(--win); border-radius: 12px;
+  box-shadow: var(--shadow); z-index: 9; padding: 8px 0; }
+.pop .job { display: flex; gap: 10px; align-items: flex-start; padding: 8px 14px; font-size: 13px; }
+.pop .job .grow { min-width: 0; flex: 1; } .pop .job .grow div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pop .job .s { font-size: 12px; color: var(--text2); }
+.pop .job.failed .s { color: var(--red); } .pop .job.done .s { color: var(--green); }
 
 /* setup */
-.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 20px; flex-wrap: wrap; }
-.steps li { font: 600 13px/1 var(--label); letter-spacing: .05em; color: var(--muted); padding: 7px 12px; border-radius: 99px;
-  border: 1px solid var(--rule); background: var(--sheet); }
-.steps li[aria-current="step"] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
-.steps li.done::before { content: "✓ "; }
-.qrbox { background: #fff; color: #000; display: inline-block; padding: 14px; border-radius: 10px; margin: 8px 0; border: 1px solid var(--rule); }
+.setup { max-width: 560px; margin: 8vh auto; padding: 0 20px; }
+.setup .card { background: var(--side); border-radius: 16px; padding: 28px 30px; }
+.steps { display: flex; gap: 6px; margin: 0 0 16px; font-size: 12px; color: var(--text2); list-style: none; padding: 0; }
+.steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.steps li.on { background: var(--accent); }
+.qrbox { background: #fff; color: #000; display: inline-block; padding: 12px; border-radius: 12px; margin: 10px 0; }
 .qrbox pre { margin: 0; font: 10px/1 Consolas, monospace; letter-spacing: 0; }
-.groups label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; padding: 12px 14px;
-  border: 1px solid var(--rule); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
-.groups input { margin-top: 5px; }
-.spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--rule); border-top-color: var(--accent);
-  border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--win); margin: 8px 0; cursor: pointer; }
+.actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.note { border-radius: 10px; padding: 10px 13px; margin: 12px 0 0; font-size: 13px; background: var(--win); }
+.note.bad { color: var(--red); } .note.warn { color: var(--orange); }
+.spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+  animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 7px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; } .bar > div { transition: none; } }
-@media (max-width: 560px) {
-  header, main { padding-left: 16px; padding-right: 16px; } .sheet { padding: 22px 18px; } h2 { font-size: 25px; }
-  .tabs button { padding: 10px 11px 9px; font-size: 13px; }
-  .file { grid-template-columns: 1fr auto; } .file .where { grid-column: 1; justify-self: start; }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (max-width: 720px) {
+  .shell { grid-template-columns: 1fr; } aside { display: none; } .search { width: 150px; } .pad { padding: 18px 16px 32px; }
+  .list .hide-s { display: none; }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
-    <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg><b>osc</b></div>
-  <span id="conn" class="conn" hidden></span>
-</header>
-<main id="main"><p class="muted"><span class="spin"></span>Opening…</p></main>
+<div id="root"><p class="muted" style="padding:30px"><span class="spin"></span>Opening osc…</p></div>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
 <script>
 "use strict";
 const T = new URLSearchParams(location.search).get("t");
 const $ = id => document.getElementById(id);
-const main = $("main");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const say = msg => { $("live").textContent = msg; };
+const say = m => { $("live").textContent = m; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const note = (kind, html) => `<div class="note ${kind}">${html}</div>`;
-const day = iso => new Date(iso + "T12:00").toLocaleDateString(undefined, {day: "numeric", month: "short"});
-let S = {}, groups = null, tab = "overview", files = null, job = null, where = "";
+const I = {
+  doc: '<path d="M6 2.5h5l3.5 3.5V17a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5z"/><path d="M11 2.5V6h3.5"/>',
+  folder: '<path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.5 1.5h7.5a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/>',
+  film: '<rect x="2.5" y="4" width="15" height="12" rx="1.5"/><path d="M6 4v12M14 4v12M2.5 8H6M2.5 12H6M14 8h3.5M14 12h3.5"/>',
+  gear: '<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/>',
+  up: '<path d="M10 14V4M6 8l4-4 4 4M4 16h12"/>',
+  search: '<circle cx="9" cy="9" r="5"/><path d="M13 13l4 4"/>',
+  refresh: '<path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5V7h-3.5"/>',
+  down: '<path d="M10 4v10M6 10l4 4 4-4M4 16h12"/>',
+};
+const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true">${I[n]}</svg>`;
+const KIND = {pdf: "PDF", doc: "Word", docx: "Word", xls: "Excel", xlsx: "Excel", csv: "CSV", ppt: "PowerPoint", pptx: "PowerPoint",
+  txt: "Text", md: "Text", jpg: "Image", jpeg: "Image", png: "Image", gif: "Image", webp: "Image", heic: "Image", zip: "Archive",
+  rar: "Archive", "7z": "Archive", mp3: "Audio", m4a: "Audio", wav: "Audio", mp4: "Video", mkv: "Video", mov: "Video"};
+const kindOf = ext => KIND[ext] || (ext ? ext.toUpperCase() : "Document");
+const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
+
+let S = {}, V = {name: "docs", folder: "", q: "", page: 1}, topFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
-    headers: {"X-Token": T, "Content-Type": "application/json"},
-    body: body === undefined ? undefined : JSON.stringify(body)});
+    headers: {"X-Token": T, "Content-Type": "application/json"}, body: body === undefined ? undefined : JSON.stringify(body)});
   const j = await r.json().catch(() => ({error: "osc stopped answering. Close this window and open osc again."}));
   if (!r.ok) throw new Error(j.error || "Something went wrong.");
   return j;
 }
+const qs = o => Object.entries(o).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
 
-function focusHeading(root) { const h = root.querySelector("h2"); if (h) { h.tabIndex = -1; h.focus(); } }
-function show(html) { main.innerHTML = html; focusHeading(main); }
-function checkList(items) {
-  return `<ul class="plain checks">${items.map(c => `<li class="${c.ok ? "ok" : c.fix ? "bad" : "warn"}">
-    <span class="mark" aria-hidden="true">${c.ok ? "✓" : "!"}</span>
-    <span><span class="sr">${c.ok ? "OK: " : "Needs attention: "}</span>${esc(c.text)}</span></li>`).join("")}</ul>`;
+// ================================================================= setup ====
+function setupPage(i, title, body) {
+  $("root").innerHTML = `<div class="setup"><ol class="steps" aria-label="Step ${i + 1} of 4">${[0, 1, 2].map(k =>
+    `<li class="${k <= i ? "on" : ""}"></li>`).join("")}</ol><div class="card"><h1 tabindex="-1">${title}</h1>${body}</div></div>`;
+  $("root").querySelector("h1").focus();
+}
+const noteH = (k, h) => `<div class="note ${k}">${h}</div>`;
+function checkRows(items) {
+  return items.map(c => `<div class="row ${c.ok ? "ok" : c.fix ? "bad" : "warn"}"><span class="mark" aria-hidden="true">${c.ok ? "✓" : "!"}</span>
+    <span class="grow"><span class="sr">${c.ok ? "OK: " : "Needs attention: "}</span>${esc(c.text)}</span></div>`).join("");
 }
 function fail(e, retry) {
-  show(`<div class="sheet"><h2>That didn't work</h2>${note("bad", esc(e.message))}
-    ${retry ? '<div class="row"><button class="primary" id="retry">Try again</button></div>' : ""}</div>`);
+  setupPage(0, "That didn't work", `${noteH("bad", esc(e.message))}${retry ? '<div class="actions"><button class="btn primary" id="retry">Try again</button></div>' : ""}`);
   if (retry) $("retry").onclick = retry;
 }
 
-// ================================================================= setup ====
-const STEPS = ["Check this PC", "Connect Telegram", "Pick your group", "Add a folder"];
-const stepper = i => `<ol class="steps" aria-label="Setup steps">${STEPS.map((s, k) =>
-  `<li${k === i ? ' aria-current="step"' : ""}${k < i ? ' class="done"' : ""}>${k + 1}. ${s}</li>`).join("")}</ol>`;
-const page = (i, title, body) => show(`${stepper(i)}<div class="sheet"><p class="eyebrow">Setting up osc</p><h2>${title}</h2>${body}</div>`);
-
 async function stepChecks() {
-  page(0, "Let's check this PC", `<p class="muted"><span class="spin"></span>Checking the clock and security settings…</p>`);
+  setupPage(0, "Let's check this PC", `<p class="muted"><span class="spin"></span>Checking the clock and security settings…</p>`);
   let checks;
   try { checks = await api("/api/checks"); } catch (e) { return fail(e, stepChecks); }
   const fixable = checks.some(c => c.fix), tdlOk = checks.find(c => c.id === "tdl").ok;
-  page(0, "Let's check this PC", `${checkList(checks)}
-    ${fixable ? note("warn", "<b>Fix</b> asks Windows for permission once. Click <b>Yes</b> in the box that appears.") : ""}
-    <div class="row">${fixable ? '<button class="primary" id="fix">Fix</button>' : ""}
-    <button class="${fixable ? "" : "primary"}" id="next" ${tdlOk ? "" : "disabled"}>${fixable ? "Skip for now" : "Continue"}</button></div>
-    <div id="msg"></div>`);
+  setupPage(0, "Let's check this PC", `<div class="group">${checkRows(checks)}</div>
+    ${fixable ? '<p class="muted">Fix asks Windows for permission once. Click Yes in the box that appears.</p>' : ""}
+    <div class="actions">${fixable ? '<button class="btn primary" id="fix">Fix</button>' : ""}
+    <button class="btn ${fixable ? "" : "primary"}" id="next" ${tdlOk ? "" : "disabled"}>${fixable ? "Skip for now" : "Continue"}</button></div><div id="msg"></div>`);
   $("next").onclick = stepConnect;
   if (fixable) $("fix").onclick = async () => {
     $("fix").disabled = true; $("fix").textContent = "Waiting for Windows…";
     const r = await api("/api/fix", {}).catch(() => ({ok: false}));
     if (r.ok) return stepChecks();
     $("fix").disabled = false; $("fix").textContent = "Fix";
-    $("msg").innerHTML = note("bad", "Windows didn't allow the change. Try again, or skip and fix it later in Settings.");
+    $("msg").innerHTML = noteH("bad", "Windows didn't allow the change. Try again, or skip and fix it later in Settings.");
   };
 }
 
 async function stepConnect() {
-  page(1, "Connect your Telegram", `<p class="muted"><span class="spin"></span>Checking whether osc is connected…</p>`);
+  setupPage(1, "Connect your Telegram", `<p class="muted"><span class="spin"></span>Checking whether osc is connected…</p>`);
   const acct = await api("/api/account", {fresh: 1}).catch(e => ({ok: false, error: e.message}));
-  if (acct.ok) { groups = acct.groups; return stepGroup(); }
-  page(1, "Connect your Telegram", `
-    <p>On your phone, open <b>Telegram → Settings → Devices → Link Desktop Device</b>, then scan the code that appears here.</p>
-    <p class="muted">osc signs in the way Telegram Desktop does and only uses the group you pick next.
-    Telegram doesn't officially support tools like this, so there is a small risk to the account.</p>
-    <div id="qr"></div><div class="row"><button class="primary" id="go">Show code</button></div><div id="msg"></div>`);
+  if (acct.ok) return stepGroup(acct.groups);
+  setupPage(1, "Connect your Telegram", `<p>On your phone, open <b>Telegram → Settings → Devices → Link Desktop Device</b> and scan the code.</p>
+    <p class="muted">osc signs in the way Telegram Desktop does and only uses the group you pick next. Telegram doesn't officially
+    support tools like this, so there is a small risk to the account.</p>
+    <div id="qr"></div><div class="actions"><button class="btn primary" id="go">Show code</button></div><div id="msg"></div>`);
   $("go").onclick = loginFlow;
 }
 
@@ -223,350 +256,344 @@ async function loginFlow() {
   say("Scan the code with Telegram on your phone.");
   for (;;) {
     await sleep(1000);
-    const r = await api("/api/login").catch(() => ({running: false, error: "Lost contact with the login helper."}));
-    if (r.qr) $("qr").innerHTML = `<div class="qrbox" role="img" aria-label="Login code. Scan it with Telegram on your phone.">
-      <pre>${esc(r.qr)}</pre></div><p class="muted">The code refreshes itself every 30 seconds.</p>`;
+    const r = await api("/api/login").catch(() => ({running: false, error: "Lost contact with the sign-in helper."}));
+    if (r.qr) $("qr").innerHTML = `<div class="qrbox" role="img" aria-label="Sign-in code. Scan it with Telegram on your phone."><pre>${esc(r.qr)}</pre></div>
+      <p class="muted">The code refreshes itself every 30 seconds.</p>`;
     if (r.done) { say("Connected to Telegram."); return stepConnect(); }
     if (r.needs_password) return passwordFlow();
     if (!r.running) {
       $("qr").innerHTML = ""; $("go").disabled = false; $("go").textContent = "Try again";
-      $("msg").innerHTML = note("bad", `Sign-in stopped: ${esc(r.error || "no reason given")}`);
+      $("msg").innerHTML = noteH("bad", `Sign-in stopped: ${esc(r.error || "no reason given")}`);
       return;
     }
   }
 }
 
 function passwordFlow() {
-  page(1, "Your Telegram has a password", `
-    <p>Your account uses two-step verification, so the last step happens in a small black window:</p>
+  setupPage(1, "Your Telegram has a password", `<p>Your account uses two-step verification, so the last step happens in a small black window:</p>
     <ol><li>Click <b>Open sign-in window</b>.</li><li>Scan the <b>new</b> code in that window.</li>
     <li>Type your Telegram password there and press Enter.</li><li>When it says <b>Login successfully</b>, come back here.</li></ol>
-    <div class="row"><button class="primary" id="open">Open sign-in window</button><button id="check">I've signed in</button></div>`);
+    <div class="actions"><button class="btn primary" id="open">Open sign-in window</button><button class="btn" id="check">I've signed in</button></div>`);
   $("open").onclick = () => api("/api/login_console", {}).catch(e => fail(e));
   $("check").onclick = stepConnect;
 }
 
-async function stepGroup(refresh) {
-  if (refresh || !groups) {
-    page(2, "Pick your group", `<p class="muted"><span class="spin"></span>Loading your groups…</p>`);
-    const acct = await api("/api/account", {fresh: 1}).catch(e => ({ok: false, error: e.message}));
-    if (!acct.ok) return fail(new Error(acct.error), () => stepGroup(true));
-    groups = acct.groups;
+async function stepGroup(groups) {
+  if (!groups) {
+    setupPage(2, "Pick your group", `<p class="muted"><span class="spin"></span>Loading your groups…</p>`);
+    const a = await api("/api/account", {fresh: 1}).catch(e => ({ok: false, error: e.message}));
+    if (!a.ok) return fail(new Error(a.error), () => stepGroup());
+    groups = a.groups;
   }
   if (!groups.length) {
-    page(2, "Create a group for your files", `
-      <p>osc keeps your files in a private Telegram group with <b>Topics</b> turned on. In Telegram on your phone:</p>
+    setupPage(2, "Create a group for osc", `<p>osc keeps everything in a private Telegram group with <b>Topics</b> turned on. In Telegram on your phone:</p>
       <ol><li>Tap ✏️ → <b>New Group</b>, name it (for example “My files”) and create it.</li>
       <li>Open the group → tap its name → <b>Edit</b> → turn on <b>Topics</b>.</li>
-      <li>Create a topic called <b>Documents</b>.</li></ol>
-      <div class="row"><button class="primary" id="again">Check again</button></div>`);
-    $("again").onclick = () => stepGroup(true);
+      <li>Create two topics: <b>Documents</b> and <b>Movies</b>.</li></ol>
+      <div class="actions"><button class="btn primary" id="again">Check again</button></div>`);
+    $("again").onclick = () => stepGroup();
     return;
   }
-  page(2, "Pick your group", `<p>Choose the private group where osc keeps your files.</p>
-    <fieldset class="groups" style="border:0;padding:0;margin:0"><legend class="sr">Group</legend>
-    ${groups.map((g, i) => `<label><input type="radio" name="g" value="${i}" ${i === 0 ? "checked" : ""}>
-      <span><b>${esc(g.name)}</b><br><span class="muted">Topics: ${g.topics.map(t => esc(t.title)).join(", ")}</span></span></label>`).join("")}
-    </fieldset>
-    <label for="topic" style="margin-top:16px">Topic for documents</label><select id="topic"></select>
-    <div class="row"><button class="primary" id="save">Use this group</button></div><div id="msg"></div>`);
+  setupPage(2, "Pick your group", `<p class="muted">The private group where osc keeps your documents and movies.</p>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="sr">Group</legend>${groups.map((g, i) => `<label class="choice">
+      <input type="radio" name="g" value="${i}" ${i === 0 ? "checked" : ""}><span><b>${esc(g.name)}</b><br>
+      <span class="muted">${g.topics.map(t => esc(t.title)).join(" · ")}</span></span></label>`).join("")}</fieldset>
+    <div class="group" style="background:var(--win)"><div class="row"><label for="dt" class="grow">Topic for documents</label><select class="f" id="dt"></select></div>
+    <div class="row"><label for="mt" class="grow">Topic for movies</label><select class="f" id="mt"></select></div></div>
+    <div class="actions"><button class="btn primary" id="save">Use this group</button></div><div id="msg"></div>`);
   const chosen = () => groups[+document.querySelector("input[name=g]:checked").value];
   const fill = () => {
-    const g = chosen(), pick = g.topics.find(t => /doc/i.test(t.title)) || g.topics[0];
-    $("topic").innerHTML = g.topics.map(t => `<option value="${t.id}" ${t === pick ? "selected" : ""}>${esc(t.title)}</option>`).join("");
+    const g = chosen(), opt = re => { const p = g.topics.find(t => re.test(t.title)); return p ? p.id : null; };
+    const dPick = opt(/doc/i) ?? g.topics[0].id, mPick = opt(/movie|film/i) ?? (g.topics.find(t => t.id !== dPick) || g.topics[0]).id;
+    const opts = sel => g.topics.map(t => `<option value="${t.id}" ${t.id === sel ? "selected" : ""}>${esc(t.title)}</option>`).join("");
+    $("dt").innerHTML = opts(dPick); $("mt").innerHTML = opts(mPick);
   };
   document.querySelectorAll("input[name=g]").forEach(r => r.onchange = fill); fill();
   $("save").onclick = async () => {
-    try { await api("/api/group", {chat: chosen().id, topic: +$("topic").value}); }
-    catch (e) { return $("msg").innerHTML = note("bad", esc(e.message)); }
-    stepFolder();
+    try { await api("/api/group", {chat: chosen().id, docs_topic: +$("dt").value, movies_topic: +$("mt").value}); }
+    catch (e) { return $("msg").innerHTML = noteH("bad", esc(e.message)); }
+    boot();
   };
-}
-
-function folderPicker(onAdded, onCancel) {
-  return {
-    html: `<label for="path">Folder to keep on Telegram</label>
-      <div class="pathrow"><input type="text" id="path" placeholder="D:\\Documents" autocomplete="off" spellcheck="false">
-      <button id="browse">Browse…</button></div>
-      <div class="row"><button class="primary" id="check">Check folder</button>${onCancel ? '<button id="cancel">Cancel</button>' : ""}</div>
-      <div id="preview"></div>`,
-    wire() {
-      const path = $("path"), preview = $("preview"), browse = $("browse");
-      if (onCancel) $("cancel").onclick = onCancel;
-      const check = async () => {
-        preview.innerHTML = `<p class="muted" style="margin-top:14px"><span class="spin"></span>Looking at the folder…</p>`;
-        let s;
-        try { s = await api("/api/preview", {path: path.value}); } catch (e) { return preview.innerHTML = note("bad", esc(e.message)); }
-        const list = xs => `<ul>${xs.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${xs.length > 8 ? `<li>…and ${xs.length - 8} more</li>` : ""}</ul>`;
-        preview.innerHTML = note("ok", `<b>${plural(s.files, "file")}, ${esc(s.size)}</b> will go to Telegram.`)
-          + (s.too_big.length ? note("warn", `<b>${plural(s.too_big.length, "file")} over 2 GB</b> will stay on this PC (Telegram's limit):${list(s.too_big)}`) : "")
-          + (s.empty ? note("warn", `${plural(s.empty, "empty file")} will be skipped.`) : "")
-          + (s.sensitive.length ? note("bad", `<b>These look personal</b> (IDs, bank papers, passwords). Consider moving them out first:${list(s.sensitive)}`) : "")
-          + note("warn", "Files are stored on Telegram <b>unencrypted</b>. Only members of your group can see them.")
-          + `<div class="row"><button class="primary" id="add" ${s.files ? "" : "disabled"}>Add this folder</button></div>`;
-        $("add").onclick = async () => {
-          const r = await api("/api/folders", {path: path.value}).catch(e => ({ok: false, message: e.message}));
-          if (!r.ok) return preview.insertAdjacentHTML("beforeend", note("bad", esc(r.message)));
-          say("Folder added."); onAdded();
-        };
-      };
-      browse.onclick = async () => {
-        browse.disabled = true; browse.textContent = "Choosing…";
-        const r = await api("/api/browse", {}).catch(e => ({error: e.message}));
-        browse.disabled = false; browse.textContent = "Browse…";
-        if (r.error) preview.innerHTML = note("bad", esc(r.error));
-        if (r.path) { path.value = r.path; check(); }
-      };
-      $("check").onclick = check;
-      path.onkeydown = e => { if (e.key === "Enter") check(); };
-    },
-  };
-}
-
-function stepFolder() {
-  const fp = folderPicker(() => { tab = "overview"; app(); });
-  page(3, "Add a folder", `<p>Pick a folder of documents. osc uploads everything in it, then keeps new and changed files
-    up to date each time you press <b>Sync now</b>.</p>${fp.html}`);
-  fp.wire();
 }
 
 // =================================================================== app ====
-const TABS = [["overview", "Overview"], ["files", "Files on Telegram"], ["settings", "Settings"]];
+async function boot() {
+  try { S = await api("/api/state"); } catch (e) { return fail(e, boot); }
+  if (!S.config) return stepChecks();
+  const [h, ...f] = decodeURIComponent(location.hash.slice(1)).split("/");  // #movies, #settings, #docs/Taxes/2025
+  if (["docs", "movies", "settings"].includes(h)) V = {...V, name: h, folder: f.join("/")};
+  shell(); go(V); refreshFromTelegram(); connection(); pollUploads();
+}
 
-async function app() {
-  try { S = await api("/api/state"); } catch (e) { return fail(e, app); }
-  main.innerHTML = `<nav class="tabs" role="tablist" aria-label="osc">${TABS.map(([id, label]) =>
-    `<button role="tab" id="t-${id}" aria-controls="sheet" aria-selected="${id === tab}" tabindex="${id === tab ? 0 : -1}">${label}</button>`).join("")}
-    </nav><section id="sheet" class="sheet" role="tabpanel" aria-labelledby="t-${tab}"></section>`;
-  const btns = [...main.querySelectorAll("[role=tab]")];
-  btns.forEach((b, i) => {
-    b.onclick = () => { tab = TABS[i][0]; app(); };
-    b.onkeydown = e => {
-      const d = {ArrowRight: 1, ArrowLeft: -1}[e.key];
-      if (d) { const n = btns[(i + d + btns.length) % btns.length]; n.focus(); n.click(); }
-    };
+function shell() {
+  $("root").innerHTML = `<div class="shell"><aside aria-label="Library">
+      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
+        <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg>osc</div>
+      <div class="sect">Library</div><div id="navlist"></div><div id="conn" class="status">Checking connection…</div>
+    </aside><div class="main"><div class="toolbar" id="toolbar"></div><div id="banner"></div><div class="content" id="content"></div><div id="pager"></div></div></div>`;
+}
+
+function sidebar() {
+  const cur = (n, f) => V.name === n && (f === undefined || (!V.q && V.folder === f)) ? ' aria-current="page"' : "";
+  $("navlist").innerHTML = `
+    <button class="nav" data-go="docs|"${cur("docs", "")}>${icon("doc")}<span>Documents</span></button>
+    ${topFolders.map(f => `<button class="nav sub" data-go="docs|${esc(f)}"${cur("docs", f)}>${icon("folder")}<span>${esc(f)}</span></button>`).join("")}
+    <button class="nav" data-go="movies|"${cur("movies")}>${icon("film")}<span>Movies</span></button>
+    <div class="sect">osc</div><button class="nav" data-go="settings|"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
+  $("navlist").querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
+    const [name, folder] = b.dataset.go.split("|");
+    go({name, folder, q: "", page: 1});
   });
-  ({overview, files: filesTab, settings: settingsTab})[tab]();
-  connection();
+}
+
+function toolbar() {
+  const crumbs = V.name === "docs" ? [["Documents", ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
+    : [[{movies: "Movies", settings: "Settings"}[V.name], ""]];
+  const job = ups.jobs, active = job.filter(j => !["done", "failed", "cancelled"].includes(j.state)), finished = job.length - active.length;
+  $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
+      `${i ? '<span class="sep">›</span>' : ""}<button data-f="${esc(f)}" ${i === crumbs.length - 1 ? 'aria-current="location"' : ""}>${esc(label)}</button>`).join("")}</nav>
+    <div class="spacer"></div>
+    ${updating ? '<span class="muted" style="font-size:12.5px"><span class="spin"></span>Updating from Telegram</span>' : ""}
+    ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${Math.round(finished / job.length * 100)}"></span>
+      Uploading ${Math.min(finished + 1, job.length)} of ${job.length}` : `${icon("up")} Uploads done`}</button>` : ""}
+    ${V.name !== "settings" ? `<label class="search">${icon("search")}<span class="sr">Search ${V.name === "movies" ? "movies" : "documents"}</span>
+      <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>
+      <button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
+    <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
+  $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => V.name === "docs" && go({...V, folder: b.dataset.f, q: "", page: 1}));
+  const q = $("q");
+  if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => go({...V, q: q.value.trim(), page: 1}, true), 250); }; }
+  if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
+  $("upload").onclick = startUpload;
+  if ($("uppill")) $("uppill").onclick = toggleUploads;
+}
+
+async function go(v, keepFocus) {
+  V = {...V, ...v};
+  sidebar(); toolbar();
+  if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  $("pager").innerHTML = "";
+  ({docs: docsView, movies: moviesView, settings: settingsView})[V.name]();
+}
+
+async function refreshFromTelegram(force) {
+  updating = true; toolbar();
+  try { await api("/api/refresh", force ? {force: 1} : {}); $("banner").innerHTML = ""; }
+  catch (e) { $("banner").innerHTML = `<div class="banner bad">Couldn't update the list from Telegram: ${esc(e.message)}</div>`; }
+  updating = false;
+  topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders;
+  S = await api("/api/state").catch(() => S);
+  if (V.name !== "settings") go(V); else { sidebar(); toolbar(); }
 }
 
 async function connection() {
-  const el = $("conn"), cfg = S.config;
-  el.hidden = false;
-  if (!el.dataset.done) { el.className = "conn"; el.textContent = "Checking connection…"; }
   const a = await api("/api/account").catch(e => ({ok: false, error: e.message}));
-  el.dataset.done = 1;
-  if (!a.ok) { el.className = "conn bad"; el.textContent = "Not connected · see Settings"; return; }
-  const g = a.groups.find(x => x.id === +cfg.chat), t = g && g.topics.find(x => x.id === cfg.topic);
-  el.className = g ? "conn ok" : "conn bad";
-  el.textContent = g ? `Connected · ${g.name} › ${t ? t.title : "topic " + cfg.topic}` : "Group not found · see Settings";
-  if (g) { where = `${g.name} › ${t ? t.title : "topic " + cfg.topic}`; if ($("grp")) $("grp").textContent = where; }
+  const g = a.ok && a.groups.find(x => x.id === +S.config.chat);
+  connected = g ? {group: g.name, docs: (g.topics.find(t => t.id === S.config.docs_topic) || {}).title,
+    movies: (g.topics.find(t => t.id === S.config.movies_topic) || {}).title} : null;
+  $("conn").className = "status " + (g ? "ok" : "bad");
+  $("conn").textContent = g ? `Connected · ${g.name}` : (a.ok ? "Group not found" : "Not connected");
+  $("conn").title = a.ok ? "" : a.error;
+  if (V.name === "settings") settingsView();
 }
 
-// ---------------------------------------------------------------- overview --
-function overview() {
-  const c = k => S.counts[k] || {n: 0, size: "0 B"};
-  const safe = c("TG_OK").n + c("FREED").n, kept = c("TOO_BIG").n + c("EMPTY").n;
-  const sheet = $("sheet");
-  sheet.innerHTML = `<p class="eyebrow">Your documents</p>
-    <h2>${safe ? `${plural(safe, "file")} ${safe === 1 ? "is" : "are"} safe on Telegram.` : "Nothing on Telegram yet."}</h2>
-    <p class="muted">${S.last_sync ? `Last synced ${esc(S.last_sync)}` : "Press Sync now to upload your folders."}</p>
-    <div class="ledger">
-      <div class="line"><span>Safe on Telegram</span><i></i><b>${safe}</b></div>
-      <div class="line"><span>Waiting to upload</span><i></i><b>${c("NEW").n}</b></div>
-      <div class="line"><span>Space freed on this PC</span><i></i><b>${esc(c("FREED").size)}</b></div>
-      <div class="line"><span>Kept on this PC <small>too big or empty</small></span><i></i><b>${kept}</b></div>
-    </div>
-    <div class="row"><button class="primary" id="sync">Sync now</button><button id="free">Free up space</button></div>
-    <div id="progress" aria-live="polite"></div>
-    <h3>Folders osc keeps</h3>
-    <ul class="plain">${S.folders.map((f, i) => `<li><span class="path">${esc(f)}</span>
-      <button class="small" data-rm="${i}" aria-label="Stop keeping ${esc(f)}">Remove</button></li>`).join("")
-      || '<li class="muted">No folders yet.</li>'}</ul>
-    <div id="addbox"><div class="row"><button id="addf">Add folder</button></div></div>`;
-  focusHeading(sheet);
-  $("sync").onclick = () => runJob("sync");
-  $("free").onclick = () => runJob("preview_free");
-  $("addf").onclick = () => {
-    const fp = folderPicker(app, app);
-    $("addbox").innerHTML = `<div class="row" style="display:block">${fp.html}</div>`; fp.wire(); $("path").focus();
-  };
-  sheet.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
-    const f = S.folders[+b.dataset.rm];
-    if (!confirm(`Stop keeping this folder?\n\n${f}\n\nFiles already on Telegram stay there. Nothing is deleted.`)) return;
-    await api("/api/folders/remove", {path: f}).catch(e => alert(e.message)); app();
+// --------------------------------------------------------------- documents --
+async function docsView() {
+  const c = $("content");
+  let d;
+  try { d = await api("/api/docs?" + qs({folder: V.folder, q: V.q, page: V.page})); }
+  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load the list</h2><p>${esc(e.message)}</p></div>`; }
+  if (!d.items.length && !d.subfolders.length) {
+    c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No documents match “${esc(V.q)}”</h2></div>`
+      : `<div class="empty">${icon("folder")}<h2>${V.folder ? "This folder is empty" : "No documents on Telegram yet"}</h2>
+         <p>Upload files and they'll appear here, kept in your Telegram group.</p>
+         <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
+    if ($("emptyup")) $("emptyup").onclick = startUpload;
+    return;
+  }
+  c.innerHTML = `<table class="list"><thead><tr><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
+    <th scope="col">Size</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="hide-s">Added</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
+    ${d.subfolders.map(f => `<tr class="folder"><td><span class="name" role="button" tabindex="0" data-open="${esc(f)}">${icon("folder")}${esc(f.split("/").pop())}</span></td>
+      <td class="num">—</td><td class="num hide-s">Folder</td><td class="hide-s"></td><td></td></tr>`).join("")}
+    ${d.items.map(i => `<tr><td><span class="name">${icon("doc")}${esc(i.name)}</span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
+      <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
+      <td class="act" id="a-${i.id}"><button class="btn small" data-dl="${i.id}" data-name="${esc(i.name)}" aria-label="Download ${esc(i.name)}">${icon("down")}Download</button></td></tr>`).join("")}
+    </tbody></table>`;
+  c.querySelectorAll("[data-open]").forEach(el => {
+    const open = () => go({folder: el.dataset.open, q: "", page: 1});
+    el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
-  paintJob();
-}
-
-// ------------------------------------------------------------- sync / free --
-function readLog(text) {
-  const L = text.split(/\r?\n/);
-  const ups = L.filter(l => l.startsWith("  up  ")).map(l => l.slice(6).replace(/\s+\([^()]*\)\s*$/, ""));
-  const fails = L.filter(l => l.startsWith("  x   ")).map(l => l.slice(6));
-  const total = +((/Uploading (\d+) file/.exec(text) || [])[1] || 0);
-  return {
-    L, ups, fails, total,
-    scanned: /Scanned: \d+/.test(text),
-    fin: /Uploaded (\d+)\. Confirmed on Telegram: (\d+)\./.exec(text),
-    warns: L.filter(l => l.startsWith("! ")).map(l => l.slice(2)),
-    error: (L.find(l => l.startsWith("x ")) || "").slice(2),
-    wouldDelete: /would delete (\d+) local file\(s\), ([^:]+):/.exec(text),
-    paths: L.filter(l => l.startsWith("  - ")).map(l => l.slice(4)),
-    more: +((/and (\d+) more/.exec(text) || [])[1] || 0),
-    freed: /Freed ([^.]+)\./.exec(text),
-  };
-}
-
-function phaseOf(j) {
-  const r = readLog(j.text), done = r.ups.length + r.fails.length;
-  if (j.mode === "free") return {text: "Deleting local copies of files that are safe on Telegram…"};
-  if (!r.scanned) return {text: "Looking for new and changed files…"};
-  if (r.total && done < r.total) return {text: `Uploading ${done + 1} of ${r.total}`, pct: done / r.total * 100,
-    sub: r.ups.length ? `Just uploaded: ${r.ups[r.ups.length - 1].split("/").pop()}` : ""};
-  return {text: "Checking your files on Telegram…"};
-}
-
-function summaryOf(j) {
-  const r = readLog(j.text);
-  if (r.error) return note("bad", esc(r.error));
-  let html = "";
-  if (j.mode === "sync" || j.mode === "preview_free") {
-    const up = r.fin ? +r.fin[1] : 0, safe = r.fin ? +r.fin[2] : 0;
-    if (r.fails.length) html += note("bad", `<b>${plural(r.fails.length, "file")} couldn't be uploaded.</b> osc tries again next sync.
-      <ul>${r.fails.slice(0, 5).map(f => `<li>${esc(f)}</li>`).join("")}</ul>`);
-    else if (j.mode === "sync" && r.fin) html += note("ok", up ? `<b>Done.</b> Uploaded ${plural(up, "file")}. ${safe} safe on Telegram.`
-      : "<b>Done.</b> Everything was already on Telegram.");
+  c.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl, b.dataset.name));
+  if (d.pages > 1 || d.total > 0) {
+    const from = (d.page - 1) * 50 + 1, to = Math.min(d.page * 50, d.total);
+    $("pager").innerHTML = `<div class="pager"><span>${d.total ? `${from}–${to} of ${d.total}` : ""}</span>
+      <button class="btn small" id="prev" ${d.page <= 1 ? "disabled" : ""} aria-label="Previous page">‹</button>
+      <span>Page ${d.page} of ${d.pages}</span>
+      <button class="btn small" id="next" ${d.page >= d.pages ? "disabled" : ""} aria-label="Next page">›</button></div>`;
+    $("prev").onclick = () => go({page: d.page - 1}); $("next").onclick = () => go({page: d.page + 1});
   }
-  if (r.warns.length) html += note("warn", r.warns.map(esc).join("<br>"));
-  if (j.mode === "preview_free") {
-    if (!r.wouldDelete) html += note("ok", "Nothing to free: no local copies of files that are safe on Telegram.");
-    else {
-      const list = `<ul>${r.paths.map(p => `<li class="path">${esc(p)}</li>`).join("")}${r.more ? `<li>…and ${r.more} more</li>` : ""}</ul>`;
-      const n = +r.wouldDelete[1], size = esc(r.wouldDelete[2]);
-      html += S.config.in_dry_run
-        ? note("warn", `<b>Safety period until ${day(S.config.dry_run_until)}:</b> nothing is deleted yet. After that, these
-            ${plural(n, "file")} (${size}) can be removed from this PC:${list}`)
-        : note("bad", `<b>${plural(n, "file")} (${size})</b> are safe on Telegram and can be deleted from this PC:${list}
-            <label for="confirm" style="margin-top:12px">Type FREE to delete them from this PC</label>
-            <div class="pathrow"><input type="text" id="confirm" autocomplete="off"><button class="danger" id="del">Delete from this PC</button></div>`);
-    }
-  }
-  if (j.mode === "free" && r.freed) html += note("ok", `<b>Freed ${esc(r.freed[1])}</b> on this PC. The files stay safe on Telegram.`);
-  return html;
 }
 
-function paintJob() {
-  const box = $("progress");
-  if (!box || !job) return;
-  const syncBtns = [$("sync"), $("free")];
-  syncBtns.forEach(b => b && (b.disabled = job.running));
-  const p = job.running ? phaseOf(job) : null;
-  box.innerHTML = `<div class="progress">${p ? `<div class="phase"><span class="spin"></span>${esc(p.text)}</div>
-      ${p.pct !== undefined ? `<div class="bar" role="progressbar" aria-valuenow="${Math.round(p.pct)}" aria-valuemin="0" aria-valuemax="100"><div style="width:${p.pct}%"></div></div>` : ""}
-      ${p.sub ? `<div class="muted">${esc(p.sub)}</div>` : ""}` : summaryOf(job)}
-    <details${!job.running && readLog(job.text).fails.length ? " open" : ""}><summary>Show details</summary><pre class="log">${esc(job.text || "…")}</pre></details></div>`;
-  const del = $("del");
-  if (del) { del.onclick = () => runJob("free", $("confirm").value.trim()); $("confirm").focus(); }
-}
-
-async function runJob(mode, confirmWord) {
-  if (job && job.running) return;
-  try { await api("/api/sync", {mode, confirm: confirmWord}); }
-  catch (e) { job = {mode, running: false, text: "x " + e.message}; return paintJob(); }
-  job = {mode, running: true, text: ""};
-  say(phaseOf(job).text); paintJob();
-  while (job.running) {
-    await sleep(600);
-    const r = await api("/api/sync").catch(() => ({running: false, text: job.text + "\nx Lost contact with osc."}));
-    job.text = r.text; job.running = r.running; job.code = r.code;
-    paintJob();
-  }
-  const keep = job;
-  S = await api("/api/state").catch(() => S); files = null;
-  if (tab === "overview") { overview(); job = keep; paintJob(); }
-  say((readLog(job.text).fin && "Sync finished.") || "Finished.");
-}
-
-// ------------------------------------------------------------------- files --
-async function filesTab(fresh) {
-  const sheet = $("sheet");
-  sheet.innerHTML = `<p class="eyebrow">Stored in your group</p><h2>Files on Telegram</h2>
-    <div class="row" style="margin-top:14px"><input type="search" id="q" placeholder="Search files" aria-label="Search files" style="flex:1">
-    <button id="refresh">Refresh</button></div><div id="flist"><p class="muted" style="margin-top:18px"><span class="spin"></span>Loading the list from Telegram…</p></div>`;
-  focusHeading(sheet);
-  $("refresh").onclick = () => filesTab(true);
-  if (fresh || !files) {
-    try { files = (await (fresh ? api("/api/files", {fresh: 1}) : api("/api/files"))).items; }
-    catch (e) { return $("flist").innerHTML = note("bad", esc(e.message)); }
-  }
-  const draw = () => {
-    const q = $("q").value.trim().toLowerCase();
-    const hits = files.filter(f => !q || (f.folder + "/" + f.name).toLowerCase().includes(q));
-    if (!files.length) return $("flist").innerHTML = note("ok", "Nothing on Telegram yet. Add a folder in Overview and press Sync now.");
-    if (!hits.length) return $("flist").innerHTML = `<p class="muted" style="margin-top:18px">No files match “${esc(q)}”.</p>`;
-    const groupsBy = {};
-    hits.forEach(f => (groupsBy[f.folder] = groupsBy[f.folder] || []).push(f));
-    $("flist").innerHTML = Object.entries(groupsBy).map(([folder, fs]) => `<section class="folder">
-      <div class="tabl" title="${esc(folder || "Added outside osc")}">${esc(folder || "Added outside osc")}</div>
-      <ul class="plain">${fs.map(f => `<li class="file"><span class="name">${esc(f.name)}</span><span class="size">${esc(f.size)}</span>
-        <span class="where${f.on_pc ? " here" : ""}">${f.on_pc ? "ON THIS PC" : "ONLY ON TELEGRAM"}</span>
-        <span id="dl-${f.id}"><button class="small" data-dl="${f.id}" aria-label="Download ${esc(f.name)}">Download</button></span></li>`).join("")}</ul>
-      </section>`).join("") + `<p class="muted" style="margin-top:18px">Downloads are saved to your Downloads folder. Existing files are never replaced.</p>`;
-    $("flist").querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl));
-  };
-  $("q").oninput = draw; draw();
-}
-
-async function download(id) {
-  const cell = $("dl-" + id), f = files.find(x => x.id === id);
-  cell.innerHTML = `<span class="muted"><span class="spin"></span>Downloading</span>`;
+async function download(id, name) {
+  const cell = $("a-" + id);
+  if (cell) cell.innerHTML = `<span class="muted" style="font-size:12.5px"><span class="spin"></span>Downloading</span>`;
   try {
     const r = await api("/api/download", {id});
-    cell.innerHTML = `<span class="saved">Saved ✓ <button class="link small" id="rv-${id}">Show in folder</button></span>`;
-    $("rv-" + id).onclick = () => api("/api/reveal", {path: r.path}).catch(e => alert(e.message));
-    say(`${f.name} saved to Downloads as ${r.name}.`);
+    if (cell) {
+      cell.innerHTML = `<button class="btn small keep" id="rv-${id}">Show in folder</button>`;
+      $("rv-" + id).onclick = () => api("/api/reveal", {path: r.path}).catch(e => alert(e.message));
+    }
+    say(`${name} saved to Downloads as ${r.name}.`);
   } catch (e) {
-    cell.innerHTML = `<button class="small" data-dl="${id}">Try again</button>`;
-    cell.firstChild.onclick = () => download(id);
-    alert(`Couldn't download ${f.name}: ${e.message}`);
+    if (cell) cell.innerHTML = `<button class="btn small keep" id="rt-${id}">Try again</button>`;
+    if ($("rt-" + id)) $("rt-" + id).onclick = () => download(id, name);
+    alert(`Couldn't download ${name}: ${e.message}`);
   }
+}
+
+// ------------------------------------------------------------------ movies --
+function art(title) {
+  let h = 0; for (const ch of title) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const a = h % 360, b = (a + 40) % 360;
+  return `background: linear-gradient(135deg, hsl(${a} 45% 32%), hsl(${b} 55% 18%))`;
+}
+async function moviesView() {
+  const c = $("content");
+  let d;
+  try { d = await api("/api/movies?" + qs({q: V.q})); } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
+  if (!d.items.length) {
+    c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No movies match “${esc(V.q)}”</h2></div>`
+      : `<div class="empty">${icon("film")}<h2>No movies yet</h2><p>Upload .mp4 or .mkv files and choose Movies.</p>
+         <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
+    if ($("emptyup")) $("emptyup").onclick = startUpload;
+    return;
+  }
+  c.innerHTML = `<div class="pad"><p class="muted" style="margin-bottom:18px">${plural(d.items.length, "movie")} · Streaming and posters are coming in the next update.</p>
+    <div class="grid">${d.items.map(m => `<div class="tile"><div class="art" style="${art(m.title || m.name)}">${esc(m.title || m.name)}</div>
+      <div class="meta"><b title="${esc(m.name)}">${esc(m.title || m.name)}</b><span class="muted">${m.year || ""}</span></div>
+      <div class="meta"><span class="muted">${esc(m.size)}</span><span id="a-${m.id}"><button class="btn small" data-dl="${m.id}" data-name="${esc(m.name)}"
+        aria-label="Download ${esc(m.title || m.name)}">${icon("down")}Download</button></span></div></div>`).join("")}</div></div>`;
+  c.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl, b.dataset.name));
 }
 
 // ---------------------------------------------------------------- settings --
-function settingsTab() {
-  const cfg = S.config, sheet = $("sheet");
-  sheet.innerHTML = `<p class="eyebrow">osc on this PC</p><h2>Settings</h2>
-    <h3>Telegram</h3>
-    <p>osc keeps your files in <b id="grp">${esc(where || `group ${cfg.chat}, topic ${cfg.topic}`)}</b>.</p>
-    <p class="muted">To sign osc out: in Telegram on your phone, open <b>Settings → Devices</b>, find this PC and tap <b>Terminate session</b>.</p>
-    <h3>Safety period</h3>
-    <p>${cfg.in_dry_run
-      ? `Until <b>${day(cfg.dry_run_until)}</b>, “Free up space” only shows what it would delete, so you can check your files are on Telegram first.`
-      : "“Free up space” can delete local copies of files that are safe on Telegram, after you type FREE."}</p>
-    <h3>Checks</h3><div id="checkbox"><p class="muted">Checks the clock, the Telegram helper and the firewall.</p></div>
-    <div class="row" style="margin-top:6px"><button id="rechecks">Run checks</button></div>
-    <h3>About</h3>
-    <p class="muted">osc uses <a href="https://github.com/iyear/tdl">tdl</a> (AGPL-3.0) to talk to Telegram, and Python (PSF licence).
-    Your settings and history are in %APPDATA%\\osc.</p>`;
-  focusHeading(sheet);
-  $("rechecks").onclick = async () => {
-    const box = $("checkbox");
-    box.innerHTML = `<p class="muted"><span class="spin"></span>Checking…</p>`;
+function settingsView() {
+  const cfg = S.config, n = k => (S.counts[k] || {n: 0, size: "0 B"});
+  $("content").innerHTML = `<div class="pad" style="max-width:720px"><h1 tabindex="-1" class="sr">Settings</h1>
+    <p class="caption">Telegram</p><div class="group">
+      <div class="row"><span class="grow">Group</span><span class="muted">${esc(connected ? connected.group : "group " + cfg.chat)}</span></div>
+      <div class="row"><span class="grow">Documents topic</span><span class="muted">${esc(connected && connected.docs || "topic " + cfg.docs_topic)} · ${plural(n("doc").n, "file")}, ${esc(n("doc").size)}</span></div>
+      <div class="row"><span class="grow">Movies topic</span><span class="muted">${esc(connected && connected.movies || "topic " + cfg.movies_topic)} · ${plural(n("movie").n, "movie")}, ${esc(n("movie").size)}</span></div>
+      <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
+    </div>
+    <p class="caption">This PC</p><div class="group" id="checks"><div class="row"><span class="grow">Clock, Telegram helper and firewall</span>
+      <button class="btn small" id="run">Run checks</button></div></div>
+    <p class="caption">About</p><div class="group"><div class="row"><span class="grow">osc uses <a href="https://github.com/iyear/tdl">tdl</a> (AGPL-3.0)
+      to talk to Telegram, and Python (PSF licence). Settings live in %APPDATA%\\osc.</span></div></div></div>`;
+  $("content").querySelector("h1").focus();
+  $("run").onclick = async () => {
+    const box = $("checks");
+    box.innerHTML = `<div class="row"><span class="spin"></span>Checking…</div>`;
     const checks = await api("/api/checks").catch(e => [{ok: false, text: e.message}]);
-    box.innerHTML = checkList(checks) + (checks.some(x => x.fix) ? '<div class="row"><button class="primary" id="fix2">Fix</button></div>' : "");
-    const f = $("fix2");
-    if (f) f.onclick = async () => { f.disabled = true; f.textContent = "Waiting for Windows…"; await api("/api/fix", {}).catch(() => 0); $("rechecks").click(); };
+    box.innerHTML = checkRows(checks) + (checks.some(x => x.fix) ? '<div class="row"><span class="grow muted">Fix asks Windows for permission once.</span><button class="btn small primary" id="fix2">Fix</button></div>' : "");
+    if ($("fix2")) $("fix2").onclick = async () => { $("fix2").disabled = true; await api("/api/fix", {}).catch(() => 0); settingsView(); $("run").click(); };
   };
 }
 
-(async () => {
-  try { S = await api("/api/state"); } catch (e) { return fail(e, () => location.reload()); }
-  if (!S.config) return stepChecks();
-  if (!S.folders.length) return stepFolder();
-  if (TABS.some(([id]) => id === location.hash.slice(1))) tab = location.hash.slice(1);
-  app();
-})();
+// ------------------------------------------------------------------ upload --
+async function startUpload() {
+  const b = $("upload"); b.disabled = true;
+  let r;
+  try { r = await api("/api/pick", {}); } catch (e) { b.disabled = false; return alert(e.message); }
+  b.disabled = false;
+  if (!r.files.length) return;
+  uploadSheet(r.files.map(f => ({...f, folder: V.name === "docs" ? V.folder : ""})));
+}
+
+function uploadSheet(files) {
+  const scrim = document.createElement("div");
+  scrim.className = "scrim";
+  const ok = files.filter(f => !f.problem);
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
+    <header><h2 id="st">Upload ${plural(files.length, "file")} to Telegram</h2>
+      <p class="muted" style="margin:0">Videos go to Movies, everything else to Documents. Change it for any file.</p></header>
+    <div class="body">${files.map((f, i) => `<div class="up" data-i="${i}">
+      <div class="fn">${icon(f.kind === "movie" ? "film" : "doc")}<span title="${esc(f.path)}">${esc(f.name)}</span></div><span class="muted">${esc(f.size)}</span>
+      ${f.problem ? `<div class="bad">Skipped: ${esc(f.problem)}</div>` : `<div class="fields">
+        <div class="seg" role="group" aria-label="Destination for ${esc(f.name)}"><button type="button" data-k="doc" aria-pressed="${f.kind === "doc"}">Documents</button>
+          <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">Movies</button></div>
+        <span class="dest"></span></div>
+        ${f.sensitive ? '<div class="warn">This looks personal (ID, bank or password). It will be stored on Telegram unencrypted.</div>' : ""}`}</div>`).join("")}
+      <datalist id="folderlist">${topFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist></div>
+    <footer><label class="chk"><input type="checkbox" id="rm" checked> Remove from this PC after upload</label><div class="spacer"></div>
+      <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>Upload ${plural(ok.length, "file")}</button></footer></div>`;
+  document.body.appendChild(scrim);
+  const dest = (row, f) => {
+    row.querySelector(".dest").innerHTML = f.kind === "doc"
+      ? `<label class="sr" for="fo${row.dataset.i}">Folder</label><input class="f" id="fo${row.dataset.i}" list="folderlist" placeholder="Folder (optional)" value="${esc(f.folder)}" style="width:240px">`
+      : `<label class="sr" for="ti${row.dataset.i}">Title</label><input class="f" id="ti${row.dataset.i}" placeholder="Title" value="${esc(f.title)}" style="width:260px">
+         <label class="sr" for="yr${row.dataset.i}">Year</label><input class="f" id="yr${row.dataset.i}" placeholder="Year" inputmode="numeric" value="${f.year || ""}" style="width:80px">`;
+    const inp = row.querySelectorAll("input");
+    inp.forEach(x => x.oninput = () => { if (x.id.startsWith("fo")) f.folder = x.value; if (x.id.startsWith("ti")) f.title = x.value;
+      if (x.id.startsWith("yr")) f.year = x.value.trim() ? (+x.value || null) : null; });
+  };
+  scrim.querySelectorAll(".up").forEach(row => {
+    const f = files[+row.dataset.i];
+    if (f.problem) return;
+    dest(row, f);
+    row.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
+      f.kind = b.dataset.k; row.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b));
+      row.querySelector(".fn svg").outerHTML = icon(f.kind === "movie" ? "film" : "doc"); dest(row, f);
+    });
+  });
+  const close = () => { scrim.remove(); $("upload").focus(); };
+  scrim.querySelector("#cancel").onclick = close;
+  scrim.onkeydown = e => { if (e.key === "Escape") close(); };
+  scrim.querySelector("#send").onclick = async () => {
+    const send = scrim.querySelector("#send"); send.disabled = true;
+    try {
+      await api("/api/upload", {remove_local: scrim.querySelector("#rm").checked, files: ok.map(f => ({path: f.path, kind: f.kind,
+        folder: f.folder, ...(f.kind === "movie" ? {title: f.title, year: f.year} : {})}))});
+    } catch (e) { send.disabled = false; return alert(e.message); }
+    close(); say(`Uploading ${plural(ok.length, "file")}.`); pollUploads(true);
+  };
+  scrim.querySelector(".sheet button, .sheet input").focus();
+}
+
+let polling = false;
+async function pollUploads(start) {
+  if (polling) return;
+  polling = true;
+  do {
+    ups = await api("/api/uploads").catch(() => ups);
+    if (document.querySelector(".toolbar")) toolbar();
+    if ($("uppop")) drawUploads();
+    if (!ups.running) break;
+    await sleep(1000);
+  } while (true);
+  polling = false;
+  if (start || ups.jobs.length) { topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders; if (V.name !== "settings") go(V); }
+}
+
+const STATE = {waiting: "Waiting", checking: "Checking", uploading: "Uploading to Telegram…", confirming: "Confirming on Telegram…",
+  removing: "Removing from this PC…", done: "Done", failed: "Failed", cancelled: "Cancelled"};
+function toggleUploads() {
+  if ($("uppop")) return $("uppop").remove();
+  const p = document.createElement("div");
+  p.className = "pop"; p.id = "uppop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Uploads");
+  document.body.appendChild(p); drawUploads();
+}
+function drawUploads() {
+  const p = $("uppop");
+  p.innerHTML = `${ups.jobs.map(j => `<div class="job ${j.state}">${icon(j.kind === "movie" ? "film" : "doc")}<div class="grow"><div>${esc(j.name)}</div>
+      <div class="s">${esc(STATE[j.state] || j.state)}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && j.remove_local
+        ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div></div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
+    <div style="display:flex;justify-content:flex-end;padding:6px 14px 4px"><button class="btn small" id="clr" ${ups.running ? "disabled" : ""}>Clear finished</button></div>`;
+  $("clr").onclick = async () => { await api("/api/uploads/clear", {}); ups = await api("/api/uploads"); p.remove(); toolbar(); };
+}
+document.addEventListener("click", e => { const p = $("uppop"); if (p && !p.contains(e.target) && e.target.closest("#uppill") === null) p.remove(); });
+
+boot();
 </script>
 </body>
 </html>

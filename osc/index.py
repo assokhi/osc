@@ -1,24 +1,24 @@
-"""SQLite state. Disposable: everything here can be re-derived from the Telegram export."""
+"""SQLite catalog of what's on Telegram. Disposable: rebuilt from the topic exports (docs/plan 09, G-4)."""
 import sqlite3
 from pathlib import Path
 
-# States: NEW -> TG_OK -> FREED.  EMPTY and TOO_BIG stay local and are only reported.
 SCHEMA = """
-create table if not exists sources (
-    path text primary key,
-    kind text not null check (kind in ('docs', 'movies', 'series'))
+drop table if exists files;
+drop table if exists sources;
+create table if not exists items (
+    msg_id  integer primary key,
+    topic   integer not null,
+    kind    text not null check (kind in ('doc', 'movie')),
+    folder  text not null default '',
+    name    text not null,
+    title   text,
+    year    integer,
+    size    integer,
+    date    integer
 );
-create table if not exists files (
-    path      text primary key,
-    source    text not null,
-    kind      text not null,
-    size      integer not null,
-    mtime_ns  integer not null,
-    state     text not null,
-    tg_msg_id integer,
-    freed_at  text
-);
+create index if not exists items_by_folder on items (kind, folder, name);
 """
+PAGE = 50
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -29,59 +29,49 @@ def connect(path: Path) -> sqlite3.Connection:
     return db
 
 
-def sources(db, kind: str | None = None) -> list[sqlite3.Row]:
-    if kind:
-        return db.execute("select * from sources where kind = ? order by path", (kind,)).fetchall()
-    return db.execute("select * from sources order by path").fetchall()
-
-
-def add_source(db, path: str, kind: str) -> None:
+def replace_topic(db, topic: int, kind: str, rows: list[dict]) -> None:
+    """The export of one topic replaces what the catalog had for it (messages deleted in Telegram go too)."""
     with db:
-        db.execute("insert into sources (path, kind) values (?, ?)", (path, kind))
+        db.execute("delete from items where topic = ?", (topic,))
+        db.executemany(
+            "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date) "
+            "values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date)",
+            [{"folder": "", "title": None, "year": None, "size": None, "date": None, **r, "topic": topic, "kind": kind}
+             for r in rows])
 
 
-def remove_source(db, path: str) -> bool:
-    """Stop syncing a folder. Its rows stay: what's on Telegram is still recorded."""
-    with db:
-        return db.execute("delete from sources where path = ?", (path,)).rowcount > 0
+def get(db, msg_id: int) -> sqlite3.Row | None:
+    return db.execute("select * from items where msg_id = ?", (msg_id,)).fetchone()
 
 
-def get_file(db, path: str) -> sqlite3.Row | None:
-    return db.execute("select * from files where path = ?", (path,)).fetchone()
+def docs(db, folder: str, search: str, page: int) -> tuple[list[sqlite3.Row], int]:
+    """One page of documents: in `folder` (not its subfolders), or matching `search` anywhere."""
+    if search:
+        where, args = "kind = 'doc' and (name like ? or folder like ?)", (f"%{search}%", f"%{search}%")
+    else:
+        where, args = "kind = 'doc' and folder = ?", (folder,)
+    total = db.execute(f"select count(*) from items where {where}", args).fetchone()[0]
+    rows = db.execute(f"select * from items where {where} order by lower(folder), lower(name) limit ? offset ?",
+                      (*args, PAGE, (max(page, 1) - 1) * PAGE)).fetchall()
+    return rows, total
 
 
-def upsert_file(db, path: str, source: str, kind: str, size: int, mtime_ns: int, state: str) -> None:
-    with db:
-        db.execute(
-            """insert into files (path, source, kind, size, mtime_ns, state, tg_msg_id, freed_at)
-               values (?, ?, ?, ?, ?, ?, null, null)
-               on conflict (path) do update set source = excluded.source, kind = excluded.kind,
-                 size = excluded.size, mtime_ns = excluded.mtime_ns, state = excluded.state,
-                 tg_msg_id = null, freed_at = null""",
-            (path, source, kind, size, mtime_ns, state),
-        )
+def subfolders(db, folder: str) -> list[str]:
+    """Direct subfolders of `folder` ('' = top level), from every document's folder path."""
+    prefix = f"{folder}/" if folder else ""
+    out = set()
+    for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder like ?", (f"{prefix}%",)):
+        rest = f[len(prefix):]
+        if rest and f.startswith(prefix):  # LIKE treats '_' as a wildcard; check the prefix exactly
+            out.add(prefix + rest.split("/")[0])
+    return sorted(out, key=str.lower)
 
 
-def mark_uploaded(db, path: str, msg_id: int) -> None:
-    with db:
-        db.execute("update files set state = 'TG_OK', tg_msg_id = ? where path = ?", (msg_id, path))
+def movies(db, search: str) -> list[sqlite3.Row]:
+    return db.execute("select * from items where kind = 'movie' and (title like ? or name like ?) "
+                      "order by msg_id desc", (f"%{search}%", f"%{search}%")).fetchall()
 
 
-def set_state(db, path: str, state: str) -> None:
-    with db:
-        db.execute("update files set state = ?, tg_msg_id = null where path = ?", (state, path))
-
-
-def mark_freed(db, path: str) -> None:
-    with db:
-        db.execute("update files set state = 'FREED', freed_at = datetime('now') where path = ?", (path,))
-
-
-def in_state(db, state: str, kind: str = "docs") -> list[sqlite3.Row]:
-    return db.execute("select * from files where state = ? and kind = ? order by path", (state, kind)).fetchall()
-
-
-def counts(db) -> list[sqlite3.Row]:
-    return db.execute(
-        "select state, count(*) n, coalesce(sum(size), 0) bytes from files group by state order by state"
-    ).fetchall()
+def counts(db) -> dict:
+    return {k: {"n": n, "bytes": b or 0} for k, n, b in
+            db.execute("select kind, count(*), sum(size) from items group by kind")}

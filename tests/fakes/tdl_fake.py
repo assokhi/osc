@@ -53,9 +53,9 @@ elif args[:2] == ["chat", "export"]:
     p.add_argument("--with-content", action="store_true")
     p.add_argument("--raw", action="store_true")
     a = p.parse_args(args[2:])
-    msgs = [m for m in reversed(load()["messages"]) if m["topic"] == a.topic]  # newest first, like tdl
+    msgs = [m for m in reversed(load()["messages"]) if m["topic"] == a.topic][:int(a.i)]  # newest first, like tdl
     out = {"id": 1234567890, "messages": [
-        {"id": m["id"], "type": "message", "file": m["file"], "date": 0, "text": m["text"],
+        {"id": m["id"], "type": "message", "file": m["file"], "date": 1790000000 + m["id"], "text": m["text"],
          "raw": {"ID": m["id"], "Media": {"Document": {"Size": m["size"]}}}} for m in msgs]}
     with open(a.o, "w", encoding="utf-8") as f:
         json.dump(out, f)
