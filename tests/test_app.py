@@ -37,6 +37,7 @@ class ServerTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
         self.srv = app.serve()
+        self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
 
     def req(self, method, path, headers=None, body=None):

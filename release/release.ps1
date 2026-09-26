@@ -54,7 +54,7 @@ $notes = 'Install or update: irm https://github.com/assokhi/osc-releases/release
 $files = "$dist\$zip", "$dist\SHA256SUMS", "$dist\install.ps1"
 if ($Publish) {
     gh release create "v$version" -R assokhi/osc-releases --title "osc $version" --notes $notes @files
-    if ($LASTEXITCODE) { throw 'gh release create failed.' }
+    if ($LASTEXITCODE) { throw 'gh release create failed. If it said "Repository is empty": add a README to osc-releases on GitHub first.' }
 } else {
     Write-Host "Built osc $version in $dist"
     Write-Host 'Publish with: .\release\release.ps1 -Publish'

@@ -318,6 +318,7 @@ def main() -> int:
             time.sleep(5)
     srv.app.stop()
     srv.shutdown()
+    srv.server_close()
     return 0
 
 
