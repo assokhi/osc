@@ -1,11 +1,15 @@
-"""Stand-in for tdl in tests. Implements `up` and `chat export` against a JSON file (FAKE_TDL_STATE).
+"""Stand-in for tdl in tests: `up`, `chat export`, `dl` (to a folder, or --serve with byte ranges) and the
+`osc delete` extension, against a JSON file (FAKE_TDL_STATE) plus a copy of each uploaded file.
 Output shape matches a real tdl v0.20.4 export (tests/fixtures/export_real.json)."""
 import argparse
 import csv
 import html
 import json
 import os
+import re
+import shutil
 import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 state_path = os.environ["FAKE_TDL_STATE"]
 
@@ -37,6 +41,7 @@ if args[:1] == ["up"]:
     if os.environ.get("FAKE_TDL_FAIL_UP") and os.environ["FAKE_TDL_FAIL_UP"] in path:
         sys.exit("upload failed: simulated network error")
     state = load()
+    shutil.copy(path, f"{state_path}.{state['next_id']}")  # what dl and --serve hand back
     state["messages"].append({
         "id": state["next_id"], "topic": a.topic, "file": os.path.basename(path),
         "size": os.path.getsize(path), "text": html.unescape(json.loads(a.caption)),
@@ -59,6 +64,49 @@ elif args[:2] == ["chat", "export"]:
          "raw": {"ID": m["id"], "Media": {"Document": {"Size": m["size"]}}}} for m in msgs]}
     with open(a.o, "w", encoding="utf-8") as f:
         json.dump(out, f)
+elif args[:1] == ["dl"]:
+    p = argparse.ArgumentParser()
+    p.add_argument("-u", action="append")
+    p.add_argument("-d")
+    p.add_argument("--template")
+    p.add_argument("--serve", action="store_true")
+    p.add_argument("--port", type=int)
+    p.add_argument("--storage")
+    a = p.parse_args(args[1:])
+    msg = int(a.u[0].rsplit("/", 1)[1])
+    blob = f"{state_path}.{msg}"
+    if not a.serve:
+        shutil.copy(blob, os.path.join(a.d, str(msg)))  # --template "{{ .MessageID }}"
+        sys.exit(0)
+    if a.storage and not os.path.isdir(a.storage.split("path=", 1)[1]):
+        sys.exit("storage: login copy missing")
+    with open(blob, "rb") as f:
+        data = f.read()
+
+    class Serve(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == "/":
+                self.send_response(200)
+                self.end_headers()
+                return self.wfile.write(b"tdl serve")
+            m = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+            lo, hi = (int(m[1]), int(m[2]) if m[2] else len(data) - 1) if m else (0, len(data) - 1)
+            self.send_response(206 if m else 200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="x"')  # like real tdl
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(hi - lo + 1))
+            if m:
+                self.send_header("Content-Range", f"bytes {lo}-{hi}/{len(data)}")
+            self.end_headers()
+            if m and m[2] and hi < len(data) - 1:
+                return  # real tdl 0.20.4: a closed range gets headers and no body (D2 finding)
+            self.wfile.write(data[lo:hi + 1])
+
+        def log_message(self, *_):
+            pass
+
+    HTTPServer(("127.0.0.1", a.port), Serve).serve_forever()
 elif args[:2] == ["osc", "delete"]:  # osc's tdl extension
     state = load()
     gone = {int(i) for i in args[3:]}

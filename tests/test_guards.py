@@ -8,7 +8,8 @@ from pathlib import Path
 from osc import tools
 
 SRC = Path(__file__).parent.parent / "osc"
-ALLOWED = {("pipeline.py", "free_local")}  # the only function that deletes a user file
+ALLOWED = {("pipeline.py", "free_local"),  # the only function that deletes a user file
+           ("tools.py", "remove_own")}  # osc's own leftovers, refused outside %LOCALAPPDATA%\osc
 DELETE_CALLS = {"remove", "unlink", "rmtree", "rmdir", "removedirs"}
 FIXTURE = Path(__file__).parent / "fixtures" / "export_real.json"
 

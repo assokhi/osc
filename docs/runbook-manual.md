@@ -64,3 +64,16 @@ mpv --save-position-on-quit http://127.0.0.1:8765/3933153761/<msg>
 | Edge app window | ✅ `msedge --app=<url> --user-data-dir=<own profile> --no-first-run` opens in 0.6 s; a separate profile = separate process that exits (rc 0) when the window closes; nothing left running. Profile ≈ 22 MB. | No heartbeat: the server waits for the Edge process. Token + `Host` check refused a request without the token. |
 | Clock check without NTP | ✅ HTTPS `Date` header: telegram.org +0.2 s, google.com +0.6 s, api.github.com +7.8 s (cached). | Median of 3 sites; warn above 60 s (Telegram rejects beyond ~300 s). |
 | install.ps1 on a clean account | Moved to A1: needs the real script. | A1 DoD includes a run on a second Windows user account. |
+
+## D2 — viewing without downloading (2026-09-26)
+
+- `tdl dl -u <link> --serve --port 8765 --storage type=bolt,path=<copy of %USERPROFILE%\.tdl\data>` runs on a
+  **login copy**, so uploads and lists keep working. osc copies the login under the tdl turn lock, and deletes the
+  copy when the viewer closes (and at the next start after a crash, together with any orphaned stream).
+- tdl sends `Content-Disposition: attachment` → the osc relay (`/view/<id>`) resends as `inline`, with a type osc
+  chooses (`X-Content-Type-Options: nosniff`). Only PDF, plain text, images, MP4/WebM, audio show in the window;
+  HTML/SVG/Office open from a temporary copy in their Windows app (`%LOCALAPPDATA%\osc\temp`, cleaned up).
+- **tdl 0.20.4 bug:** a closed range (`Range: bytes=0-99`) gets 206 headers and **no body**; open ranges
+  (`bytes=N-`) work from any offset. mpv only sends open ranges (why M0 worked); Edge's PDF viewer sends closed
+  ones. The relay always asks tdl for `bytes=N-` and forwards exactly the requested bytes. Re-check on tdl upgrades
+  (the fake tdl reproduces the bug, so tests fail if the relay regresses).

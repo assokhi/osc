@@ -31,9 +31,11 @@ class HomeCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.home = Path(self._tmp.name).resolve()
-        patcher = mock.patch.dict(os.environ, {"OSC_HOME": str(self.home)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (mock.patch.dict(os.environ, {"OSC_HOME": str(self.home)}),
+                        mock.patch.object(app, "LOCAL", self.home / "local"),
+                        mock.patch.object(app.tools, "LOCAL", self.home / "local")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
 
 

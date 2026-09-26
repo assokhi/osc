@@ -104,6 +104,21 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .list .loc { font-size: 12px; color: var(--text2); }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line);
   font-size: 12.5px; color: var(--text2); background: var(--bar); }
+.list .name[data-item] { cursor: pointer; }
+.list .name[data-item]:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+.viewer { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 22px; }
+.vwin { background: var(--win); border-radius: 12px; box-shadow: var(--shadow); width: min(1180px, 100%); height: 100%; max-height: 94vh;
+  display: flex; flex-direction: column; overflow: hidden; }
+.vbar { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 16px; border-bottom: 1px solid var(--line); background: var(--bar); }
+.vbar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.vbar .i { color: var(--text2); }
+.vbody { flex: 1; min-height: 0; position: relative; background: var(--side); display: flex; align-items: center; justify-content: center; }
+.vbody iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.vbody img, .vbody video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.vbody audio { width: min(520px, 90%); }
+.vload { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--text2); padding: 20px; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--win); padding: 10px 16px;
+  border-radius: 10px; font-size: 13px; box-shadow: var(--shadow); z-index: 30; max-width: 90vw; }
 .empty { text-align: center; padding: 70px 20px; color: var(--text2); }
 .empty svg { width: 42px; height: 42px; stroke-width: 1.2; margin-bottom: 10px; color: var(--text2); }
 .empty h2 { color: var(--text); }
@@ -435,7 +450,7 @@ async function docsView() {
     ${d.subfolders.map(f => `<tr class="folder"><td class="sel"${box}></td><td class="nm"><span class="name" role="button" tabindex="0" data-open="${esc(f)}" title="${esc(f)}">${icon("folder")}<span>${esc(f.split("/").pop())}</span></span></td>
       <td class="num">—</td><td class="num hide-s">Folder</td><td class="hide-s"></td>
       <td class="act">${selecting ? `<button class="btn small keep danger" data-delf="${esc(f)}" aria-label="Delete folder ${esc(f)}">${icon("trash")}Delete folder</button>` : ""}</td></tr>`).join("")}
-    ${d.items.map(i => `<tr class="${sel.has(i.id) ? "picked" : ""}"><td class="sel"${box}><input type="checkbox" data-pick="${i.id}" data-name="${esc(i.name)}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.name)}"></td><td class="nm"><span class="name" title="${esc(i.name)}">${icon("doc")}<span>${esc(i.name)}</span></span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
+    ${d.items.map(i => `<tr class="${sel.has(i.id) ? "picked" : ""}"><td class="sel"${box}><input type="checkbox" data-pick="${i.id}" data-name="${esc(i.name)}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.name)}"></td><td class="nm"><span class="name" title="${esc(i.name)}"${selecting ? "" : ` role="button" tabindex="0" data-item="${i.id}"`}>${icon("doc")}<span>${esc(i.name)}</span></span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
       <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
       <td class="act${selecting ? " off" : ""}" id="a-${i.id}"><button class="btn small" data-dl="${i.id}" data-name="${esc(i.name)}" aria-label="Download ${esc(i.name)}">${icon("down")}Download</button></td></tr>`).join("")}
     </tbody></table>`;
@@ -444,6 +459,11 @@ async function docsView() {
     el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
   });
   c.querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(+b.dataset.dl, b.dataset.name));
+  c.querySelectorAll("[data-item]").forEach(el => {
+    const item = d.items.find(x => x.id === +el.dataset.item), open = () => openItem(item);
+    el.onclick = open;
+    el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+  });
   const boxes = [...c.querySelectorAll("[data-pick]")];
   const sync = () => {
     boxes.forEach(x => x.closest("tr").classList.toggle("picked", x.checked));
@@ -484,6 +504,53 @@ async function download(id, name) {
 }
 
 // ------------------------------------------------------------------ movies --
+// ------------------------------------------------------------------ viewer --
+function toast(msg, ms = 4500) {
+  const el = document.createElement("div");
+  el.className = "toast"; el.setAttribute("role", "status"); el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+function openItem(i) {
+  return i.view ? viewer(i) : openCopy(i);
+}
+
+async function viewer(i) {
+  const v = document.createElement("div");
+  v.className = "viewer";
+  v.innerHTML = `<div class="vwin" role="dialog" aria-modal="true" aria-label="${esc(i.name)}">
+    <div class="vbar">${icon(i.view === "video" ? "film" : "doc")}<b>${esc(i.name)}</b><span class="muted" style="font-size:12.5px">${esc(i.size)}</span>
+      <div class="spacer"></div><button class="btn small" id="vdl">${icon("down")}Download</button><button class="btn small" id="vx">Close</button></div>
+    <div class="vbody"><div class="vload" id="vload"><span><span class="spin"></span>Opening from Telegram…</span></div></div></div>`;
+  document.body.appendChild(v);
+  let open = true;
+  const close = () => { if (!open) return; open = false; v.remove(); api("/api/view/close", {}).catch(() => 0); };
+  $("vx").onclick = close;
+  v.onclick = e => { if (e.target === v) close(); };
+  v.onkeydown = e => { if (e.key === "Escape") close(); };
+  $("vdl").onclick = () => download(i.id, i.name);
+  $("vx").focus();
+  try { await api("/api/view", {id: i.id}); }
+  catch (e) { if (open) $("vload").innerHTML = `<div><b>Couldn't open this file.</b><br><span>${esc(e.message)}</span></div>`; return; }
+  if (!open) return api("/api/view/close", {}).catch(() => 0);  // closed while the stream was starting
+  const src = `/view/${i.id}?t=${encodeURIComponent(T)}`;
+  const el = i.view === "frame" ? `<iframe src="${src}" title="${esc(i.name)}"></iframe>`
+    : i.view === "img" ? `<img src="${src}" alt="${esc(i.name)}">` : `<${i.view} src="${src}" controls autoplay></${i.view}>`;
+  $("vload").insertAdjacentHTML("afterend", el);
+  const node = v.querySelector(".vbody iframe, .vbody img, .vbody video, .vbody audio");
+  node.addEventListener(["frame", "img"].includes(i.view) ? "load" : "loadeddata", () => $("vload") && $("vload").remove());
+  node.addEventListener("error", () => { if ($("vload")) $("vload").textContent = "Couldn't load it from Telegram. Try again, or use Download."; });
+}
+
+async function openCopy(i) {
+  toast(`Opening a copy of ${i.name} in ${kindOf(i.ext)}…`);
+  try {
+    await api("/api/open", {id: i.id});
+    toast(`${i.name} is open. osc removes this copy when you close osc; use Download to keep one.`, 7000);
+  } catch (e) { alert(`Couldn't open ${i.name}: ${e.message}`); }
+}
+
 function art(title) {
   let h = 0; for (const ch of title) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   const a = h % 360, b = (a + 40) % 360;

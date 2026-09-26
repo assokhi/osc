@@ -51,9 +51,10 @@ class UploadCase(unittest.TestCase):
         self.pc.mkdir()
         self.state = root / "tdl_state.json"
         env = {"OSC_HOME": str(self.home), "OSC_TDL": json.dumps([sys.executable, FAKE]), "FAKE_TDL_STATE": str(self.state)}
-        patcher = mock.patch.dict(os.environ, env)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        for patcher in (mock.patch.dict(os.environ, env), mock.patch.object(app, "LOCAL", root / "local"),
+                        mock.patch.object(app.tools, "LOCAL", root / "local")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
         config.save(123, 3, 2)
         self.cfg = config.load()

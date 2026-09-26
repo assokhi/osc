@@ -4,15 +4,16 @@ Every request needs the per-launch token and Host 127.0.0.1:<port>. API calls ca
 X-Token header: other sites can't add custom headers without a CORS preflight, which is never answered.
 """
 import codecs
+import contextlib
 import ctypes
 import email.utils
 import http.server
 import json
 import msvcrt
-import os
 import re
 import secrets
 import statistics
+import subprocess
 import sys
 import threading
 import time
@@ -24,7 +25,18 @@ from pathlib import Path
 
 from osc import config, index, pipeline, tools
 
-LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "osc"  # machine-local: lock + Edge profile
+LOCAL = tools.LOCAL  # machine-local: lock, Edge profile, stream login copy, temporary copies
+RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+SERVE_PORT = 8765  # fixed, so a movie's stream URL (and mpv's resume point for it) stays the same
+# Shown inside the osc window. Only types that can't run code: an HTML or SVG file from the group would run
+# scripts next to osc's own buttons, so those (and Office files) open from a temporary copy instead.
+VIEW = {"pdf": ("frame", "application/pdf"),
+        **{e: ("frame", "text/plain; charset=utf-8") for e in ("txt", "md", "csv", "log", "json", "ini")},
+        **{e: ("img", f"image/{m}") for e, m in (("png", "png"), ("jpg", "jpeg"), ("jpeg", "jpeg"),
+                                                  ("gif", "gif"), ("webp", "webp"), ("bmp", "bmp"))},
+        **{e: ("video", m) for e, m in (("mp4", "video/mp4"), ("m4v", "video/mp4"), ("webm", "video/webm"))},
+        **{e: ("audio", m) for e, m in (("mp3", "audio/mpeg"), ("m4a", "audio/mp4"), ("wav", "audio/wav"),
+                                         ("ogg", "audio/ogg"))}}
 UI = Path(__file__).with_name("ui.html")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 QR_CHARS = set("█▀▄ ")
@@ -70,6 +82,60 @@ class Job:
         return self.p.poll() is None
 
 
+class Stream:
+    """tdl's stream server for one message at a time, on a copy of the login (docs/plan 09, G-6/G-8)."""
+
+    def __init__(self, port: int):
+        self.port, self.proc, self.msg = port, None, None
+        self.login = LOCAL / "stream-login"
+        self._lock = threading.Lock()
+        self._firewall_ok = False
+
+    def ensure(self, chat: str, msg_id: int) -> None:
+        with self._lock:
+            if self.proc and self.proc.poll() is None and self.msg == msg_id:
+                return
+            self._stop()
+            if not self._firewall_ok:  # the stream server listens on every network interface
+                tdl = tools.tdl_exe()
+                self._firewall_ok = bool(tdl) and tools.firewall_blocks(tdl)
+                if not self._firewall_ok:
+                    raise tools.ToolError("osc won't open files until the firewall rule is in place, or other devices "
+                                          "on your Wi-Fi could reach them. Settings → Run checks → Fix.")
+            if self._answers():
+                tools.stop_orphan_streams(self.login.name)  # left over from a crash
+            tools.copy_login(self.login)
+            self.proc, self.msg = tools.serve(chat, msg_id, self.port, self.login), msg_id
+            deadline = time.time() + 20
+            while time.time() < deadline and self.proc.poll() is None:
+                if self._answers():
+                    return
+                time.sleep(0.3)
+            self._stop()
+            raise tools.ToolError("Telegram's stream didn't start within 20 seconds. Try again, or use Download.")
+
+    def _answers(self) -> bool:
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2).close()
+            return True
+        except OSError:
+            return False
+
+    def _stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+        self.proc = self.msg = None
+        tools.remove_own(self.login)
+
+    def stop(self):
+        with self._lock:
+            self._stop()
+
+
 class App:
     def __init__(self):
         self.login_job: Job | None = None
@@ -81,6 +147,11 @@ class App:
         self.uploads: list[dict] = []  # this session's upload queue, oldest first
         self._queue = threading.Lock()
         self._worker: threading.Thread | None = None
+        self.stream = Stream(SERVE_PORT)
+        if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
+            tools.stop_orphan_streams(self.stream.login.name)
+            tools.remove_own(self.stream.login)
+        tools.remove_own(LOCAL / "temp")  # copies opened last time
 
     def _db(self):
         return index.connect(config.home() / "osc.db")
@@ -271,6 +342,31 @@ class App:
         index.forget(db, [r["msg_id"] for r in rows])
         return {"deleted": len(rows)}
 
+    def _viewable(self, mid) -> tuple:
+        row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
+        if row is None:
+            raise ValueError("That file isn't in the list any more. Press Refresh.")
+        return row, VIEW.get(Path(row["name"]).suffix.lower().lstrip("."))
+
+    def view(self, body) -> dict:
+        """Start the stream for a file shown inside the window; the page then loads /view/<id>."""
+        row, kind = self._viewable(body.get("id"))
+        if not kind:
+            raise ValueError("This kind of file opens in its own app. Use Open.")
+        self.stream.ensure(config.load()["tg_chat"], row["msg_id"])
+        return {"ok": True, "kind": kind[0]}
+
+    def view_close(self, _body) -> dict:
+        self.stream.stop()
+        return {"ok": True}
+
+    def open_copy(self, body) -> dict:
+        """Word, PowerPoint and the rest: a temporary copy opened in its Windows app; osc removes it later."""
+        row, _ = self._viewable(body.get("id"))
+        path = tools.download(config.load()["tg_chat"], row["msg_id"], row["name"], LOCAL / "temp" / str(row["msg_id"]))
+        tools.open_with_default_app(path)
+        return {"ok": True, "name": path.name}
+
     def download(self, body) -> dict:
         mid = body.get("id")
         row = index.get(self._db(), mid) if isinstance(mid, int) else None
@@ -287,9 +383,11 @@ class App:
         return {"ok": True}
 
     def stop(self):
-        """Window closed: stop logging in; cancel queued uploads but let the current one finish."""
+        """Window closed: stop logging in and streaming; cancel queued uploads but let the current one finish."""
         if self.login_job and self.login_job.running:
             self.login_job.p.kill()
+        self.stream.stop()
+        tools.remove_own(LOCAL / "temp")  # a copy still open in Word stays; the next start removes it
         with self._queue:
             for j in self.uploads:
                 if j["state"] == "waiting":
@@ -309,7 +407,7 @@ def _int(v, default: int) -> int:
 def _item(r) -> dict:
     return {"id": r["msg_id"], "name": r["name"], "folder": r["folder"], "title": r["title"], "year": r["year"],
             "size": pipeline.human(r["size"] or 0), "ext": Path(r["name"]).suffix.lower().lstrip("."),
-            "date": r["date"]}
+            "date": r["date"], "view": VIEW.get(Path(r["name"]).suffix.lower().lstrip("."), (None,))[0]}
 
 
 def _job(f, remove_local: bool) -> dict:
@@ -343,7 +441,8 @@ GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.a
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
-        "/api/delete": App.delete,
+        "/api/delete": App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
+        "/api/open": App.open_copy,
         "/api/reveal": App.reveal}
 
 
@@ -368,7 +467,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")  # the token is in the page URL
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:")
+                         "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:")
         self.end_headers()
         self.wfile.write(body)
 
@@ -379,6 +478,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(403, b'{"error": "forbidden"}')
         if self.command == "GET" and url.path == "/":
             return self._send(200, UI.read_bytes(), "text/html; charset=utf-8")
+        if self.command == "GET" and url.path.startswith("/view/"):
+            return self._relay(url.path.removeprefix("/view/"))
         fn = table.get(url.path)
         if not fn:
             return self._send(404, b'{"error": "not found"}')
@@ -398,6 +499,60 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001 - one bad request must not take the window down
             (LOCAL / "app-error.log").write_text(traceback.format_exc(), encoding="utf-8")
             self._send(500, b'{"error": "Something went wrong. Details: %LOCALAPPDATA%\\\\osc\\\\app-error.log"}')
+
+    def _relay(self, mid: str):
+        """Pass tdl's stream through, marked inline with a type osc chose (tdl sends 'Content-Disposition:
+        attachment', which would make the window download instead of show). tdl answers a closed range
+        ('bytes=0-99') with headers and no body, while open ranges ('bytes=N-') work (D2 finding), so osc always
+        asks tdl for an open range and sends the viewer exactly the bytes it asked for."""
+        app = self.server.app
+        try:
+            row, kind = app._viewable(int(mid) if mid.isdigit() else None)
+            if not kind:
+                raise ValueError("not viewable")
+            chat = config.load()["tg_chat"]
+            app.stream.ensure(chat, row["msg_id"])
+        except (ValueError, tools.ToolError, OSError, config.ConfigError):
+            return self._send(404, b'{"error": "This file can\'t be shown."}')
+        size, m = row["size"], RANGE.fullmatch(self.headers.get("Range", "").strip())
+        if m and not (m[1] or m[2]) or not size:
+            m = None  # 'bytes=-', a list of ranges, or an unknown size: send the whole file
+        if m:
+            first, last = (int(m[1]), min(int(m[2] or size - 1), size - 1)) if m[1] else (max(0, size - int(m[2])), size - 1)
+            if first > last:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+        else:
+            first, last = 0, (size or 0) - 1
+        url = f"http://127.0.0.1:{app.stream.port}/{chat}/{row['msg_id']}"
+        try:
+            up = urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={first}-"}), timeout=60)
+        except OSError:
+            return self._send(502, b'{"error": "Telegram\'s stream stopped."}')
+        with up:
+            self.send_response(206 if m else 200)
+            self.send_header("Content-Type", kind[1])
+            self.send_header("Content-Disposition", "inline")
+            self.send_header("X-Content-Type-Options", "nosniff")  # the type above, never a guess from the bytes
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            if size:
+                self.send_header("Content-Length", str(last - first + 1))
+            if m:
+                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+            self.end_headers()
+            left = last - first + 1 if size else None
+            with contextlib.suppress(ConnectionError):  # the viewer seeks or closes mid-transfer
+                while left is None or left > 0:
+                    chunk = up.read(65536 if left is None else min(65536, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    if left is not None:
+                        left -= len(chunk)
 
     def do_GET(self):
         self._route(GET)

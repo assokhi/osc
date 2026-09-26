@@ -304,18 +304,68 @@ def free_path(folder: Path, name: str) -> Path:
     return path
 
 
-def download(chat: str, msg_id: int, name: str) -> Path:
-    """Save one message's file to Downloads under `name`. tdl names it by message id; osc renames it."""
+def download(chat: str, msg_id: int, name: str, folder: Path | None = None) -> Path:
+    """Save one message's file to `folder` (default: Downloads) under `name`, never overwriting.
+    tdl names it by message id; osc renames it."""
     with tempfile.TemporaryDirectory() as d:
         _run_tdl(["dl", "-u", f"https://t.me/c/{chat}/{msg_id}", "-d", d, "--template", "{{ .MessageID }}"], 20)
         got = next(Path(d).iterdir())
-        target = free_path(downloads_dir(), safe_name(name, f"telegram-{msg_id}"))
+        folder = folder or downloads_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        target = free_path(folder, safe_name(name, f"telegram-{msg_id}"))
         shutil.move(got, target)
     return target
 
 
 def show_in_folder(path: Path) -> None:
     subprocess.Popen(["explorer", f"/select,{path}"])
+
+
+def open_with_default_app(path: Path) -> None:
+    os.startfile(path)  # Word for .docx, PowerPoint for .pptx, … whatever Windows has set
+
+
+# --- streaming (docs/plan 09, G-6/G-8) ---------------------------------------------------------------------------
+LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "osc"  # machine-local things osc makes for itself
+TDL_DATA = Path.home() / ".tdl" / "data"  # tdl's default login storage (`tdl --help`: --storage path)
+
+
+def remove_own(path: Path) -> None:
+    """Delete something osc made for itself (a login copy, temporary copies). Anything outside osc's own
+    folder is refused, so this can never touch a user file."""
+    path, own = Path(path).resolve(), LOCAL.resolve()
+    if own not in path.parents:
+        raise ValueError(f"refusing to delete {path}: not inside {own}")
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)  # a file still open in Word stays; the next start retries
+    elif path.exists():
+        with contextlib.suppress(OSError):
+            path.unlink()
+
+
+def copy_login(dest: Path) -> None:
+    """A private copy of the tdl login for a stream, so the original stays free for uploads and lists."""
+    with _one_tdl(20):  # never while another tdl is writing it
+        remove_own(dest)
+        shutil.copytree(TDL_DATA, dest)
+
+
+def serve(chat: str, msg_id: int, port: int, login: Path) -> subprocess.Popen:
+    """tdl's stream server for one message. It runs on a login copy, so it doesn't take the shared tdl turn.
+    It listens on every network interface: the caller checks the firewall rule first."""
+    # ponytail: a comma in the login path would split tdl's --storage option; only if a Windows user name has one
+    return subprocess.Popen(_tdl() + ["dl", "-u", f"https://t.me/c/{chat}/{msg_id}", "--serve", "--port", str(port),
+                                      "--storage", f"type=bolt,path={login}"],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=NO_WINDOW)
+
+
+def stop_orphan_streams(marker: str) -> None:
+    """A stream server left over from a crash still holds the port: stop the tdl whose login copy is `marker`."""
+    with contextlib.suppress(ToolError):
+        _ps("Get-CimInstance Win32_Process -Filter \"Name='tdl.exe'\" | "
+            f"Where-Object {{ $_.CommandLine -like {_q('*' + marker + '*')} }} | "
+            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
 
 
 def delete_messages(chat: str, ids: list[int]) -> None:
