@@ -697,6 +697,7 @@ def main() -> int:
     if window:
         srv.app.window_pid = window.pid
         window.wait()
+        tools.trim_profile(LOCAL / "edge-profile")  # files a late Edge helper still holds go next time
     else:
         # ponytail: no window process to wait for without Edge (RA-2); stop after 10 idle minutes.
         # Add a page heartbeat if this fallback gets real use.

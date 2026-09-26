@@ -271,8 +271,22 @@ def open_window(url: str, profile: Path) -> subprocess.Popen | None:
     """Edge app window with its own profile, so it is its own process and ends when closed (runbook A0)."""
     if not EDGE.is_file():
         return None
+    # Edge's own downloads (Wallet, entity extraction, component updates) grew the profile to ~480 MB and
+    # doubled its RAM; osc needs none of them. Measured 128 -> 48 MB and 14 -> 8 processes.
     return subprocess.Popen([str(EDGE), f"--app={url}", f"--user-data-dir={profile}", "--no-first-run",
-                             "--no-default-browser-check", "--window-size=980,760"])
+                             "--no-default-browser-check", "--window-size=980,760", "--disable-component-update",
+                             "--disable-background-networking", "--disable-sync", "--no-pings",
+                             "--disable-features=msEdgeEntityExtraction,EdgeWallet,msWalletCheckout,msShoppingTrigger,"
+                             "EdgeCollections,msEdgeSidebar,Translate,OptimizationHints,"
+                             "OptimizationGuideModelDownloading,msEdgeProvenance",
+                             "--disk-cache-size=10000000"])
+
+
+def trim_profile(profile: Path) -> None:
+    """Empty the window's Edge profile except Local Storage (the theme); Edge rebuilds its caches next start."""
+    for p in [*profile.glob("*"), *(profile / "Default").glob("*")]:
+        if p.name not in ("Default", "Local Storage"):
+            remove_own(p)
 
 
 def downloads_dir() -> Path:

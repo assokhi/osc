@@ -91,6 +91,16 @@ class ViewTest(UploadCase):
             app.tools.remove_own(outside)
         self.assertTrue(outside.exists())
 
+    def test_trim_profile_keeps_only_the_theme(self):
+        p = app.LOCAL / "edge-profile"
+        for f in ("Default/Local Storage/leveldb/000003.log", "Default/Service Worker/x", "Default/Preferences",
+                  "component_crx_cache/y", "Local State"):
+            (p / f).parent.mkdir(parents=True, exist_ok=True)
+            (p / f).write_bytes(b"x")
+        app.tools.trim_profile(p)
+        self.assertEqual([f.relative_to(p).as_posix() for f in p.rglob("*") if f.is_file()],
+                         ["Default/Local Storage/leveldb/000003.log"])
+
     def test_switching_files_restarts_the_stream(self):
         a = self.srv.app
         other = self.make("b.txt", "héllo".encode())
