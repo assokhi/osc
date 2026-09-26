@@ -18,13 +18,35 @@ def caption_for(path: str, source: str) -> str:
     return f"{Path(source).name}/{Path(path).relative_to(source).as_posix()}"
 
 
+def _skipped(name: str) -> bool:
+    return name.lower() in JUNK or name.startswith("~$")
+
+
+def survey(folder: str) -> dict:
+    """What a sync would take from a folder, shown before anything uploads."""
+    files = size = empty = 0
+    big, sensitive = [], []
+    for root, _dirs, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(root, name)
+            if _skipped(name) or not os.path.isfile(path):
+                continue
+            s = os.stat(path).st_size
+            files, size, empty = files + 1, size + s, empty + (s == 0)
+            if s > TG_LIMIT:
+                big.append(os.path.relpath(path, folder))
+            if SENSITIVE.search(name):
+                sensitive.append(os.path.relpath(path, folder))
+    return {"files": files, "size": human(size), "empty": empty, "too_big": big, "sensitive": sensitive}
+
+
 def scan(db) -> tuple[int, list[str]]:
     """Record new or changed files. Returns (count, names that look sensitive)."""
     changed, sensitive = 0, []
     for src in index.sources(db, "docs"):
         for root, _dirs, names in os.walk(src["path"]):
             for name in names:
-                if name.lower() in JUNK or name.startswith("~$"):
+                if _skipped(name):
                     continue
                 path = os.path.join(root, name)
                 try:

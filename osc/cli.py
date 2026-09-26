@@ -4,6 +4,7 @@ import contextlib
 import datetime
 import logging
 import msvcrt  # ponytail: Windows-only lock (the target platform); use fcntl if osc ever runs elsewhere
+import subprocess
 import sys
 from pathlib import Path
 
@@ -26,10 +27,14 @@ def main(argv=None) -> int:
     s.add_argument("--dry-run", action="store_true", help="show what --free would delete, delete nothing")
     s.add_argument("--yes", action="store_true", help="skip the typed confirmation (scheduled runs)")
     sub.add_parser("status", help="counts per state")
+    r = sub.add_parser("remove", help="stop syncing a folder (files already on Telegram stay there)")
+    r.add_argument("folder")
+    sub.add_parser("uninstall", help="remove the app installed by the one-line installer")
     args = p.parse_args(argv)
 
     try:
-        return {"add": cmd_add, "sync": cmd_sync, "status": cmd_status}[args.cmd](args)
+        return {"add": cmd_add, "sync": cmd_sync, "status": cmd_status, "remove": cmd_remove,
+                "uninstall": cmd_uninstall}[args.cmd](args)
     except config.ConfigError as e:
         print(f"x Config problem: {e}")
         return 2
@@ -165,6 +170,26 @@ def _free(db, remote, cfg, args) -> int:
             print(f"  kept {r['path']}: {why}")
     print(f"Freed {pipeline.human(freed)}." + (f" Kept {kept} (see above)." if kept else ""))
     return 1 if kept else 0
+
+
+def cmd_remove(args) -> int:
+    folder = str(Path(args.folder).expanduser().resolve())
+    if not index.remove_source(_db(), folder):
+        print(f"x Not an osc folder: {folder}")
+        return 2
+    print(f"Removed {folder}. Files already on Telegram stay there; nothing was deleted.")
+    return 0
+
+
+def cmd_uninstall(args) -> int:
+    script = Path(sys.executable).resolve().parent.parent / "uninstall.ps1"
+    if not script.is_file():
+        print("x osc wasn't installed with the one-line installer, so there's nothing to uninstall.")
+        return 2
+    # A running Python can't delete its own folder: hand over to PowerShell in its own window.
+    subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script)],
+                     creationflags=subprocess.CREATE_NEW_CONSOLE)
+    return 0
 
 
 def cmd_status(args) -> int:

@@ -1,6 +1,7 @@
 """Static guards: deletes may only happen in approved functions (docs/plan 05, delete-call guard)."""
 import ast
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -39,3 +40,16 @@ class ExportContract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReleasePins(unittest.TestCase):
+    def test_installer_downloads_match_tools_lock(self):
+        root = SRC.parent
+        lock = {m[1]: (m[2], m[3]) for m in re.finditer(r"^(\w+)\s+(\S+)\s.*?([0-9a-f]{64})\s*$",
+                                                          (root / "tools.lock").read_text(encoding="utf-8"), re.MULTILINE)}
+        install = (root / "release" / "install.ps1").read_text(encoding="utf-8")
+        release = (root / "release" / "release.ps1").read_text(encoding="utf-8")
+        self.assertIn(f"/v{lock['tdl'][0]}/tdl_Windows_64bit.zip", install)
+        self.assertIn(lock["tdl"][1], install)
+        self.assertIn(f"/{lock['python'][0]}/python-{lock['python'][0]}-embed-amd64.zip", release)
+        self.assertIn(lock["python"][1], release)

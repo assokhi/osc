@@ -22,7 +22,7 @@ The app is a window on top of the *same engine* as the CLI (docs 01–03). Nothi
   [A-4], [The window is *Edge in app mode* (`msedge --app=http://127.0.0.1:<port>/…`) showing pages from a stdlib `http.server`.], [Looks like a normal app window; Edge ships with Windows; zero new dependencies. Rejected: tkinter (missing from embeddable Python, dated look), pywebview/Electron (dependencies, size).],
   [A-5], [The app runs the existing `osc` commands as child processes and streams their output lines to the page.], [One copy of the pipeline. `free_local()` stays the only delete (doc 05).],
   [A-6], [tdl is downloaded at install from its official GitHub release and checked against the pinned SHA-256 (`tools.lock`). mpv and ffmpeg join in A2.], [We don't redistribute GPL/AGPL binaries inside our zip; the About page links their licences and sources.],
-  [A-7], [*One* admin prompt at install: firewall rule for the installed `tdl.exe`, Windows Time set to automatic + resync.], [Both bit us in M0. If declined, the app lists them as fixable; Sync still works, Watch refuses without the firewall rule.],
+  [A-7], [*One* admin prompt, from the *Fix* button on the app's Checks screen: firewall rule for the `tdl.exe` osc runs, Windows Time set to automatic + resync.], [Both bit us in M0. Asked in context (the person sees why) and kept in one place (`tools.fix_admin`). If declined: Sync still works, Watch refuses without the firewall rule.],
   [A-8], [The window uses its own Edge profile, so it is its own process; the local server stops when that process exits.], [No background service (NFR-3 spirit). A0: closing the window ends the process cleanly. Rejected: page heartbeats (Edge throttles timers in minimised windows).],
   [A-9], [*Browse…* opens the native Windows folder dialog (from the server); a box also accepts a pasted path.], [A web page can't see full folder paths, so the picker must run on the server side.],
 )
@@ -34,10 +34,9 @@ The app is a window on top of the *same engine* as the CLI (docs 01–03). Nothi
 + Unpacks to `%LOCALAPPDATA%\Programs\osc\app` (replaced on update). Your data stays put: `%APPDATA%\osc` (config, index, logs) and `%USERPROFILE%\.tdl` (Telegram session).
 + Downloads the pinned tdl to `%LOCALAPPDATA%\Programs\osc\tools\` and checks its SHA-256.
 + Adds a Start Menu shortcut *osc* (runs `pythonw.exe -m osc.app`, no console window) and an `osc` command on the user PATH.
-+ Shows *one* admin prompt for the firewall rule and clock sync (A-7).
 + Opens the app.
 
-Running the same line again = update. `osc uninstall` removes the app, shortcut, PATH entry and firewall rule, then asks *separately* before removing the Telegram session and the index.
+Running the same line again = update. `osc uninstall` hands over to `uninstall.ps1` (a running Python can't delete its own folder): it removes the app, shortcut, PATH entry and firewall rule, then asks *separately* before removing settings/history and the Telegram session.
 
 #note[Your own PC today has tdl in `%LOCALAPPDATA%\Programs\tdl`. After installing, the firewall rule must point at the new `tools\tdl.exe`; `osc doctor` checks the rule matches the path osc actually runs.]
 
@@ -55,7 +54,7 @@ Running the same line again = update. `osc uninstall` removes the app, shortcut,
 - Folders (add/remove), last sync time, and counts: waiting · on Telegram · freed · kept local.
 - *Sync now*: live progress lines; errors in plain words with the fix (the CLI's texts).
 - *Free up space*: shows what would be deleted. Disabled with the date during the dry-run period; afterwards it needs typing `FREE`, like the CLI.
-- *Settings*: account (log out), group, dry-run date, checks.
+- *Settings*: group, dry-run date, checks (with *Fix*), and how to log out: Telegram → Settings → Devices → terminate the session (osc deletes nothing itself; only `free_local()` deletes).
 - A2 adds *Movies · Series · Continue*, playing in mpv.
 
 *Accessible:* works with keyboard only, real labels on every control, no meaning by color alone, usable at 200% zoom.

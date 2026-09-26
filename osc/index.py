@@ -40,6 +40,12 @@ def add_source(db, path: str, kind: str) -> None:
         db.execute("insert into sources (path, kind) values (?, ?)", (path, kind))
 
 
+def remove_source(db, path: str) -> bool:
+    """Stop syncing a folder. Its rows stay: what's on Telegram is still recorded."""
+    with db:
+        return db.execute("delete from sources where path = ?", (path,)).rowcount > 0
+
+
 def get_file(db, path: str) -> sqlite3.Row | None:
     return db.execute("select * from files where path = ?", (path,)).fetchone()
 
