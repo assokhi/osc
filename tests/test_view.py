@@ -32,6 +32,7 @@ class ViewTest(UploadCase):
         login.mkdir()
         (login / "default").write_bytes(b"session")
         for patcher in (mock.patch.object(app.tools, "TDL_DATA", login),
+                        mock.patch.object(app.tools, "tdl_exe", return_value="tdl.exe"),  # CI has no tdl installed
                         mock.patch.object(app.tools, "firewall_blocks", return_value=True)):
             patcher.start()
             self.addCleanup(patcher.stop)
