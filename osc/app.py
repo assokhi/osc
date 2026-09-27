@@ -214,9 +214,12 @@ class App:
         page = _int(q.get("page"), 1)
         db = self._db()
         rows, total = index.docs(db, folder, search, page)
+        subs = [] if search else index.subfolders(db, folder)
+        info = {f: index.folder_info(db, f) for f in subs}
         return {"folder": folder, "search": search, "page": page, "pages": max(1, -(-total // index.PAGE)),
-                "total": total, "subfolders": [] if search else index.subfolders(db, folder),
-                "items": [_item(r) for r in rows]}
+                "total": total, "subfolders": subs, "items": [_item(r) for r in rows],
+                "folder_info": {f: {"files": i["n"], "size": pipeline.human(i["bytes"]), "date": i["date"]}
+                                for f, i in info.items()}}
 
     def folder_count(self, q) -> dict:
         folder = pipeline.clean_folder(str(q.get("folder", "")))
@@ -375,6 +378,40 @@ class App:
             for ext in ("jpg", "json"):
                 tools.remove_own(self.posters / f"{r['msg_id']}.{ext}")
         return {"deleted": len(rows)}
+
+    def move(self, body) -> dict:
+        """Move listed documents to another folder, or listed movies to another category, by editing their
+        captions on Telegram. Only catalog items, and folder/category names pass the same cleaning as uploads."""
+        db = self._db()
+        ids = body.get("ids")
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            raise ValueError("Choose what to move.")
+        rows = [r for r in (index.get(db, i) for i in dict.fromkeys(ids)) if r is not None]
+        if len(rows) != len(set(ids)):
+            raise ValueError("Some of these aren't in the list any more. Press Refresh.")
+        if "folder" in body:
+            if any(r["kind"] != "doc" for r in rows):
+                raise ValueError("Only documents go into folders.")
+            folder = pipeline.clean_folder(str(body["folder"]))
+            caps = {r["msg_id"]: pipeline.caption("doc", r["name"], folder) for r in rows}
+        elif "category" in body:
+            if any(r["kind"] != "movie" for r in rows):
+                raise ValueError("Only movies have categories.")
+            cat = pipeline.clean_category(body["category"])
+            caps = {r["msg_id"]: pipeline.caption("movie", r["name"], title=r["title"] or r["name"], year=r["year"],
+                                                  tags=(cat,) if cat else ()) for r in rows}
+        else:
+            raise ValueError("Choose where to move them.")
+        chat, moved = config.load()["tg_chat"], 0
+        try:
+            for mid, cap in caps.items():
+                tools.edit_caption(chat, mid, cap)
+                moved += 1
+        finally:
+            if moved:  # the catalog follows the captions, even after a partial move
+                with contextlib.suppress(tools.ToolError):  # else the next refresh catches up
+                    self.refresh({"force": 1})
+        return {"moved": moved}
 
     def _viewable(self, mid) -> tuple:
         row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
@@ -555,7 +592,7 @@ GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.a
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
-        "/api/delete": App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
+        "/api/move": App.move, "/api/delete":App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
         "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start,
         "/api/reveal": App.reveal}
 

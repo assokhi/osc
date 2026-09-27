@@ -56,9 +56,11 @@ aside { background: var(--side); border-right: 1px solid var(--line); display: f
 .nav:hover { background: var(--hover); }
 .nav[aria-current="page"] { background: var(--sel); font-weight: 600; }
 .nav .i { color: var(--accent); }
-.nav.sub { padding-left: 30px; }
-.nav.sub .i { color: var(--text2); }
 .nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand .bn { flex: 1; } #sidebtn .i { transform: rotate(180deg); }
+.shell.mini { grid-template-columns: 60px 1fr; } .mini aside { padding: 14px 8px; }
+.mini .brand { flex-direction: column; padding: 4px 0 12px; } .mini #sidebtn .i { transform: none; }
+.mini .brand .bn, .mini .sect, .mini .nav span, .mini #conn { display: none; } .mini .nav { justify-content: center; } .mini .foot { justify-content: center; }
 .foot { margin-top: auto; display: flex; align-items: center; gap: 6px; }
 .foot .status { flex: 1; min-width: 0; }
 .status { padding: 10px 8px 2px; font-size: 12.5px; color: var(--text2); display: flex; gap: 7px; align-items: center; }
@@ -425,27 +427,32 @@ function themeButton() {
 }
 
 function shell() {
-  $("root").innerHTML = `<div class="shell"><aside aria-label="Library">
+  let mini = false;
+  try { mini = localStorage.getItem("osc-side") === "mini"; } catch (e) {}
+  $("root").innerHTML = `<div class="shell${mini ? " mini" : ""}"><aside aria-label="Library">
       <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
-        <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg>osc</div>
+        <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg><span class="bn">osc</span>
+        <button class="btn icon small" id="sidebtn" aria-label="Collapse sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
       <div class="sect">Library</div><div id="navlist"></div><div class="foot"><div id="conn" class="status">Checking connection…</div>
         <button class="btn icon small" id="themebtn" aria-label="Switch light or dark" title="Light or dark"></button></div>
     </aside><div class="main"><div class="toolbar" id="toolbar"></div><div id="banner"></div><div class="content" id="content"></div><div id="pager"></div></div></div>`;
+  $("sidebtn").onclick = () => {
+    const m = document.querySelector(".shell").classList.toggle("mini");
+    $("sidebtn").setAttribute("aria-expanded", !m);
+    try { localStorage.setItem("osc-side", m ? "mini" : "full"); } catch (e) {}
+  };
 }
 
 function sidebar() {
   const cur = (n, f) => V.name === n && (f === undefined || (!V.q && V.folder === f)) ? ' aria-current="page"' : "";
   $("navlist").innerHTML = `
-    <button class="nav" data-go="docs|"${cur("docs", "")}>${icon("doc")}<span>Documents</span></button>
-    ${topFolders.map(f => `<button class="nav sub" data-go="docs|${esc(f)}"${cur("docs", f)}>${icon("folder")}<span>${esc(f)}</span></button>`).join("")}
-    <button class="nav" data-go="movies|"${V.name === "movies" && V.cat == null && !V.q ? ' aria-current="page"' : ""}>${icon("film")}<span>Movies</span></button>
-    ${topCats.map(c => `<button class="nav sub" data-cat="${esc(c.name)}"${V.name === "movies" && V.cat === c.name ? ' aria-current="page"' : ""}>${icon("film")}<span>${esc(c.name)}</span></button>`).join("")}
-    <div class="sect">osc</div><button class="nav" data-go="settings|"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
+    <button class="nav" data-go="docs|" title="Documents"${V.name === "docs" ? ' aria-current="page"' : ""}>${icon("doc")}<span>Documents</span></button>
+    <button class="nav" data-go="movies|" title="Movies"${V.name === "movies" ? ' aria-current="page"' : ""}>${icon("film")}<span>Movies</span></button>
+    <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
   $("navlist").querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
     const [name, folder] = b.dataset.go.split("|");
     go({name, folder, q: "", page: 1, cat: null});
   });
-  $("navlist").querySelectorAll("[data-cat]").forEach(b => b.onclick = () => go({name: "movies", q: "", cat: b.dataset.cat}));
 }
 
 function toolbar() {
@@ -464,7 +471,7 @@ function toolbar() {
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>
       <button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
     ${V.name === "docs" && !selecting ? `<button class="btn" id="newf">${icon("folder")}New folder</button>` : ""}
-    ${V.name !== "settings" ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : `${icon("trash")}Delete…`}</button>` : ""}
+    ${V.name !== "settings" ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
     if (b.dataset.f === "__movies") return go({name: "movies", cat: null, q: ""});
@@ -535,7 +542,7 @@ async function docsView() {
   c.innerHTML = `<table class="list"><thead><tr><th class="sel"${box}>${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
     <th scope="col">Size</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="hide-s">Added</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${d.subfolders.map(f => `<tr class="folder"><td class="sel"${box}></td><td class="nm"><span class="name" role="button" tabindex="0" data-open="${esc(f)}" title="${esc(f)}">${icon("folder")}<span>${esc(f.split("/").pop())}</span></span></td>
-      <td class="num">—</td><td class="num hide-s">Folder</td><td class="hide-s"></td>
+      <td class="num">${esc(d.folder_info[f].size)}</td><td class="num hide-s">${plural(d.folder_info[f].files, "file")}</td><td class="num hide-s">${esc(when(d.folder_info[f].date))}</td>
       <td class="act">${selecting ? `<button class="btn small keep danger" data-delf="${esc(f)}" aria-label="Delete folder ${esc(f)}">${icon("trash")}Delete folder</button>` : ""}</td></tr>`).join("")}
     ${d.items.map(i => `<tr class="${sel.has(i.id) ? "picked" : ""}"><td class="sel"${box}><input type="checkbox" data-pick="${i.id}" data-name="${esc(i.name)}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.name)}"></td><td class="nm"><span class="name" title="${esc(i.name)}"${selecting ? "" : ` role="button" tabindex="0" data-item="${i.id}"`}>${icon("doc")}<span>${esc(i.name)}</span></span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
       <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
@@ -731,10 +738,45 @@ function selbar() {
   const bar = $("selbar");
   if (!bar) return;
   const noun = V.name === "movies" ? "movie" : "file";
-  bar.innerHTML = selecting ? `<div class="selbar" role="status"><span>${sel.size ? `${plural(sel.size, noun)} selected` : `Select the ${noun}s to delete`}</span>
-    <div class="spacer"></div><button class="btn small danger" id="seldel" ${sel.size ? "" : "disabled"}>${icon("trash")}Delete ${sel.size || ""}</button></div>` : "";
+  bar.innerHTML = selecting ? `<div class="selbar" role="status"><span>${sel.size ? `${plural(sel.size, noun)} selected` : `Select ${noun}s to move or delete`}</span>
+    <div class="spacer"></div><button class="btn small" id="selmove" ${sel.size ? "" : "disabled"}>${icon("folder_open")}Move to…</button>
+    <button class="btn small danger" id="seldel" ${sel.size ? "" : "disabled"}>${icon("trash")}Delete ${sel.size || ""}</button></div>` : "";
   if (!selecting) return;
   $("seldel").onclick = () => confirmDelete({ids: [...sel.keys()]}, [...sel.values()], noun);
+  $("selmove").onclick = () => moveSheet([...sel.keys()], noun);
+}
+
+async function moveSheet(ids, noun) {
+  const movies = noun === "movie";
+  const opts = movies ? topCats.map(c => c.name) : (await api("/api/folders?all=1").catch(() => ({folders: topFolders}))).folders;
+  const scrim = document.createElement("div");
+  scrim.className = "scrim";
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mt" style="width:min(460px,94vw)">
+    <header><span class="hi">${icon("folder_open")}</span><div><h2 id="mt">Move ${plural(ids.length, noun)}</h2>
+      <p>Pick ${movies ? "a category" : "a folder"} or type a new name${movies ? "" : " (use / for a folder inside another)"}.</p></div></header>
+    <div class="body"><label class="fld"><span>${movies ? "Category" : "Folder"}</span><input class="f" id="mto" list="mlist" autocomplete="off"
+      placeholder="${movies ? "Empty: Other" : "Empty: top level of Documents"}"></label>
+      <datalist id="mlist">${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
+      <p class="muted" style="margin:10px 0 0;font-size:12.5px">Only the name on Telegram changes; nothing is uploaded again.</p></div>
+    <footer><div class="spacer"></div><button class="btn" id="mno">Cancel</button><button class="btn primary" id="myes">Move</button></footer></div>`;
+  document.body.appendChild(scrim);
+  const close = () => scrim.remove();
+  $("mno").onclick = close;
+  scrim.onkeydown = e => { if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.id === "mto") $("myes").click(); };
+  scrim.onclick = e => { if (e.target === scrim) close(); };
+  $("myes").onclick = async () => {
+    $("myes").disabled = true; $("mno").disabled = true; $("myes").innerHTML = '<span class="spin"></span>Moving';
+    const to = $("mto").value.trim();
+    try {
+      const r = await api("/api/move", {ids, [movies ? "category" : "folder"]: to});
+      close(); sel.clear(); selecting = false;
+      toast(`✓ Moved ${plural(r.moved, noun)} to ${to || (movies ? "Other" : "Documents")}`);
+    } catch (e) { close(); alert(`Couldn't move everything: ${e.message}`); }
+    topFolders = (await api("/api/folders").catch(() => ({folders: topFolders}))).folders;
+    topCats = (await api("/api/movies").catch(() => ({categories: topCats}))).categories;
+    go(V);
+  };
+  $("mto").focus();
 }
 
 async function deleteFolder(folder) {

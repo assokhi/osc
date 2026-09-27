@@ -1,5 +1,5 @@
-// tdl-osc: the one thing tdl can't do for osc. Run by tdl as `tdl osc delete <chat id> <message id>...`,
-// so it uses the existing tdl login: no bot, no extra setup (docs/plan 09).
+// tdl-osc: the two things tdl can't do for osc. Run by tdl as `tdl osc delete <chat id> <message id>...` or
+// `tdl osc edit <chat id> <message id> <caption>`, so it uses the existing tdl login: no bot, no extra setup.
 package main
 
 import (
@@ -17,12 +17,15 @@ import (
 func main() {
 	extension.New(extension.Options{})(func(ctx context.Context, e *extension.Extension) error {
 		args := os.Args[1:]
-		if len(args) < 3 || args[0] != "delete" {
-			return errors.New("usage: tdl osc delete <chat id> <message id>...")
+		if len(args) < 3 || (args[0] != "delete" && !(args[0] == "edit" && len(args) == 4)) {
+			return errors.New("usage: tdl osc delete <chat id> <message id>... | tdl osc edit <chat id> <message id> <caption>")
 		}
 		chat, err := strconv.ParseInt(args[1], 10, 64)
 		if err != nil {
 			return fmt.Errorf("chat id: %w", err)
+		}
+		if args[0] == "edit" {
+			return edit(ctx, e.Client().API(), chat, args[2], args[3])
 		}
 		ids := make([]int, 0, len(args)-2)
 		for _, a := range args[2:] {
@@ -46,6 +49,25 @@ func main() {
 		fmt.Printf("deleted %d\n", len(ids))
 		return nil
 	})
+}
+
+// edit replaces one message's caption (the file stays; osc keeps folders and categories in captions).
+func edit(ctx context.Context, api *tg.Client, chat int64, msg, caption string) error {
+	id, err := strconv.Atoi(msg)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("message id %q: not a positive number", msg)
+	}
+	ch, err := findChannel(ctx, api, chat)
+	if err != nil {
+		return err
+	}
+	_, err = api.MessagesEditMessage(ctx, &tg.MessagesEditMessageRequest{
+		Peer: &tg.InputPeerChannel{ChannelID: ch.ChannelID, AccessHash: ch.AccessHash}, ID: id, Message: caption})
+	if err != nil && !tg.IsMessageNotModified(err) { // same caption again: nothing to do
+		return fmt.Errorf("edit: %w", err)
+	}
+	fmt.Println("edited 1")
+	return nil
 }
 
 // findChannel returns the group as an InputChannel; its access hash comes from the dialog list.

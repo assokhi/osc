@@ -420,6 +420,12 @@ def delete_messages(chat: str, ids: list[int]) -> None:
         _run_tdl(["osc", "delete", str(chat), *map(str, ids)], 60)
 
 
+def edit_caption(chat: str, msg_id: int, caption: str) -> None:
+    """Replace one message's caption (a move: folders and categories live in captions). The file stays.
+    The ONLY place osc edits anything on Telegram; the app passes only ids from its own catalog."""
+    _run_tdl(["osc", "edit", str(chat), str(msg_id), caption], 60)
+
+
 # --- movies (docs/plan 09, G-7) ----------------------------------------------------------------------------------
 INSTALLED_MPV = INSTALLED_TDL.parent / "mpv" / "mpv.exe"
 

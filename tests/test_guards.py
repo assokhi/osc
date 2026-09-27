@@ -76,3 +76,18 @@ class TelegramDeleteGuard(unittest.TestCase):
                         callers.append((f.name, fn.name))
         self.assertEqual(set(builders), {("tools.py", "delete_messages")})
         self.assertEqual(set(callers), {("app.py", "delete")})
+
+    def test_telegram_edits_have_one_door(self):
+        """Only tools.edit_caption runs `tdl osc edit`, and only App.move calls it."""
+        builders, callers = [], []
+        for f in SRC.glob("*.py"):
+            for fn in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if not isinstance(fn, ast.FunctionDef):
+                    continue
+                for node in ast.walk(fn):
+                    if isinstance(node, ast.List) and [getattr(e, "value", None) for e in node.elts[:2]] == ["osc", "edit"]:
+                        builders.append((f.name, fn.name))
+                    if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "edit_caption":
+                        callers.append((f.name, fn.name))
+        self.assertEqual(set(builders), {("tools.py", "edit_caption")})
+        self.assertEqual(set(callers), {("app.py", "move")})

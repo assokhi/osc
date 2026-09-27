@@ -113,5 +113,11 @@ elif args[:2] == ["osc", "delete"]:  # osc's tdl extension
     state["messages"] = [m for m in state["messages"] if m["id"] not in gone]
     save(state)
     print(f"deleted {len(gone)}")
+elif args[:2] == ["osc", "edit"]:
+    state = load()
+    msg = next(m for m in state["messages"] if m["id"] == int(args[3]))
+    msg["text"] = args[4]
+    save(state)
+    print("edited 1")
 else:
     sys.exit(f"tdl_fake: unsupported command {args}")

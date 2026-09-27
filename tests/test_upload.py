@@ -210,6 +210,29 @@ class DeleteTest(UploadCase):
     def test_upload_suggests_every_folder(self):
         self.assertEqual(self.a.folders({"all": "1"})["folders"], ["Tax", "Taxes", "Taxes/2025"])
 
+    def test_folder_rows_sum_their_files(self):
+        info = self.a.docs({})["folder_info"]
+        self.assertEqual((info["Taxes"]["files"], info["Tax"]["files"]), (2, 1), "subfolders count, lookalikes don't")
+        self.assertTrue(info["Taxes"]["size"] and info["Taxes"]["date"])
+
+    def test_move_edits_captions_only(self):
+        c = self.ids(["c.pdf"])
+        self.assertEqual(self.a.move({"ids": c, "folder": "New/../Sub"}), {"moved": 1})
+        self.assertIn("New/Sub/c.pdf", [m["text"] for m in self.remote()], "cleaned like an upload folder")
+        self.assertEqual([i["name"] for i in self.a.docs({"folder": "New/Sub"})["items"]], ["c.pdf"])
+        self.assertEqual(len(self.remote()), 4, "nothing uploaded or deleted")
+        movie = self.make("Tom.And.Jerry.2006.mkv", b"t")
+        pipeline.upload(self.cfg, app._job({"path": str(movie), "kind": "movie"}, False))
+        self.a.refresh({"force": 1})
+        tom = [m["id"] for m in self.a.movies({})["items"]]
+        self.a.move({"ids": tom, "category": "Cartoon"})
+        self.assertEqual(self.a.movies({})["categories"], [{"name": "Cartoon", "count": 1}])
+        self.assertEqual(self.a.movies({})["items"][0]["title"], "Tom And Jerry", "title and year survive a move")
+        for bad in ({"ids": tom, "folder": "X"}, {"ids": c, "category": "X"}, {"ids": [999], "folder": "X"},
+                    {"ids": c}, {"ids": []}):
+            with self.assertRaises(ValueError):
+                self.a.move(bad)
+
     def test_folder_delete_takes_subfolders_but_not_lookalikes(self):
         self.assertEqual(self.a.delete({"folder": "Taxes"}), {"deleted": 2})
         self.assertEqual(sorted(m["text"] for m in self.remote()), ["/top.pdf", "Tax/c.pdf"])

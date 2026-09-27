@@ -72,6 +72,12 @@ def subfolders(db, folder: str) -> list[str]:
     return sorted(out, key=str.lower)
 
 
+def folder_info(db, folder: str) -> dict:
+    """A folder row's summary, subfolders included: {'n': files, 'bytes': total size, 'date': newest}."""
+    rows = in_folder(db, folder)
+    return {"n": len(rows), "bytes": sum(r["size"] or 0 for r in rows), "date": max((r["date"] or 0 for r in rows), default=0)}
+
+
 def all_folders(db, _folder="") -> list[str]:
     """Every documents folder path, parents included ('A/B' also gives 'A')."""
     paths = {f[:i] for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder != ''")
