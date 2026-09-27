@@ -37,16 +37,24 @@ Expand-Archive $cache "$stage\python"
 # Where the bundled Python looks for code: its stdlib, itself, and ..\app (the osc package).
 Set-Content "$stage\python\python314._pth" "python314.zip`r`n.`r`n..\app" -Encoding ascii
 robocopy "$Repo\osc" "$stage\app\osc" /E /XD __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
-# osc's tdl extension (delete on Telegram), built from ext\tdl-osc against the pinned tdl version.
+# osc's tdl extension (delete and edit on Telegram). Smart App Control judges every new unsigned binary afresh and
+# has refused fresh builds of unchanged code, so each release rebuilds the exact binary it already allows: ext\tdl-osc
+# at the commit pinned in tools.lock (Go stamps the commit into the binary), checked against the pinned SHA-256.
+# Changing ext\tdl-osc: commit, then pin that commit and its new hash (one new binary for Windows to judge).
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is needed to build ext\tdl-osc (winget install GoLang.Go): nothing built.' }
+$pin = (Select-String -Path "$Repo\tools.lock" -Pattern '^ext\s+(\S+)\s.*\s([0-9a-f]{64})\s*$').Matches[0].Groups
+$wt = Join-Path $env:TEMP ('osc-ext-' + [guid]::NewGuid())
 New-Item -ItemType Directory "$stage\extension" | Out-Null
-Push-Location "$Repo\ext\tdl-osc"
+git -C $Repo worktree add --detach -q $wt $pin[1].Value
+if ($LASTEXITCODE) { throw "Checking out ext commit $($pin[1].Value) failed: nothing built." }
+Push-Location "$wt\ext\tdl-osc"
 try {
-    # -buildvcs=false: no commit stamp, so the binary changes only when ext\tdl-osc changes. Smart App Control
-    # judges each new unsigned binary afresh (it once blocked a rebuild of unchanged code), so fewer new ones is safer.
-    go build -trimpath -buildvcs=false -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
+    go build -trimpath -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
     if ($LASTEXITCODE) { throw 'Building ext\tdl-osc failed: nothing built.' }
-} finally { Pop-Location }
+} finally { Pop-Location; git -C $Repo worktree remove --force $wt }
+if ((Get-FileHash "$stage\extension\tdl-osc.exe").Hash -ne $pin[2].Value.ToUpper()) {
+    throw "ext\tdl-osc built differently from the pinned binary (another Go version?): nothing built. See tools.lock."
+}
 Copy-Item "$PSScriptRoot\osc.cmd", "$PSScriptRoot\uninstall.ps1" $stage
 Set-Content "$stage\VERSION" $version -Encoding ascii
 
