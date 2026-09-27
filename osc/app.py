@@ -652,7 +652,9 @@ class App:
         if self.player is proc:
             self.player_msg = None
             # mpv deletes its resume point when a file plays to the end (and writes one on any other quit), so a
-            # clean exit with none left, after more than a glance, means finished
+            # clean exit with none left, after more than a glance, means finished (checked on a real stream: a quit
+            # 2 s into playback keeps start=2.04). ponytail: a stream still loading after 30 s and then closed also
+            # leaves none, so it would count as watched; ask mpv for time-pos over its IPC pipe if that ever bites.
             if proc.returncode == 0 and time.time() - started >= 30 and tools.resume_point(self.watch_later, url) is None:
                 self._mark_watched(row["msg_id"])
                 nxt = self._next_episode(row) if row["kind"] == "series" else None
