@@ -178,6 +178,28 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .folder-tile .fname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-tile .fname .i { fill: #fff; flex: none; }
 .folder-tile .t b { font-weight: 500; color: var(--text2); }
+.showhead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.showhead h2 { font: 600 24px var(--display); margin: 0; } .showhead .count { color: var(--text2); font-size: 13px; }
+.tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; }
+.tabs button { border: 1px solid var(--line); background: none; color: var(--text2); font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 16px; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: var(--text); color: var(--win); border-color: var(--text); font-weight: 600; }
+.stitle { font: 600 15px var(--display); color: var(--text2); margin: 0 0 12px; }
+.selall { margin: 0 0 10px; }
+.eps { display: flex; flex-direction: column; gap: 6px; }
+.ep { display: flex; gap: 14px; align-items: center; width: 100%; border: 0; background: none; color: inherit; text-align: left; font: inherit; padding: 8px; border-radius: 10px; cursor: pointer; }
+.ep:hover, .ep:focus-visible { background: var(--hover); outline: none; }
+.ep .pic { position: relative; flex: none; width: 176px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--tile); }
+.ep .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ep .ph { position: absolute; inset: 0; }
+.ep .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .18s; }
+.ep:hover .playicon, .ep:focus-visible .playicon { opacity: 1; }
+.ep .pick { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; accent-color: var(--accent); }
+.ep.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
+.ep .grow { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.ep .eh { display: flex; align-items: center; gap: 10px; font-size: 14.5px; }
+.ep .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--green); } .wd .i { width: 15px; height: 15px; }
+.badge2 { background: #e50914; color: #fff; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px; letter-spacing: .04em; }
 .card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
 .card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
 @media (prefers-reduced-motion: reduce) { .card .pic, .card .playicon { transition: none; } }
@@ -280,7 +302,9 @@ const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "nu
 let sel = new Map();  // selected ids -> names
 let selecting = false;  // Delete… pressed: tick boxes shown
 let topCats = [];  // movie categories: [{name, count}]
-let S = {}, V = {name: "docs", folder: "", q: "", page: 1, cat: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
+const KICON = {doc: "description", movie: "movie", series: "video_library"};
+let allShows = [];
+let S = {}, V = {name: "docs", folder: "", q: "", page: 1, cat: null, show: null, season: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
@@ -408,7 +432,8 @@ async function boot() {
   try { S = await api("/api/state"); } catch (e) { return fail(e, boot); }
   if (!S.config) return stepChecks();
   const [h, ...f] = decodeURIComponent(location.hash.slice(1)).split("/");  // #movies, #movies/Cartoon, #docs/Taxes/2025
-  if (["docs", "movies", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "", cat: h === "movies" && f.length ? f.join("/") : null};
+  if (["docs", "movies", "series", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "",
+    cat: h === "movies" && f.length ? f.join("/") : null, show: h === "series" && f.length ? f.join("/") : null};
   shell(); go(V); refreshFromTelegram(); connection(); pollUploads();
   $("themebtn").onclick = () => { setTheme(isDark() ? "light" : "dark"); if (V.name === "settings") settingsView(); };
   themeButton();
@@ -454,17 +479,19 @@ function sidebar() {
   $("navlist").innerHTML = `
     <button class="nav" data-go="docs|" title="Documents"${V.name === "docs" ? ' aria-current="page"' : ""}>${icon("doc")}<span>Documents</span></button>
     <button class="nav" data-go="movies|" title="Movies"${V.name === "movies" ? ' aria-current="page"' : ""}>${icon("film")}<span>Movies</span></button>
+    <button class="nav" data-go="series|" title="Series"${V.name === "series" ? ' aria-current="page"' : ""}>${icon("video_library")}<span>Series</span></button>
     <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
   $("navlist").querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
     const [name, folder] = b.dataset.go.split("|");
-    go({name, folder, q: "", page: 1, cat: null});
+    go({name, folder, q: "", page: 1, cat: null, show: null});
   });
 }
 
 function toolbar() {
   const crumbs = V.name === "docs" ? [["Documents", ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
     : V.name === "movies" && V.cat != null ? [["Movies", "__movies"], [V.cat || "Other", ""]]
-    : [[{movies: "Movies", settings: "Settings"}[V.name], ""]];
+    : V.name === "series" && V.show != null ? [["Series", "__series"], [V.show, ""]]
+    : [[{movies: "Movies", series: "Series", settings: "Settings"}[V.name], ""]];
   const job = ups.jobs, active = job.filter(j => !["done", "failed", "cancelled"].includes(j.state)), finished = job.length - active.length;
   const overall = job.length ? Math.round(job.reduce((s, j) => s + (active.includes(j) ? j.pct : 100), 0) / job.length) : 0;
   $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
@@ -473,14 +500,15 @@ function toolbar() {
     ${updating ? '<span class="muted" style="font-size:12.5px"><span class="spin"></span>Updating from Telegram</span>' : ""}
     ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${overall}"></span>
       Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · ${overall}%` : `${icon("up")} Uploads done`}</button>` : ""}
-    ${V.name !== "settings" ? `<label class="search">${icon("search")}<span class="sr">Search ${V.name === "movies" ? "movies" : "documents"}</span>
+    ${V.name !== "settings" ? `<label class="search">${icon("search")}<span class="sr">Search ${{movies: "movies", series: "series"}[V.name] || "documents"}</span>
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>
       <button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
     ${V.name === "docs" && !selecting ? `<button class="btn" id="newf">${icon("folder")}New folder</button>` : ""}
-    ${V.name !== "settings" ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
+    ${V.name !== "settings" && !(V.name === "series" && (V.show == null || V.q)) ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
     if (b.dataset.f === "__movies") return go({name: "movies", cat: null, q: ""});
+    if (b.dataset.f === "__series") return go({name: "series", show: null, q: ""});
     if (V.name === "docs") go({...V, folder: b.dataset.f, q: "", page: 1});
   });
   const q = $("q");
@@ -497,14 +525,14 @@ function toolbar() {
 
 async function go(v, keepFocus) {
   if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
-      || (v.cat !== undefined && v.cat !== V.cat)) { sel.clear(); selecting = false; }
+      || (v.cat !== undefined && v.cat !== V.cat) || (v.show !== undefined && v.show !== V.show)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
-  $("content").classList.toggle("cinema", V.name === "movies");
+  $("content").classList.toggle("cinema", V.name === "movies" || V.name === "series");
   clearTimeout(movieTimer);
   sidebar(); toolbar();
   if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $("pager").innerHTML = "";
-  ({docs: docsView, movies: moviesView, settings: settingsView})[V.name]();
+  ({docs: docsView, movies: moviesView, series: seriesView, settings: settingsView})[V.name]();
 }
 
 async function refreshFromTelegram(force) {
@@ -743,20 +771,150 @@ async function playMovie(m) {
     await api("/api/play", {id: m.id});
     toast("Playing in the mpv window. Close it to come back; osc remembers where you stopped.", 7000);
   } catch (e) { alert(e.message); }
-  if (V.name === "movies") moviesView();
+  if (V.name === "movies") moviesView(); else if (V.name === "series") seriesView();
 }
+
+// ------------------------------------------------------------------ series --
+function showTile(s) {
+  return `<button class="card folder-tile" data-show="${esc(s.name)}" aria-label="Open ${esc(s.name)}, ${plural(s.count, "episode")}">
+    <div class="pic">${s.cover ? `<img src="${posterSrc({id: s.cover})}" alt="" loading="lazy">` : `<div class="ph" style="${art(s.name)}"></div>`}
+      ${s.playing ? '<span class="badge">NOW PLAYING</span>' : ""}
+      <div class="fshade"></div><div class="fname">${icon("video_library")}<span>${esc(s.name)}</span></div></div>
+    <div class="t"><b>${plural(s.count, "episode")}${s.seasons > 1 ? ` · ${s.seasons} seasons` : ""}</b><span class="muted">${esc(s.size)}</span></div>
+    ${s.next ? `<div class="sub">${esc(s.next.label)}</div>` : ""}</button>`;
+}
+
+function epRow(e) {
+  const facts = [e.duration ? fmtLen(e.duration) : "", e.resume ? `stopped at ${fmtTime(e.resume)}` : "", e.size].filter(Boolean);
+  return `<button class="ep${sel.has(e.id) ? " picked" : ""}" data-ep="${e.id}" aria-label="${selecting ? "Select" : e.resume ? "Resume" : "Play"} episode ${e.episode}${e.watched ? ", watched" : ""}">
+    <div class="pic">${e.poster ? `<img src="${posterSrc(e)}" alt="" loading="lazy">` : `<div class="ph" style="${art(e.title + e.episode)}"></div>`}
+      ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(e.id) ? "checked" : ""}>` : `<div class="playicon"><span>${PLAY}</span></div>`}
+      ${pctOf(e) ? `<div class="bar2"><i style="width:${pctOf(e)}%"></i></div>` : ""}</div>
+    <div class="grow"><div class="eh"><b>Episode ${e.episode}</b>${e.watched ? `<span class="wd">${icon("check_circle")}Watched</span>` : ""}
+      ${e.playing ? '<span class="badge2">PLAYING</span>' : e.missing ? '<span class="badge2">INCOMPLETE</span>' : ""}</div>
+      <div class="muted nm" title="${esc(e.name)}">${esc(e.name)}</div><div class="muted">${esc(facts.join(" · "))}</div></div></button>`;
+}
+
+async function seriesView() {
+  const c = $("content");
+  const inShow = V.show != null && !V.q;  // one show's page; else the shows (or search results)
+  let d;
+  try { d = await api("/api/series?" + qs(inShow ? {show: V.show} : V.q ? {q: V.q} : {})); }
+  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load series</h2><p>${esc(e.message)}</p></div>`; }
+  if (V.name !== "series") return;
+  if (d.posters_missing && !d.posters_running) api("/api/posters", {}).catch(() => 0);
+  upNext(d.up_next);
+  const key = JSON.stringify(["series", V.show, V.q, V.season]), y = key === movieKey ? c.scrollTop : 0;
+  movieKey = key;
+  $("pager").innerHTML = "";
+  if (!inShow) {
+    c.innerHTML = !d.shows.length ? (V.q ? `<div class="empty">${icon("search")}<h2>No shows match “${esc(V.q)}”</h2></div>`
+        : `<div class="empty">${icon("video_library")}<h2>No series yet</h2><p>Upload episodes and choose Series. Names like Show.S01E02.mkv fill in the show, season and episode.</p>
+           <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`)
+      : `<section class="shelf cinema-top"><header><h2>${V.q ? `Results for “${esc(V.q)}”` : "Shows"}</h2><span class="count">${d.shows.length}</span></header>
+         <div class="grid">${d.shows.map(showTile).join("")}</div></section>`;
+    if ($("emptyup")) $("emptyup").onclick = startUpload;
+    c.scrollTop = y;
+    c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({show: b.dataset.show, season: null, q: ""}));
+    if (d.shows.some(s => s.playing) || d.posters_running) movieTimer = setTimeout(() => { if (V.name === "series") seriesView(); }, 3000);
+    return;
+  }
+  if (!d.episodes.length) {
+    c.innerHTML = `<div class="empty">${icon("video_library")}<h2>No episodes of ${esc(V.show)}</h2><p>They may have been deleted or renamed. Go back to Series.</p></div>`;
+    return;
+  }
+  shelf = d.episodes;
+  const cont = d.continue && d.episodes.find(e => e.id === d.continue.id);
+  const season = d.seasons.includes(V.season) ? V.season : cont ? cont.season : d.seasons[0];
+  const list = d.episodes.filter(e => e.season === season);
+  c.innerHTML = `<div class="cinema-top shelf"><div class="showhead"><h2>${esc(V.show)}</h2>
+      <span class="count">${plural(d.episodes.length, "episode")}</span><div class="spacer"></div>
+      ${cont && !selecting ? `<button class="btn primary" id="cont">${icon("play_arrow")}${esc(d.continue.label)}</button>` : ""}</div>
+    ${d.seasons.length > 1 ? `<div class="tabs" role="tablist" aria-label="Seasons">${d.seasons.map(n =>
+      `<button role="tab" aria-selected="${n === season}" data-season="${n}">Season ${n}</button>`).join("")}</div>` : `<h3 class="stitle">Season ${season}</h3>`}
+    ${selecting ? `<label class="chk selall"><input type="checkbox" id="all" ${list.every(e => sel.has(e.id)) ? "checked" : ""}> Select all of season ${season}</label>` : ""}
+    <div class="eps">${list.map(epRow).join("")}</div></div>`;
+  c.scrollTop = y;
+  if ($("cont")) $("cont").onclick = () => playMovie(cont);
+  c.querySelectorAll("[data-season]").forEach(b => b.onclick = () => go({season: +b.dataset.season}));
+  const pick = (e, on) => { if (on) sel.set(e.id, `${e.title} ${e.label}`); else sel.delete(e.id); };
+  c.querySelectorAll("[data-ep]").forEach(b => b.onclick = () => {
+    const e = shelf.find(x => x.id === +b.dataset.ep);
+    if (!selecting) return playMovie(e);
+    pick(e, !sel.has(e.id));
+    b.classList.toggle("picked", sel.has(e.id)); b.querySelector(".pick").checked = sel.has(e.id);
+    if ($("all")) $("all").checked = list.every(x => sel.has(x.id));
+    selbar();
+  });
+  if ($("all")) $("all").onchange = () => { list.forEach(e => pick(e, $("all").checked)); seriesView(); };
+  $("pager").innerHTML = '<div id="selbar"></div>';
+  selbar();
+  if (shelf.some(e => e.playing) || d.posters_running) movieTimer = setTimeout(() => { if (V.name === "series") seriesView(); }, 3000);
+}
+
+function upNext(u) {
+  if (!u || $("upnext")) return;
+  const scrim = document.createElement("div");
+  scrim.className = "scrim"; scrim.id = "upnext";
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ut" style="width:min(440px,94vw)">
+    <header><span class="hi">${icon("video_library")}</span><div><h2 id="ut">Play ${esc(u.label)}?</h2>
+      <p>You finished ${esc(u.show)} ${esc(u.finished)}.</p></div></header>
+    <footer><div class="spacer"></div><button class="btn" id="uno">Not now</button>
+      <button class="btn primary" id="uyes">${icon("play_arrow")}Play ${esc(u.label)}</button></footer></div>`;
+  document.body.appendChild(scrim);
+  const done = play => { scrim.remove(); api("/api/upnext/clear", {}).catch(() => 0); if (play) playMovie({id: u.id, title: `${u.show} ${u.label}`}); };
+  $("uno").onclick = () => done(false);
+  $("uyes").onclick = () => done(true);
+  scrim.onkeydown = e => { if (e.key === "Escape") done(false); };
+  $("uyes").focus();
+}
+
+async function editSheet(ids) {
+  const one = ids.length === 1 && shelf.find(e => e.id === ids[0]);
+  const first = shelf.find(e => e.id === ids[0]) || {season: 1};
+  const shows = ((await api("/api/series").catch(() => ({shows: []}))).shows || []).map(x => x.name);
+  const scrim = document.createElement("div");
+  scrim.className = "scrim";
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="et" style="width:min(480px,94vw)">
+    <header><span class="hi">${icon("settings")}</span><div><h2 id="et">Edit ${one ? esc(one.label) : plural(ids.length, "episode")}</h2>
+      <p>Fix the show or season${one ? " or episode number" : ""}. Only the details on Telegram change; nothing is uploaded again.</p></div></header>
+    <div class="body"><div class="fields">
+      <label class="fld grow"><span>Show</span><input class="f" id="esh" list="eshows" value="${esc(V.show || "")}"></label>
+      <label class="fld" style="width:84px"><span>Season</span><input class="f" id="ese" inputmode="numeric" maxlength="3" value="${first.season}"></label>
+      ${one ? `<label class="fld" style="width:84px"><span>Episode</span><input class="f" id="eep" inputmode="numeric" maxlength="4" value="${one.episode}"></label>` : ""}</div>
+      <datalist id="eshows">${shows.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+    <footer><div class="spacer"></div><button class="btn" id="eno">Cancel</button><button class="btn primary" id="eyes">Save</button></footer></div>`;
+  document.body.appendChild(scrim);
+  const close = () => scrim.remove();
+  $("eno").onclick = close;
+  scrim.onkeydown = e => { if (e.key === "Escape") close(); };
+  scrim.onclick = e => { if (e.target === scrim) close(); };
+  const num = id => $(id).value.trim() === "" ? null : +$(id).value;
+  $("eyes").onclick = async () => {
+    const spec = {show: $("esh").value, season: num("ese"), ...(one ? {episode: num("eep")} : {})};
+    $("eyes").disabled = true; $("eno").disabled = true; $("eyes").innerHTML = '<span class="spin"></span>Saving';
+    try {
+      const r = await api("/api/move", {ids, series: spec});
+      close(); sel.clear(); selecting = false;
+      toast(`✓ Updated ${plural(r.moved, "file")} on Telegram`);
+      go({show: spec.show.trim() || V.show, season: spec.season});
+    } catch (e) { close(); alert(`Couldn't save everything: ${e.message}`); go(V); }
+  };
+  $("esh").focus();
+}
+
 
 // ------------------------------------------------------------------ delete --
 function selbar() {
   const bar = $("selbar");
   if (!bar) return;
-  const noun = V.name === "movies" ? "movie" : "file";
-  bar.innerHTML = selecting ? `<div class="selbar" role="status"><span>${sel.size ? `${plural(sel.size, noun)} selected` : `Select ${noun}s to move or delete`}</span>
-    <div class="spacer"></div><button class="btn small" id="selmove" ${sel.size ? "" : "disabled"}>${icon("folder_open")}Move to…</button>
+  const noun = {movies: "movie", series: "episode"}[V.name] || "file";
+  bar.innerHTML = selecting ? `<div class="selbar" role="status"><span>${sel.size ? `${plural(sel.size, noun)} selected` : `Select ${noun}s to ${noun === "episode" ? "edit" : "move"} or delete`}</span>
+    <div class="spacer"></div><button class="btn small" id="selmove" ${sel.size ? "" : "disabled"}>${noun === "episode" ? `${icon("settings")}Edit details…` : `${icon("folder_open")}Move to…`}</button>
     <button class="btn small danger" id="seldel" ${sel.size ? "" : "disabled"}>${icon("trash")}Delete ${sel.size || ""}</button></div>` : "";
   if (!selecting) return;
   $("seldel").onclick = () => confirmDelete({ids: [...sel.keys()]}, [...sel.values()], noun);
-  $("selmove").onclick = () => moveSheet([...sel.keys()], noun);
+  $("selmove").onclick = () => noun === "episode" ? editSheet([...sel.keys()]) : moveSheet([...sel.keys()], noun);
 }
 
 async function moveSheet(ids, noun) {
@@ -836,7 +994,7 @@ function settingsView() {
     <p class="caption">Telegram</p><div class="group">
       <div class="row"><span class="grow">Group</span><span class="muted">${esc(connected ? connected.group : "group " + cfg.chat)}</span></div>
       <div class="row"><span class="grow">Documents topic</span><span class="muted">${esc(connected && connected.docs || "topic " + cfg.docs_topic)} · ${plural(n("doc").n, "file")}, ${esc(n("doc").size)}</span></div>
-      <div class="row"><span class="grow">Movies topic</span><span class="muted">${esc(connected && connected.movies || "topic " + cfg.movies_topic)} · ${plural(n("movie").n, "movie")}, ${esc(n("movie").size)}</span></div>
+      <div class="row"><span class="grow">Movies topic</span><span class="muted">${esc(connected && connected.movies || "topic " + cfg.movies_topic)} · ${plural(n("movie").n, "movie")}, ${esc(n("movie").size)}${n("series").n ? ` · ${plural(n("series").n, "episode")}, ${esc(n("series").size)}` : ""}</span></div>
       <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
     </div>
     <p class="caption">Appearance</p><div class="group"><div class="row"><span class="grow">Theme</span>
@@ -865,7 +1023,8 @@ async function startUpload() {
   b.disabled = false;
   if (!r.files.length) return;
   allFolders = (await api("/api/folders?all=1").catch(() => ({folders: topFolders}))).folders;
-  uploadSheet(r.files.map(f => ({...f, folder: V.name === "docs" ? V.folder : ""})));
+  allShows = ((await api("/api/series").catch(() => ({shows: []}))).shows || []).map(x => x.name);
+  uploadSheet(r.files.map(f => ({...f, folder: V.name === "docs" ? V.folder : "", ...(V.name === "series" && V.show && f.kind !== "doc" ? {kind: "series", show: V.show} : {})})));
 }
 
 function uploadSheet(files) {
@@ -874,29 +1033,35 @@ function uploadSheet(files) {
   const ok = files.filter(f => !f.problem);
   scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
     <header><span class="hi">${icon("cloud_upload")}</span><div><h2 id="st">Upload ${plural(files.length, "file")} to Telegram</h2>
-      <p>Videos go to Movies, everything else to Documents. You can change it for each file.</p></div>
+      <p>Videos go to Movies (or Series, when the name looks like S01E02), everything else to Documents. You can change it for each file.</p></div>
       <button class="btn icon x" id="sx" aria-label="Close">${icon("close")}</button></header>
     <div class="body">${files.map((f, i) => `<div class="up" data-i="${i}">
-      <div class="fn">${icon(f.kind === "movie" ? "movie" : "description")}<b title="${esc(f.path)}">${esc(f.name)}</b><span class="muted">${esc(f.size)}</span></div>
+      <div class="fn">${icon(KICON[f.kind])}<b title="${esc(f.path)}">${esc(f.name)}</b><span class="muted">${esc(f.size)}</span></div>
       ${f.problem ? `<div class="note2 bad">${icon("error")}<span>Skipped: ${esc(f.problem)}</span></div>` : `<div class="fields">
         <div class="fld"><span>Save to</span><div class="seg" role="group" aria-label="Save ${esc(f.name)} to">
           <button type="button" data-k="doc" aria-pressed="${f.kind === "doc"}">${icon("description")}Documents</button>
-          <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">${icon("movie")}Movies</button></div></div>
+          <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">${icon("movie")}Movies</button>
+          <button type="button" data-k="series" aria-pressed="${f.kind === "series"}">${icon("video_library")}Series</button></div></div>
         <span class="dest" style="display:contents"></span></div>
         ${f.sensitive ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram stores it unencrypted.</span></div>` : ""}
         <div class="pnote"></div>`}</div>`).join("")}
-      <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist></div>
+      <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
+      <datalist id="showlist">${allShows.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
     <footer><label class="chk"><input type="checkbox" id="rm" checked> Remove from this PC after upload</label><div class="spacer"></div>
       <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>${icon("upload")}Upload ${plural(ok.length, "file")}</button></footer></div>`;
   document.body.appendChild(scrim);
   const dest = (row, f) => {
     const i = row.dataset.i;
-    row.querySelector(".pnote").innerHTML = f.parts < 2 ? "" : f.kind === "movie"
-      ? `<div class="note2">${icon("video_library")}<span>Over Telegram's 2 GB limit: osc stores it as ${f.parts} parts and plays it as one movie.</span></div>`
+    row.querySelector(".pnote").innerHTML = f.parts < 2 ? "" : f.kind !== "doc"
+      ? `<div class="note2">${icon("video_library")}<span>Over Telegram's 2 GB limit: osc stores it as ${f.parts} parts and plays it as one ${f.kind === "series" ? "episode" : "movie"}.</span></div>`
       : `<div class="note2 bad">${icon("error")}<span>Documents over 2 GB can't be uploaded. Only movies can go up in parts.</span></div>`;
     row.querySelector(".dest").innerHTML = f.kind === "doc"
       ? `<label class="fld grow"><span>Folder</span><input class="f" id="fo${i}" list="folderlist" placeholder="Top level, or type a new folder name" value="${esc(f.folder)}"
           title="Pick a folder or type a new name. Use / for a folder inside another, e.g. docs/Bills"></label>`
+      : f.kind === "series"
+      ? `<label class="fld grow"><span>Show</span><input class="f" id="sh${i}" list="showlist" value="${esc(f.show)}" placeholder="Show name"></label>
+         <label class="fld" style="width:84px"><span>Season</span><input class="f" id="se${i}" inputmode="numeric" maxlength="3" value="${f.season}"></label>
+         <label class="fld" style="width:84px"><span>Episode</span><input class="f" id="ep${i}" inputmode="numeric" maxlength="4" value="${f.episode}"></label>`
       : `<label class="fld grow"><span>Title</span><input class="f" id="ti${i}" value="${esc(f.title)}"></label>
          <label class="fld" style="width:84px"><span>Year</span><input class="f" id="yr${i}" inputmode="numeric" maxlength="4" value="${f.year || ""}"></label>
          <label class="fld" style="width:180px"><span>Category</span><select class="f" id="ca${i}">
@@ -914,6 +1079,9 @@ function uploadSheet(files) {
       if (x.id.startsWith("fo")) f.folder = x.value;
       if (x.id.startsWith("ti")) f.title = x.value;
       if (x.id.startsWith("yr")) f.year = x.value.trim() ? (+x.value || null) : null;
+      if (x.id.startsWith("sh")) f.show = x.value;
+      if (x.id.startsWith("se")) f.season = x.value.trim() === "" ? NaN : +x.value;
+      if (x.id.startsWith("ep")) f.episode = x.value.trim() === "" ? NaN : +x.value;
     });
   };
   scrim.querySelectorAll(".up").forEach(row => {
@@ -923,7 +1091,7 @@ function uploadSheet(files) {
     row.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
       f.kind = b.dataset.k;
       row.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b));
-      row.querySelector(".fn svg").outerHTML = icon(f.kind === "movie" ? "movie" : "description");
+      row.querySelector(".fn svg").outerHTML = icon(KICON[f.kind]);
       dest(row, f);
     });
   });
@@ -936,7 +1104,8 @@ function uploadSheet(files) {
     const send = scrim.querySelector("#send"); send.disabled = true;
     try {
       await api("/api/upload", {remove_local: scrim.querySelector("#rm").checked, files: ok.map(f => ({path: f.path, kind: f.kind,
-        folder: f.folder, ...(f.kind === "movie" ? {title: f.title, year: f.year, category: f.category || ""} : {})}))});
+        folder: f.folder, ...(f.kind === "movie" ? {title: f.title, year: f.year, category: f.category || ""} : {}),
+        ...(f.kind === "series" ? {show: f.show, season: f.season, episode: f.episode} : {})}))});
     } catch (e) { send.disabled = false; return alert(e.message); }
     close(); say(`Uploading ${plural(ok.length, "file")}.`); pollUploads(true);
   };

@@ -8,7 +8,7 @@ drop table if exists sources;
 create table if not exists items (
     msg_id  integer primary key,
     topic   integer not null,
-    kind    text not null check (kind in ('doc', 'movie')),
+    kind    text not null check (kind in ('doc', 'movie', 'series')),
     folder  text not null default '',
     name    text not null,
     title   text,
@@ -19,7 +19,9 @@ create table if not exists items (
     grp     text not null default '',  -- a movie stored in parts: the id its parts share
     part    integer not null default 0,
     parts   integer not null default 0,
-    total   integer
+    total   integer,
+    season  integer,  -- a series episode (kind 'series'; stored in the movies topic)
+    episode integer
 );
 create index if not exists items_by_folder on items (kind, folder, name);
 """
@@ -31,7 +33,7 @@ def connect(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     cols = {r[1] for r in db.execute("pragma table_info(items)")}
-    if cols and "grp" not in cols:  # catalog from before categories or parts: it's rebuilt from Telegram anyway
+    if cols and "episode" not in cols:  # catalog from before categories, parts or series: it's rebuilt from Telegram anyway
         db.execute("drop table items")
     db.executescript(SCHEMA)
     return db
@@ -43,10 +45,10 @@ def replace_topic(db, topic: int, kind: str, rows: list[dict]) -> None:
         db.execute("delete from items where topic = ?", (topic,))
         db.executemany(
             "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date, tags, grp, part, "
-            "parts, total) values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date, :tags, :grp, "
-            ":part, :parts, :total)",
+            "parts, total, season, episode) values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date, "
+            ":tags, :grp, :part, :parts, :total, :season, :episode)",
             [{"folder": "", "title": None, "year": None, "size": None, "date": None, "grp": "", "part": 0, "parts": 0,
-              "total": None, **r, "topic": topic, "kind": kind,
+              "total": None, "season": None, "episode": None, **r, "topic": topic, "kind": r.get("kind", kind),
               "tags": "".join(f"|{c}" for c in r.get("tags", [])) + ("|" if r.get("tags") else "")}
              for r in rows])
 
@@ -59,7 +61,7 @@ def group(db, row: sqlite3.Row) -> list[sqlite3.Row]:
     """Every message of the item `row` is: its parts in order for a big movie, else just itself."""
     if not row["grp"]:
         return [row]
-    return db.execute("select * from items where kind = 'movie' and grp = ? order by part", (row["grp"],)).fetchall()
+    return db.execute("select * from items where kind = ? and grp = ? order by part", (row["kind"], row["grp"])).fetchall()
 
 
 def docs(db, folder: str, search: str, page: int) -> tuple[list[sqlite3.Row], int]:
@@ -108,6 +110,14 @@ def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
     elif category is not None:
         where, args = where + " and instr(tags, ?) > 0", [*args, f"|{category}|"]
     return db.execute(f"select * from items where {where} order by msg_id desc", args).fetchall()
+
+
+def episodes(db, show: str | None = None, search: str = "") -> list[sqlite3.Row]:
+    """Series episodes (one row each, by part 1), by show, season, episode. show: exactly one show, or None."""
+    where, args = "kind = 'series' and part < 2 and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
+    if show is not None:
+        where, args = where + " and title = ?", [*args, show]
+    return db.execute(f"select * from items where {where} order by lower(title), season, episode, msg_id", args).fetchall()
 
 
 def categories(db) -> list[dict]:

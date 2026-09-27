@@ -10,6 +10,7 @@ from osc import index, tools
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
 # A bigger movie goes up as byte-for-byte parts; each caption ends with this line, so the catalog can join them.
 PART = re.compile(r"\nosc-part (\d+)/(\d+) ([0-9a-f]{8}) (\d+)$")
+EP = re.compile(r"\nosc-ep (\d{1,3}) (\d{1,4})$")  # a series episode, in the movies topic
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
 TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
@@ -44,7 +45,39 @@ def parse_title(filename: str) -> tuple[str, int | None]:
 
 
 def kind_for(path: str) -> str:
-    return "movie" if Path(path).suffix.lower() in VIDEO else "doc"
+    """What the upload sheet suggests: a video named like an episode ('S02E05', '2x05') is a series episode."""
+    if Path(path).suffix.lower() not in VIDEO:
+        return "doc"
+    return "series" if _sxe(re.sub(r"[._]+", " ", Path(path).stem)) else "movie"
+
+
+def _sxe(s: str):
+    return re.search(r"(?i)\bs(\d{1,2})[ -]?e(\d{1,3})", s) or re.search(r"(?i)\b(\d{1,2})x(\d{2,3})\b", s)
+
+
+def parse_episode(filename: str) -> tuple[str, int, int]:
+    """'Friends.S02E05.720p.mkv' -> ('Friends', 2, 5); '1x05' works too, and 'Episode 5' means season 1.
+    Unrecognised names give the name as the show, season 1, episode 1: the sheet lets the person fix it."""
+    s = re.sub(r"[._]+", " ", Path(filename).stem)
+    m = _sxe(s)
+    if m:
+        return _show(s[:m.start()]) or Path(filename).stem, int(m[1]), int(m[2])
+    m = re.search(r"(?i)\b(?:episode|ep)[ -]?(\d{1,4})\b", s)
+    if m:
+        return _show(s[:m.start()]) or Path(filename).stem, 1, int(m[1])
+    return _show(s) or Path(filename).stem, 1, 1
+
+
+def _show(s: str) -> str:
+    s = re.sub(r"[\s(\[-]*(19|20)\d\d[)\]]?\s*$", "", s.strip())  # 'Doctor Who 2005' -> 'Doctor Who'
+    return s.strip(" -([{")
+
+
+def clean_show(name) -> str:
+    """Trust boundary: a show name typed in the page. Any printable text (apostrophes, colons...) on one line,
+    at most 80 characters: it becomes the first line of a caption, so no line breaks or control characters."""
+    kept = "".join(c if unicodedata.category(c)[0] not in "CZ" or c == " " else " " for c in str(name or ""))
+    return " ".join(kept.split())[:80].strip()
 
 
 def clean_folder(folder: str) -> str:
@@ -61,11 +94,14 @@ def clean_category(name) -> str:
 
 
 def caption(kind: str, name: str, folder: str = "", title: str = "", year: int | None = None,
-            tags: tuple[str, ...] = ()) -> str:
+            tags: tuple[str, ...] = (), season: int = 1, episode: int = 1) -> str:
     """Documents: 'Folder/Sub/name.ext' ('/name.ext' at the top). Movies: 'Title (Year)', a line with the file name,
-    and optionally a line of hashtags ('#Web_Series'): searchable in the Telegram app too (docs/plan 09, G-11)."""
+    and optionally a line of hashtags ('#Web_Series'): searchable in the Telegram app too (docs/plan 09, G-11).
+    Series episodes: the show, the file name, and 'osc-ep <season> <episode>' (they share the movies topic)."""
     if kind == "doc":
         return f"{folder}/{name}" if folder else f"/{name}"
+    if kind == "series":
+        return f"{title}\n{name}\nosc-ep {season} {episode}"
     head = f"{title} ({year})\n{name}" if year else f"{title}\n{name}"
     return head + ("\n" + " ".join("#" + t.replace(" ", "_") for t in tags) if tags else "")
 
@@ -89,6 +125,11 @@ def describe(kind: str, msg_id: int, m: dict) -> dict:
         text = text[:p.start()]
         return {**describe(kind, msg_id, {**m, "text": text}), "part": int(p[1]), "parts": int(p[2]), "grp": p[3],
                 "total": int(p[4])}
+    e = EP.search(text) if kind == "movie" else None
+    if e:  # a series episode: the first line is the show
+        show, _, rest = text[:e.start()].partition("\n")
+        return {"kind": "series", "title": show.strip(), "year": None, "name": rest.strip() or fallback, "tags": [],
+                "season": int(e[1]), "episode": int(e[2])}
     if kind == "doc":
         if "/" in text and "\n" not in text and not TDL_CAPTION.search(text):
             folder, _, name = text.rpartition("/")
@@ -119,12 +160,13 @@ def plan(path: str) -> dict:
     p = Path(path)
     size = p.stat().st_size
     kind = kind_for(path)
-    title, year = parse_title(p.name) if kind == "movie" else ("", None)
+    title, year = parse_title(p.name) if kind != "doc" else ("", None)
+    show, season, episode = parse_episode(p.name)  # used if the person switches it to Series
     problem = ("It's over 2 GB, Telegram's limit for a document." if size > TG_LIMIT and kind == "doc"
                else "It's empty." if size == 0 else None)
     return {"path": str(p), "name": p.name, "bytes": size, "size": human(size), "kind": kind, "title": title,
-            "year": year, "sensitive": bool(SENSITIVE.search(p.name)), "problem": problem,
-            "parts": len(split(size)) if size else 1}
+            "year": year, "show": show, "season": season, "episode": episode,
+            "sensitive": bool(SENSITIVE.search(p.name)), "problem": problem, "parts": len(split(size)) if size else 1}
 
 
 def _find(remote: dict[int, dict], text: str, size: int) -> int | None:

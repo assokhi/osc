@@ -258,6 +258,7 @@ class App:
         self.posters, self.watch_later = LOCAL / "posters", LOCAL / "watch_later"
         self.player: subprocess.Popen | None = None
         self.player_msg: int | None = None
+        self.up_next: dict | None = None  # a series episode just finished: the page offers the next
         self.viewing = False  # a document is open in the viewer: the poster worker waits
         self._poster_worker: threading.Thread | None = None
         self._poster_failed: set[int] = set()
@@ -533,6 +534,17 @@ class App:
                                                   tags=(cat,) if cat else ())
                     + (pipeline.part_line(r["part"], r["parts"], r["grp"], r["total"]) if r["grp"] else "")
                     for r in rows}
+        elif isinstance(body.get("series"), dict):  # Edit details: show, season, and (for one episode) its number
+            spec = body["series"]
+            if any(r["kind"] != "series" for r in rows):
+                raise ValueError("Only series episodes have a show and season.")
+            if "episode" in spec and len(set(ids)) > 1:
+                raise ValueError("Change episode numbers one episode at a time.")
+            caps = {}
+            for r in rows:
+                show, season, episode = _episode_fields(spec, (r["title"], r["season"], r["episode"]))
+                caps[r["msg_id"]] = (pipeline.caption("series", r["name"], title=show, season=season, episode=episode)
+                                     + (pipeline.part_line(r["part"], r["parts"], r["grp"], r["total"]) if r["grp"] else ""))
         else:
             raise ValueError("Choose where to move them.")
         chat, moved = config.load()["tg_chat"], 0
@@ -581,7 +593,7 @@ class App:
         return {"ok": True}
 
     def posters_start(self, _body=None) -> dict:
-        """Make missing posters in the background, one movie at a time (the stream serves one movie)."""
+        """Make missing posters (movies and episodes) in the background, one at a time (the stream serves one movie)."""
         with self._queue:
             if self._poster_worker is None:
                 self._poster_worker = threading.Thread(target=self._make_posters, daemon=True)
@@ -592,7 +604,7 @@ class App:
         try:
             chat = config.load()["tg_chat"]
             while True:
-                missing = [r for r in index.movies(self._db(), "")
+                missing = [r for r in [*index.movies(self._db(), ""), *index.episodes(self._db())]
                            if r["msg_id"] not in self._poster_failed and not (self.posters / f"{r['msg_id']}.jpg").is_file()]
                 if not missing:
                     break
@@ -621,24 +633,80 @@ class App:
         """Stream a movie into mpv's window. One at a time; resume points are mpv's own (osc picks the folder)."""
         mid = body.get("id")
         row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
-        if row is None or row["kind"] != "movie":
+        if row is None or row["kind"] not in ("movie", "series"):
             raise ValueError("That movie isn't in the list any more. Press Refresh.")
         if self._playing():
             raise ValueError("A movie is already playing. Close the player first.")
-        self.viewing = False
+        self.viewing, self.up_next = False, None
         chat = config.load()["tg_chat"]
         self.stream.ensure(chat, self._parts(row))
-        title = f"{row['title']} ({row['year']})" if row["year"] else (row["title"] or row["name"])
-        self.player, self.player_msg = tools.play(self._url(chat, mid), title, self.watch_later), mid
-        threading.Thread(target=self._after_play, args=(self.player,), daemon=True).start()
+        title = (f"{row['title']} {_se(row)}" if row["kind"] == "series" else
+                 f"{row['title']} ({row['year']})" if row["year"] else (row["title"] or row["name"]))
+        url = self._url(chat, mid)
+        self.player, self.player_msg = tools.play(url, title, self.watch_later), mid
+        threading.Thread(target=self._after_play, args=(self.player, row, url, time.time()), daemon=True).start()
         return {"ok": True}
 
-    def _after_play(self, proc: subprocess.Popen):
+    def _after_play(self, proc: subprocess.Popen, row, url: str, started: float):
         proc.wait()
         if self.player is proc:
             self.player_msg = None
+            # mpv deletes its resume point when a file plays to the end (and writes one on any other quit), so a
+            # clean exit with none left, after more than a glance, means finished
+            if proc.returncode == 0 and time.time() - started >= 30 and tools.resume_point(self.watch_later, url) is None:
+                self._mark_watched(row["msg_id"])
+                nxt = self._next_episode(row) if row["kind"] == "series" else None
+                if nxt:
+                    self.up_next = {"finished": _se(row), "id": nxt["msg_id"], "label": _se(nxt), "show": nxt["title"]}
             if not self.viewing:
                 self.stream.stop()
+
+    def _watched(self) -> set[int]:
+        try:
+            return set(json.loads((LOCAL / "watched.json").read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            return set()
+
+    def _mark_watched(self, mid: int) -> None:
+        """Watched to the end, on this PC (like mpv's resume points)."""
+        LOCAL.mkdir(parents=True, exist_ok=True)
+        (LOCAL / "watched.json").write_text(json.dumps(sorted(self._watched() | {mid})), encoding="utf-8")
+
+    def _next_episode(self, row):
+        eps = index.episodes(self._db(), row["title"])
+        at = next((i for i, r in enumerate(eps) if r["msg_id"] == row["msg_id"]), None)
+        return eps[at + 1] if at is not None and at + 1 < len(eps) else None
+
+    def upnext_clear(self, _body=None) -> dict:
+        self.up_next = None
+        return {"ok": True}
+
+    def series(self, q) -> dict:
+        """Without show: one entry per show (episode count, seasons, size, cover, what's next). With show: its
+        episodes in order with resume points and watched marks, and the episode 'Continue' should play."""
+        db, chat = self._db(), config.load()["tg_chat"]
+        watched, show = self._watched(), q.get("show")
+        base = {"up_next": self.up_next, "posters_running": self._poster_worker is not None,
+                "posters_missing": any(not (self.posters / f"{r['msg_id']}.jpg").is_file() for r in index.episodes(db))}
+        if show is None:
+            shows: dict[str, list] = {}
+            for r in index.episodes(db, None, str(q.get("q", "")).strip()[:100]):
+                shows.setdefault(r["title"], []).append(r)
+            out = []
+            for name, rows in shows.items():
+                eps = [self._episode(db, chat, r, watched) for r in rows]
+                cover = next((e["id"] for e in eps if e["poster"]), None)
+                out.append({"name": name, "count": len(eps), "seasons": len({e["season"] for e in eps}), "cover": cover,
+                            "size": pipeline.human(sum(r["total"] or r["size"] or 0 for r in rows)),
+                            "next": _continue(eps), "playing": any(e["playing"] for e in eps)})
+            return {**base, "shows": out}
+        eps = [self._episode(db, chat, r, watched) for r in index.episodes(db, str(show))]
+        return {**base, "show": str(show), "episodes": eps, "seasons": sorted({e["season"] for e in eps}),
+                "continue": _continue(eps), "shows": sorted({r["title"] for r in index.episodes(db)}, key=str.lower)}
+
+    def _episode(self, db, chat: str, r, watched: set[int]) -> dict:
+        return {**self._movie(db, chat, r), "season": r["season"], "episode": r["episode"], "label": _se(r),
+                "watched": r["msg_id"] in watched}
 
     def open_copy(self, body) -> dict:
         """Word, PowerPoint and the rest: a temporary copy opened in its Windows app; osc removes it later."""
@@ -705,6 +773,40 @@ def _pct(job) -> int:
     return min(99, (job.get("done", 0) + (tools.bytes_read(job["pid"]) if sending else 0)) * 100 // job["bytes"])
 
 
+def _se(r) -> str:
+    return f"S{r['season']} E{r['episode']}"
+
+
+def _continue(eps: list[dict]) -> dict | None:
+    """What a show's Continue button plays: the episode last stopped midway; else the one after the last
+    watched; else the first. All watched: start again."""
+    if not eps:
+        return None
+    started = [e for e in eps if e["resume"] is not None]
+    if started:
+        e = max(started, key=lambda e: e["resumed_at"])
+        return {"id": e["id"], "label": f"Continue {e['label']}"}
+    last = max((i for i, e in enumerate(eps) if e["watched"]), default=None)
+    if last is None:
+        return {"id": eps[0]["id"], "label": f"Play {eps[0]['label']}"}
+    e = next((e for e in eps[last + 1:] if not e["watched"]), None)
+    return {"id": e["id"], "label": f"Play {e['label']}"} if e else {"id": eps[0]["id"], "label": "Watch again from S1"}
+
+
+def _episode_fields(f: dict, fallback: tuple[str, int, int]) -> tuple[str, int, int]:
+    """Trust boundary: show, season and episode from the page; anything not sent keeps `fallback`'s value."""
+    show = pipeline.clean_show(f["show"]) if "show" in f else fallback[0]
+    if not show:
+        raise ValueError("Give the show a name.")
+    nums = []
+    for key, default, top in (("season", fallback[1], 999), ("episode", fallback[2], 9999)):
+        n = f.get(key, default)
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n <= top:
+            raise ValueError(f"The {key} must be a whole number from 0 to {top}.")
+        nums.append(n)
+    return show, nums[0], nums[1]
+
+
 def _job(f, remove_local: bool) -> dict:
     """Trust boundary: a file the page asks to upload. Only an existing, uploadable file gets a caption."""
     if not isinstance(f, dict):
@@ -725,19 +827,22 @@ def _job(f, remove_local: bool) -> dict:
         year = year if isinstance(year, int) and not isinstance(year, bool) and 1880 <= year <= 2100 else None
         cat = pipeline.clean_category(f.get("category"))
         cap = pipeline.caption("movie", p.name, title=title, year=year, tags=(cat,) if cat else ())
+    elif kind == "series":
+        show, season, episode = _episode_fields(f, pipeline.parse_episode(p.name))
+        cap = pipeline.caption("series", p.name, title=show, season=season, episode=episode)
     else:
-        raise ValueError("Choose Documents or Movies for each file.")
+        raise ValueError("Choose Documents, Movies or Series for each file.")
     return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap,
             "bytes": st.st_size, "size": pipeline.human(st.st_size), "mtime_ns": st.st_mtime_ns,
             "remove_local": remove_local, "state": "waiting", "error": None, "kept": None, "msg_id": None}
 
 
 GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
-       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/uploads": App.uploads_poll}
+       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/series": App.series, "/api/uploads": App.uploads_poll}
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
-        "/api/move": App.move, "/api/delete":App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
+        "/api/move": App.move, "/api/upnext/clear": App.upnext_clear, "/api/delete":App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
         "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start,
         "/api/reveal": App.reveal}
 
