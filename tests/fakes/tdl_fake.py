@@ -74,14 +74,16 @@ elif args[:1] == ["dl"]:
     p.add_argument("--storage")
     a = p.parse_args(args[1:])
     msg = int(a.u[0].rsplit("/", 1)[1])
-    blob = f"{state_path}.{msg}"
     if not a.serve:
-        shutil.copy(blob, os.path.join(a.d, str(msg)))  # --template "{{ .MessageID }}"
+        shutil.copy(f"{state_path}.{msg}", os.path.join(a.d, str(msg)))  # --template "{{ .MessageID }}"
         sys.exit(0)
     if a.storage and not os.path.isdir(a.storage.split("path=", 1)[1]):
         sys.exit("storage: login copy missing")
-    with open(blob, "rb") as f:
-        data = f.read()
+    files = {}  # like real tdl 0.20.4: every -u message at /<chat>/<msg id>
+    for u in a.u:
+        chat, mid = u.rsplit("/", 2)[1:]
+        with open(f"{state_path}.{mid}", "rb") as f:
+            files[f"/{chat}/{mid}"] = f.read()
 
     class Serve(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -89,6 +91,11 @@ elif args[:1] == ["dl"]:
                 self.send_response(200)
                 self.end_headers()
                 return self.wfile.write(b"tdl serve")
+            data = files.get(self.path)
+            if data is None:
+                self.send_response(404)
+                self.end_headers()
+                return None
             m = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
             lo, hi = (int(m[1]), int(m[2]) if m[2] else len(data) - 1) if m else (0, len(data) - 1)
             self.send_response(206 if m else 200)

@@ -7,6 +7,7 @@ import codecs
 import contextlib
 import ctypes
 import email.utils
+import http.client
 import http.server
 import json
 import msvcrt
@@ -83,42 +84,82 @@ class Job:
 
 
 class Stream:
-    """tdl's stream server for one message at a time, on a copy of the login (docs/plan 09, G-6/G-8)."""
+    """One file at a time from Telegram (docs/plan 09, G-6/G-8): tdl's stream server on a copy of the login, behind
+    osc's join relay. Players use the relay's fixed address, so resume files stay valid, and a movie stored in parts
+    plays as the one file it was: the relay serves their bytes back to back."""
 
     def __init__(self, port: int):
-        self.port, self.proc, self.msg = port, None, None
+        self.port, self.tdl_port = port, port + 1
+        self.proc, self.chat, self.parts = None, None, ()  # parts: ((msg_id, size), ...) in order
         self.login = LOCAL / "stream-login"
         self._lock = threading.Lock()
         self._firewall_ok = False
+        self.relay: http.server.ThreadingHTTPServer | None = None
 
-    def ensure(self, chat: str, msg_id: int) -> None:
+    def ensure(self, chat: str, parts: list[tuple[int, int]]) -> None:
+        parts = tuple(parts)
         with self._lock:
-            if self.proc and self.proc.poll() is None and self.msg == msg_id:
+            if self.proc and self.proc.poll() is None and (self.chat, self.parts) == (chat, parts):
                 return
             self._stop()
-            if not self._firewall_ok:  # the stream server listens on every network interface
+            if not self._firewall_ok:  # tdl's stream server listens on every network interface
                 tdl = tools.tdl_exe()
                 self._firewall_ok = bool(tdl) and tools.firewall_blocks(tdl)
                 if not self._firewall_ok:
                     raise tools.ToolError("osc won't open files until the firewall rule is in place, or other devices "
                                           "on your Wi-Fi could reach them. Settings → Run checks → Fix.")
-            if self._answers():
+            if self._answers(self.tdl_port):
                 tools.stop_orphan_streams(self.login.name)  # left over from a crash
+            self._relay_up()
             tools.copy_login(self.login)
-            self.proc, self.msg = tools.serve(chat, msg_id, self.port, self.login), msg_id
+            self.proc = tools.serve(chat, [m for m, _ in parts], self.tdl_port, self.login)
+            self.chat, self.parts = chat, parts
             deadline = time.time() + 20
             while time.time() < deadline and self.proc.poll() is None:
-                if self._answers():
+                if self._answers(self.tdl_port):
                     return
                 time.sleep(0.3)
             self._stop()
             raise tools.ToolError("Telegram's stream didn't start within 20 seconds. Try again, or use Download.")
 
-    def _answers(self) -> bool:
+    def _relay_up(self):
+        if self.relay:
+            return
         try:
-            urllib.request.urlopen(f"http://127.0.0.1:{self.port}/", timeout=2).close()
+            self.relay = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), JoinRelay)
+        except OSError:  # a stream server from an older osc (it used this port) outlived a crash
+            tools.stop_orphan_streams(self.login.name)
+            time.sleep(1)
+            self.relay = http.server.ThreadingHTTPServer(("127.0.0.1", self.port), JoinRelay)
+        self.relay.stream = self
+        threading.Thread(target=self.relay.serve_forever, daemon=True).start()
+
+    def read(self, first: int, last: int):
+        """Bytes first..last of the joined file, in chunks. tdl answers a closed range ('bytes=0-99') with headers
+        and no body, while open ranges ('bytes=N-') work (D2 finding): so each part is asked for an open range and
+        read only as far as needed."""
+        start = 0
+        for mid, size in self.parts:
+            lo, hi = max(first, start), min(last, start + size - 1)
+            if lo <= hi:
+                req = urllib.request.Request(f"http://127.0.0.1:{self.tdl_port}/{self.chat}/{mid}",
+                                             headers={"Range": f"bytes={lo - start}-"})
+                with urllib.request.urlopen(req, timeout=60) as up:
+                    left = hi - lo + 1
+                    while left:
+                        chunk = up.read(min(65536, left))
+                        if not chunk:
+                            raise ConnectionError("Telegram's stream stopped.")
+                        yield chunk
+                        left -= len(chunk)
+            start += size
+
+    @staticmethod
+    def _answers(port: int) -> bool:
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).close()
             return True
-        except OSError:
+        except (OSError, http.client.HTTPException):  # nothing there, or not an HTTP server
             return False
 
     def _stop(self):
@@ -128,12 +169,77 @@ class Stream:
                 self.proc.wait(5)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
-        self.proc = self.msg = None
+        self.proc, self.chat, self.parts = None, None, ()
         tools.remove_own(self.login)
 
     def stop(self):
         with self._lock:
             self._stop()
+
+    def close(self):
+        self.stop()
+        if self.relay:
+            self.relay.shutdown()
+            self.relay.server_close()
+            self.relay = None
+
+
+def _span(header: str, size: int) -> tuple[int, int, bool] | None:
+    """(first, last, partial) for a Range header over `size` bytes; None if it can't be satisfied (416)."""
+    m = RANGE.fullmatch(header.strip())
+    if not m or not (m[1] or m[2]) or not size:
+        return 0, size - 1, False  # no range, 'bytes=-', a list of ranges, or an unknown size: the whole file
+    first, last = (int(m[1]), min(int(m[2] or size - 1), size - 1)) if m[1] else (max(0, size - int(m[2])), size - 1)
+    return (first, last, True) if first <= last else None
+
+
+def _send_span(h: http.server.BaseHTTPRequestHandler, stream: Stream, size: int, headers: dict) -> None:
+    """Answer a GET for the stream's current file: the range asked for, straight from Telegram."""
+    span = _span(h.headers.get("Range", ""), size)
+    if span is None:
+        h.send_response(416)
+        h.send_header("Content-Range", f"bytes */{size}")
+        h.send_header("Content-Length", "0")
+        return h.end_headers()
+    first, last, partial = span
+    chunks = stream.read(first, last)
+    try:
+        head = next(chunks, b"")  # fail before the headers if Telegram's stream is down
+    except OSError:
+        return h.send_error(502, "Telegram's stream stopped.")
+    h.send_response(206 if partial else 200)
+    for k, v in {**headers, "Accept-Ranges": "bytes", "Content-Length": str(last - first + 1)}.items():
+        h.send_header(k, v)
+    if partial:
+        h.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+    h.end_headers()
+    with contextlib.suppress(ConnectionError, OSError):  # the player seeks or closes mid-transfer
+        h.wfile.write(head)
+        for chunk in chunks:
+            h.wfile.write(chunk)
+
+
+class JoinRelay(http.server.BaseHTTPRequestHandler):
+    """127.0.0.1 only: the file the stream is serving now, at /<chat>/<msg id of its first part>."""
+    protocol_version = "HTTP/1.1"
+
+    def do_GET(self):
+        s = self.server.stream
+        parts, chat = s.parts, s.chat
+        if self.path == "/":
+            return self._plain(200, b"osc stream")
+        if not parts or self.path != f"/{chat}/{parts[0][0]}":
+            return self._plain(404, b"not streaming that")
+        _send_span(self, s, sum(n for _, n in parts), {"Content-Type": "application/octet-stream"})
+
+    def _plain(self, code: int, body: bytes):
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
 
 
 class App:
@@ -237,7 +343,10 @@ class App:
         for r in index.movies(self._db(), str(q.get("q", "")).strip()[:100], cat):
             mid, meta = r["msg_id"], self._meta(r["msg_id"])
             res = tools.resume_point(self.watch_later, self._url(chat, mid))
+            parts = index.group(self._db(), r)
             out.append({**_item(r), "poster": (self.posters / f"{mid}.jpg").is_file(), "duration": meta.get("duration"),
+                        "size": pipeline.human(r["total"] or r["size"] or 0),
+                        "missing": bool(r["grp"]) and len(parts) != r["parts"],
                         "resume": res[0] if res else None, "resumed_at": res[1] if res else None,
                         "playing": self.player_msg == mid and self._playing()})
         return {"items": out, "categories": index.categories(self._db()),
@@ -258,7 +367,7 @@ class App:
     def uploads_poll(self, _q=None) -> dict:
         return {"running": self._worker is not None,
                 "jobs": [{**{k: j[k] for k in ("id", "name", "kind", "size", "state", "error", "kept", "remove_local")},
-                          "pct": _pct(j)} for j in self.uploads]}
+                          "pct": _pct(j), "part": j.get("part")} for j in self.uploads]}
 
     def login_poll(self, _body=None) -> dict:
         job = self.login_job
@@ -370,6 +479,7 @@ class App:
             rows = [r for r in (index.get(db, i) for i in dict.fromkeys(ids)) if r is not None]
             if len(rows) != len(set(ids)):
                 raise ValueError("Some of these files aren't in the list any more. Press Refresh.")
+            rows = [p for r in rows for p in index.group(db, r)]  # a movie in parts goes with all its parts
         if not rows:
             raise ValueError("Nothing to delete.")
         tools.delete_messages(config.load()["tg_chat"], [r["msg_id"] for r in rows])
@@ -389,6 +499,7 @@ class App:
         rows = [r for r in (index.get(db, i) for i in dict.fromkeys(ids)) if r is not None]
         if len(rows) != len(set(ids)):
             raise ValueError("Some of these aren't in the list any more. Press Refresh.")
+        rows = [p for r in rows for p in index.group(db, r)]  # a movie in parts moves with all its parts
         if "folder" in body:
             if any(r["kind"] != "doc" for r in rows):
                 raise ValueError("Only documents go into folders.")
@@ -399,7 +510,9 @@ class App:
                 raise ValueError("Only movies have categories.")
             cat = pipeline.clean_category(body["category"])
             caps = {r["msg_id"]: pipeline.caption("movie", r["name"], title=r["title"] or r["name"], year=r["year"],
-                                                  tags=(cat,) if cat else ()) for r in rows}
+                                                  tags=(cat,) if cat else ())
+                    + (pipeline.part_line(r["part"], r["parts"], r["grp"], r["total"]) if r["grp"] else "")
+                    for r in rows}
         else:
             raise ValueError("Choose where to move them.")
         chat, moved = config.load()["tg_chat"], 0
@@ -419,6 +532,17 @@ class App:
             raise ValueError("That file isn't in the list any more. Press Refresh.")
         return row, VIEW.get(Path(row["name"]).suffix.lower().lstrip("."))
 
+    def _parts(self, row) -> list[tuple[int, int]]:
+        """(msg_id, size) of every message that makes up this file, in order. Raises if a part is missing."""
+        rows = index.group(self._db(), row)
+        if row["grp"] and [r["part"] for r in rows] != list(range(1, row["parts"] + 1)):
+            have = {r["part"] for r in rows}
+            gone = next(k for k in range(1, row["parts"] + 1) if k not in have)
+            raise ValueError(f"Part {gone} of {row['parts']} of this movie is missing on Telegram, so it can't play.")
+        if any(r["size"] is None for r in rows):
+            raise ValueError("Telegram didn't report this file's size, so it can't stream. Use Download.")
+        return [(r["msg_id"], r["size"]) for r in rows]
+
     def view(self, body) -> dict:
         """Start the stream for a file shown inside the window; the page then loads /view/<id>."""
         row, kind = self._viewable(body.get("id"))
@@ -427,7 +551,7 @@ class App:
         if self._playing():
             raise ValueError("A movie is playing. Close the player first, then open this file.")
         self.viewing = True
-        self.stream.ensure(config.load()["tg_chat"], row["msg_id"])
+        self.stream.ensure(config.load()["tg_chat"], self._parts(row))
         return {"ok": True, "kind": kind[0]}
 
     def view_close(self, _body) -> dict:
@@ -448,20 +572,20 @@ class App:
         try:
             chat = config.load()["tg_chat"]
             while True:
-                missing = [r["msg_id"] for r in index.movies(self._db(), "")
+                missing = [r for r in index.movies(self._db(), "")
                            if r["msg_id"] not in self._poster_failed and not (self.posters / f"{r['msg_id']}.jpg").is_file()]
                 if not missing:
                     break
                 if self._playing() or self.viewing:  # the stream is in use: wait for it
                     time.sleep(2)
                     continue
-                mid = missing[0]
+                mid = missing[0]["msg_id"]
                 try:
-                    self.stream.ensure(chat, mid)
+                    self.stream.ensure(chat, self._parts(missing[0]))
                     duration = tools.grab_poster(self._url(chat, mid), self.posters / f"{mid}.jpg")
                     (self.posters / f"{mid}.json").write_text(json.dumps({"duration": duration}), encoding="utf-8")
                     self.poster_error = None
-                except (tools.ToolError, OSError, subprocess.TimeoutExpired) as e:
+                except (tools.ToolError, OSError, subprocess.TimeoutExpired, ValueError) as e:
                     if not (self._playing() or self.viewing):  # taken over by playback: just try again later
                         self._poster_failed.add(mid)  # don't retry in a loop; the next start tries again
                         self.poster_error = str(e).splitlines()[-1].strip()
@@ -483,7 +607,7 @@ class App:
             raise ValueError("A movie is already playing. Close the player first.")
         self.viewing = False
         chat = config.load()["tg_chat"]
-        self.stream.ensure(chat, mid)
+        self.stream.ensure(chat, self._parts(row))
         title = f"{row['title']} ({row['year']})" if row["year"] else (row["title"] or row["name"])
         self.player, self.player_msg = tools.play(self._url(chat, mid), title, self.watch_later), mid
         threading.Thread(target=self._after_play, args=(self.player,), daemon=True).start()
@@ -508,6 +632,8 @@ class App:
         row = index.get(self._db(), mid) if isinstance(mid, int) else None
         if row is None:
             raise ValueError("That file isn't in the list any more. Press Refresh.")
+        if row["grp"]:  # part 1 alone would be a broken file
+            raise ValueError("Movies stored in parts can't be downloaded yet. Play them in osc.")
         path = tools.download(config.load()["tg_chat"], mid, row["name"])
         return {"path": str(path), "name": path.name}
 
@@ -525,7 +651,7 @@ class App:
             self.login_job.p.kill()
         if self._playing():
             self.player.wait()
-        self.stream.stop()
+        self.stream.close()
         tools.remove_own(LOCAL / "temp")  # a copy still open in Word stays; the next start removes it
         with self._queue:
             for j in self.uploads:
@@ -555,9 +681,8 @@ def _pct(job) -> int:
     Telegram still has to confirm)."""
     if job["state"] in ("confirming", "removing", "done"):
         return 100
-    if job["state"] != "uploading" or not job.get("pid"):
-        return 0
-    return min(99, tools.bytes_read(job["pid"]) * 100 // job["bytes"])
+    sending = job["state"] == "uploading" and job.get("pid")
+    return min(99, (job.get("done", 0) + (tools.bytes_read(job["pid"]) if sending else 0)) * 100 // job["bytes"])
 
 
 def _job(f, remove_local: bool) -> dict:
@@ -568,9 +693,9 @@ def _job(f, remove_local: bool) -> dict:
     if not p.is_absolute() or not p.is_file():
         raise ValueError(f"{p.name or 'A file'} isn't on this PC any more. Choose it again.")
     st = p.stat()
-    if not 0 < st.st_size <= pipeline.TG_LIMIT:
-        raise ValueError(f"{p.name} can't be uploaded: it's empty or over 2 GB.")
     kind = f.get("kind")
+    if not 0 < st.st_size <= (pipeline.TG_LIMIT if kind == "doc" else 1 << 50):  # a big movie goes up in parts
+        raise ValueError(f"{p.name} can't be uploaded: it's empty, or a document over 2 GB.")
     if kind == "doc":
         cap = pipeline.caption("doc", p.name, pipeline.clean_folder(str(f.get("folder", ""))))
     elif kind == "movie":
@@ -667,49 +792,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             row, kind = app._viewable(int(mid) if mid.isdigit() else None)
             if not kind:
                 raise ValueError("not viewable")
-            chat = config.load()["tg_chat"]
-            app.stream.ensure(chat, row["msg_id"])
+            parts = app._parts(row)
+            app.stream.ensure(config.load()["tg_chat"], parts)
         except (ValueError, tools.ToolError, OSError, config.ConfigError):
             return self._send(404, b'{"error": "This file can\'t be shown."}')
-        size, m = row["size"], RANGE.fullmatch(self.headers.get("Range", "").strip())
-        if m and not (m[1] or m[2]) or not size:
-            m = None  # 'bytes=-', a list of ranges, or an unknown size: send the whole file
-        if m:
-            first, last = (int(m[1]), min(int(m[2] or size - 1), size - 1)) if m[1] else (max(0, size - int(m[2])), size - 1)
-            if first > last:
-                self.send_response(416)
-                self.send_header("Content-Range", f"bytes */{size}")
-                self.send_header("Content-Length", "0")
-                return self.end_headers()
-        else:
-            first, last = 0, (size or 0) - 1
-        url = f"http://127.0.0.1:{app.stream.port}/{chat}/{row['msg_id']}"
-        try:
-            up = urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={first}-"}), timeout=60)
-        except OSError:
-            return self._send(502, b'{"error": "Telegram\'s stream stopped."}')
-        with up:
-            self.send_response(206 if m else 200)
-            self.send_header("Content-Type", kind[1])
-            self.send_header("Content-Disposition", "inline")
-            self.send_header("X-Content-Type-Options", "nosniff")  # the type above, never a guess from the bytes
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Frame-Options", "SAMEORIGIN")
-            if size:
-                self.send_header("Content-Length", str(last - first + 1))
-            if m:
-                self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
-            self.end_headers()
-            left = last - first + 1 if size else None
-            with contextlib.suppress(ConnectionError):  # the viewer seeks or closes mid-transfer
-                while left is None or left > 0:
-                    chunk = up.read(65536 if left is None else min(65536, left))
-                    if not chunk:
-                        break
-                    self.wfile.write(chunk)
-                    if left is not None:
-                        left -= len(chunk)
+        _send_span(self, app.stream, sum(n for _, n in parts), {
+            "Content-Type": kind[1], "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",  # the type above, never a guess from the bytes
+            "Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN"})
 
     def do_GET(self):
         self._route(GET)

@@ -1,6 +1,7 @@
 """Viewing without downloading (docs/plan 09, G-6/G-8): stream relay, login copy, temporary copies."""
 import http.client
 import json
+import random
 import socket
 from pathlib import Path
 from unittest import mock
@@ -10,9 +11,18 @@ from tests.test_upload import UploadCase
 
 
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A port P with P+1 also free (the stream: osc's relay on P, tdl on P+1), outside Windows' ephemeral range:
+    there, a probe of P+1 can get P+1 as its own source port and connect to itself."""
+    for _ in range(100):
+        p = random.randint(20000, 40000)
+        try:
+            for q in (p, p + 1):
+                with socket.socket() as s:
+                    s.bind(("127.0.0.1", q))
+            return p
+        except OSError:
+            continue
+    raise RuntimeError("no free port pair")
 
 
 class ViewTest(UploadCase):
@@ -32,7 +42,7 @@ class ViewTest(UploadCase):
         self.srv.app.stream = app.Stream(free_port())
         self.addCleanup(self.srv.server_close)
         self.addCleanup(self.srv.shutdown)
-        self.addCleanup(self.srv.app.stream.stop)
+        self.addCleanup(self.srv.app.stream.close)
         self.srv.app.refresh({"force": 1})
         self.id = {i["name"]: i["id"] for i in self.srv.app.docs({"folder": "V"})["items"]}
 

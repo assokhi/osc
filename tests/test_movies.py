@@ -1,6 +1,7 @@
 """The movie shelf (docs/plan 09, G-7): posters, resume points, playback life cycle."""
 import hashlib
 import http.client
+import json
 import subprocess
 import sys
 import time
@@ -26,7 +27,7 @@ class MovieCase(UploadCase):
             app.pipeline.upload(self.cfg, app._job({"path": str(self.make(name, b"v" * 64)), "kind": "movie"}, False))
         self.a = app.App()
         self.a.stream = app.Stream(free_port())
-        self.addCleanup(self.a.stream.stop)
+        self.addCleanup(self.a.stream.close)
         self.a.refresh({"force": 1})
         self.ids = {m["title"]: m["id"] for m in self.a.movies({})["items"]}
 
@@ -143,3 +144,74 @@ class ResumePointTest(MovieCase):
         wl.mkdir(parents=True)
         (wl / hashlib.md5(b"http://x/1").hexdigest().upper()).write_text("start=12.5\n", encoding="utf-8")
         self.assertEqual(app.tools.resume_point(wl, "http://x/1")[0], 12.5)
+
+
+class PartsTest(MovieCase):
+    """A movie over Telegram's limit: byte-for-byte parts that list, play, move and delete as one movie."""
+
+    def setUp(self):
+        super().setUp()
+        self.data = bytes(range(256)) * 4 + b"end"  # 1027 bytes: 3 parts of 343, 342, 342 under a 400-byte limit
+        limit = mock.patch.object(app.pipeline, "TG_LIMIT", 400)
+        limit.start()
+        self.addCleanup(limit.stop)
+        self.path = self.make("Big.Movie.2020.mkv", self.data)
+        app.pipeline.upload(self.cfg, app._job({"path": str(self.path), "kind": "movie", "category": "Anime"}, True))
+        self.a.refresh({"force": 1})
+        self.big = next(m for m in self.a.movies({})["items"] if m["title"] == "Big Movie")
+
+    def parts(self):
+        return [m for m in self.remote() if "osc-part" in m["text"]]
+
+    def test_upload_in_parts_then_the_pc_copy_goes(self):
+        parts = self.parts()
+        self.assertEqual([p["size"] for p in parts], [343, 342, 342])
+        self.assertEqual([p["text"].rsplit("\n", 1)[1].split()[1] for p in parts], ["1/3", "2/3", "3/3"])
+        self.assertTrue(all(p["text"].endswith(" 1027") and "#Anime" in p["text"] for p in parts))
+        self.assertFalse(self.path.exists(), "removed only after every part was confirmed")
+        self.assertFalse((app.tools.LOCAL / "parts").exists() and any((app.tools.LOCAL / "parts").iterdir()),
+                         "no temporary parts left behind")
+        self.assertEqual((self.big["size"], self.big["missing"]), (app.pipeline.human(1027), False))
+        self.assertEqual(self.a.movies({})["categories"], [{"name": "Anime", "count": 1}], "one movie, not three")
+        self.assertEqual(self.a.state()["counts"]["movie"]["n"], 3, "Dune, Home Video and Big Movie")
+
+    def test_a_retry_sends_nothing_twice(self):
+        again = self.make("Again.2021.mkv", self.data)
+        for _ in range(2):
+            app.pipeline.upload(self.cfg, app._job({"path": str(again), "kind": "movie"}, False))
+        self.assertEqual(len(self.parts()), 6)
+
+    def test_relay_joins_the_parts_byte_for_byte(self):
+        chat = self.cfg["tg_chat"]
+        self.a.stream.ensure(chat, self.a._parts(app.index.get(self.a._db(), self.big["id"])))
+        host, path = self.url(self.big["id"]).removeprefix("http://").split("/", 1)
+        d, n = self.data, len(self.data)
+        for rng, code, want in ((None, 200, d), ("bytes=0-", 206, d), ("bytes=300-450", 206, d[300:451]),
+                                ("bytes=343-343", 206, d[343:344]), ("bytes=342-343", 206, d[342:344]),
+                                ("bytes=684-685", 206, d[684:686]), ("bytes=-5", 206, d[-5:]),
+                                ("bytes=1000-99999", 206, d[1000:]), (f"bytes={n}-", 416, b"")):
+            c = http.client.HTTPConnection(host, timeout=30)
+            c.request("GET", "/" + path, headers={"Range": rng} if rng else {})
+            r = c.getresponse()
+            self.assertEqual((r.status, r.read()), (code, want), rng)
+            c.close()
+
+    def test_move_and_delete_take_every_part(self):
+        self.a.move({"ids": [self.big["id"]], "category": "Cartoon"})
+        self.assertTrue(all("#Cartoon" in p["text"] and "osc-part" in p["text"] for p in self.parts()))
+        self.assertEqual(next(m for m in self.a.movies({})["items"] if m["title"] == "Big Movie")["tags"], ["Cartoon"])
+        self.a.delete({"ids": [self.big["id"]]})
+        self.assertEqual(self.parts(), [])
+
+    def test_a_missing_part_shows_and_does_not_play(self):
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        state["messages"] = [m for m in state["messages"] if "osc-part 2/3" not in m["text"]]
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+        self.a.refresh({"force": 1})
+        self.assertTrue(next(m for m in self.a.movies({})["items"] if m["title"] == "Big Movie")["missing"])
+        with self.assertRaises(ValueError) as e:
+            self.a.play({"id": self.big["id"]})
+        self.assertIn("Part 2 of 3", str(e.exception))
+
+    def test_progress_counts_parts_already_sent(self):
+        self.assertEqual(app._pct({"state": "preparing", "done": 343, "bytes": 1027}), 33)

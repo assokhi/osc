@@ -1,4 +1,5 @@
 """Upload and catalog: what osc puts on Telegram, and the list it keeps of it (docs/plan 09)."""
+import hashlib
 import os
 import re
 import unicodedata
@@ -7,6 +8,8 @@ from pathlib import Path
 from osc import index, tools
 
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
+# A bigger movie goes up as byte-for-byte parts; each caption ends with this line, so the catalog can join them.
+PART = re.compile(r"\nosc-part (\d+)/(\d+) ([0-9a-f]{8}) (\d+)$")
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
 TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
@@ -67,10 +70,25 @@ def caption(kind: str, name: str, folder: str = "", title: str = "", year: int |
     return head + ("\n" + " ".join("#" + t.replace(" ", "_") for t in tags) if tags else "")
 
 
+def part_line(part: int, parts: int, grp: str, total: int) -> str:
+    return f"\nosc-part {part}/{parts} {grp} {total}"
+
+
+def split(size: int) -> list[int]:
+    """Part sizes for a file: one part up to Telegram's limit, else as few near-equal parts as fit."""
+    n = -(-size // TG_LIMIT)
+    return [size // n + (1 if i < size % n else 0) for i in range(n)]
+
+
 def describe(kind: str, msg_id: int, m: dict) -> dict:
     """Read osc's caption back; anything uploaded another way still gets a sensible name and title."""
     text = (m["text"] or "").strip()
     fallback = m["name"] or f"telegram-{msg_id}"
+    p = PART.search(text) if kind == "movie" else None
+    if p:  # one part of a big movie: the rest of the caption reads like any movie's
+        text = text[:p.start()]
+        return {**describe(kind, msg_id, {**m, "text": text}), "part": int(p[1]), "parts": int(p[2]), "grp": p[3],
+                "total": int(p[4])}
     if kind == "doc":
         if "/" in text and "\n" not in text and not TDL_CAPTION.search(text):
             folder, _, name = text.rpartition("/")
@@ -102,9 +120,11 @@ def plan(path: str) -> dict:
     size = p.stat().st_size
     kind = kind_for(path)
     title, year = parse_title(p.name) if kind == "movie" else ("", None)
-    problem = ("It's over 2 GB, Telegram's limit." if size > TG_LIMIT else "It's empty." if size == 0 else None)
+    problem = ("It's over 2 GB, Telegram's limit for a document." if size > TG_LIMIT and kind == "doc"
+               else "It's empty." if size == 0 else None)
     return {"path": str(p), "name": p.name, "bytes": size, "size": human(size), "kind": kind, "title": title,
-            "year": year, "sensitive": bool(SENSITIVE.search(p.name)), "problem": problem}
+            "year": year, "sensitive": bool(SENSITIVE.search(p.name)), "problem": problem,
+            "parts": len(split(size)) if size else 1}
 
 
 def _find(remote: dict[int, dict], text: str, size: int) -> int | None:
@@ -122,6 +142,9 @@ def upload(cfg: dict, job: dict) -> None:
         raise UploadError("The file isn't on this PC any more.") from None
     if (st.st_size, st.st_mtime_ns) != (size, mtime):
         raise UploadError("The file changed after you picked it. Pick it again.")
+    sizes = split(size)
+    if len(sizes) > 1:
+        return _upload_parts(chat, topic, job, sizes)
     # ponytail: the last 50 messages cover a retry after a crash or a busy group; export all if that ever misses
     mid = _find(tools.export(chat, topic, last=50), cap, size)  # already there (a retry): no duplicate
     if mid is None:
@@ -136,6 +159,57 @@ def upload(cfg: dict, job: dict) -> None:
     if job["remove_local"]:
         job["state"] = "removing"
         job["kept"] = free_local(path, size, mtime, remote.get(mid), cap)
+
+
+def _upload_parts(chat: str, topic: int, job: dict, sizes: list[int]) -> None:
+    """A movie over Telegram's limit: consecutive byte ranges, each written to a temporary file, uploaded, confirmed
+    and removed before the next, so at most one part (<= 2 GB) of extra disk is used. The group id comes from the
+    file itself, so a retry finds the parts already sent instead of sending them twice."""
+    path, size, mtime, cap = job["path"], job["bytes"], job["mtime_ns"], job["caption"]
+    grp = hashlib.sha1(f"{job['name']}|{size}|{mtime}".encode()).hexdigest()[:8]
+    caps = [cap + part_line(k, len(sizes), grp, size) for k in range(1, len(sizes) + 1)]
+    tmp = tools.LOCAL / "parts" / grp
+    job["done"], offset = 0, 0
+    try:
+        for k, (part_cap, n) in enumerate(zip(caps, sizes, strict=True), 1):
+            job["part"] = f"{k} of {len(sizes)}"
+            if _find(tools.export(chat, topic, last=50), part_cap, n) is None:
+                job["state"] = "preparing"
+                part = tmp / f"{job['name']}.part{k}"
+                _write_range(path, part, offset, n)
+                if os.stat(path).st_mtime_ns != mtime:
+                    raise UploadError("The file changed during the upload. Pick it again.")
+                job["state"] = "uploading"
+                tools.upload(chat, topic, str(part), part_cap, on_start=lambda pid: job.update(pid=pid))
+                tools.remove_own(part)
+            job["done"] += n
+            offset += n
+    finally:
+        tools.remove_own(tmp)
+    job["state"], job["part"] = "confirming", None
+    remote = tools.export(chat, topic, last=50)
+    mids = [_find(remote, c, n) for c, n in zip(caps, sizes, strict=True)]
+    if None in mids:
+        raise UploadError(f"Telegram didn't confirm part {mids.index(None) + 1}. Try again: parts already sent aren't "
+                          "sent twice.")
+    job["msg_id"] = mids[0]
+    if job["remove_local"]:
+        job["state"] = "removing"
+        # every part is there with its exact size, so together they are the whole file: free_local checks that sum
+        whole = {"size": sum(remote[m]["size"] for m in mids), "text": caps[0]}
+        job["kept"] = free_local(path, size, mtime, whole, caps[0])
+
+
+def _write_range(src: str, dst: Path, offset: int, length: int) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with open(src, "rb") as f, open(dst, "wb") as out:
+        f.seek(offset)
+        while length:
+            chunk = f.read(min(8 << 20, length))
+            if not chunk:
+                raise UploadError("The file got shorter during the upload. Pick it again.")
+            out.write(chunk)
+            length -= len(chunk)
 
 
 def free_local(path: str, size: int, mtime_ns: int, remote: dict | None, cap: str) -> str | None:

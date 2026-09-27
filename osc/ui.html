@@ -663,7 +663,7 @@ function card(m) {
   return `<button class="card${sel.has(m.id) ? " picked" : ""}" data-movie="${m.id}"
     aria-label="${selecting ? "Select" : m.resume ? "Resume" : "Play"} ${esc(titleOf(m))}${m.year ? ` (${m.year})` : ""}">
     <div class="pic">${m.poster ? `<img src="${posterSrc(m)}" alt="" loading="lazy">` : `<div class="ph" style="${art(titleOf(m))}">${esc(titleOf(m))}</div>`}
-      ${m.playing ? '<span class="badge">NOW PLAYING</span>' : ""}
+      ${m.playing ? '<span class="badge">NOW PLAYING</span>' : m.missing ? '<span class="badge">INCOMPLETE</span>' : ""}
       ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(m.id) ? "checked" : ""}>` : `<div class="playicon"><span>${PLAY}</span></div>`}
       ${pctOf(m) ? `<div class="bar2"><i style="width:${pctOf(m)}%"></i></div>` : ""}</div>
     <div class="t"><b>${esc(titleOf(m))}</b><span class="muted">${m.year || ""}</span></div>
@@ -870,13 +870,17 @@ function uploadSheet(files) {
           <button type="button" data-k="doc" aria-pressed="${f.kind === "doc"}">${icon("description")}Documents</button>
           <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">${icon("movie")}Movies</button></div></div>
         <span class="dest" style="display:contents"></span></div>
-        ${f.sensitive ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram stores it unencrypted.</span></div>` : ""}`}</div>`).join("")}
+        ${f.sensitive ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram stores it unencrypted.</span></div>` : ""}
+        <div class="pnote"></div>`}</div>`).join("")}
       <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist></div>
     <footer><label class="chk"><input type="checkbox" id="rm" checked> Remove from this PC after upload</label><div class="spacer"></div>
       <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>${icon("upload")}Upload ${plural(ok.length, "file")}</button></footer></div>`;
   document.body.appendChild(scrim);
   const dest = (row, f) => {
     const i = row.dataset.i;
+    row.querySelector(".pnote").innerHTML = f.parts < 2 ? "" : f.kind === "movie"
+      ? `<div class="note2">${icon("video_library")}<span>Over Telegram's 2 GB limit: osc stores it as ${f.parts} parts and plays it as one movie.</span></div>`
+      : `<div class="note2 bad">${icon("error")}<span>Documents over 2 GB can't be uploaded. Only movies can go up in parts.</span></div>`;
     row.querySelector(".dest").innerHTML = f.kind === "doc"
       ? `<label class="fld grow"><span>Folder</span><input class="f" id="fo${i}" list="folderlist" placeholder="Top level, or type a new folder name" value="${esc(f.folder)}"
           title="Pick a folder or type a new name. Use / for a folder inside another, e.g. docs/Bills"></label>`
@@ -946,7 +950,7 @@ async function pollUploads(start) {
   if (start || ups.jobs.length) { topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders; if (V.name !== "settings") go(V); }
 }
 
-const STATE = {waiting: "Waiting", checking: "Checking", uploading: "Uploading to Telegram…", confirming: "Confirming on Telegram…",
+const STATE = {waiting: "Waiting", checking: "Checking", preparing: "Preparing the next part…", uploading: "Uploading to Telegram…", confirming: "Confirming on Telegram…",
   removing: "Removing from this PC…", done: "Done", failed: "Failed", cancelled: "Cancelled"};
 function toggleUploads() {
   if ($("uppop")) return $("uppop").remove();
@@ -958,9 +962,9 @@ function drawUploads() {
   const p = $("uppop");
   p.innerHTML = `${ups.jobs.map(j => `<div class="job ${j.state}">${icon(j.state === "done" ? "check_circle" : j.state === "failed" ? "error"
       : ["waiting", "cancelled"].includes(j.state) ? "hourglass_top" : "cloud_upload")}<div class="grow"><div>${esc(j.name)}</div>
-      <div class="s">${esc(STATE[j.state] || j.state)}${j.state === "uploading" ? ` ${j.pct}%` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && j.remove_local
+      <div class="s">${esc(STATE[j.state] || j.state)}${["uploading", "preparing"].includes(j.state) ? ` ${j.pct}%${j.part ? ` · part ${j.part}` : ""}` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && j.remove_local
         ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div>
-      ${["uploading", "confirming"].includes(j.state) ? `<div class="bar" role="progressbar" aria-label="${esc(j.name)}" aria-valuenow="${j.pct}"><i style="width:${j.pct}%"></i></div>` : ""}</div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
+      ${["preparing", "uploading", "confirming"].includes(j.state) ? `<div class="bar" role="progressbar" aria-label="${esc(j.name)}" aria-valuenow="${j.pct}"><i style="width:${j.pct}%"></i></div>` : ""}</div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
     <div style="display:flex;justify-content:flex-end;padding:6px 14px 4px"><button class="btn small" id="clr" ${ups.running ? "disabled" : ""}>Clear finished</button></div>`;
   $("clr").onclick = async () => { await api("/api/uploads/clear", {}); ups = await api("/api/uploads"); p.remove(); toolbar(); };
 }

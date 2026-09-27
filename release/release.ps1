@@ -42,7 +42,9 @@ if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is needed t
 New-Item -ItemType Directory "$stage\extension" | Out-Null
 Push-Location "$Repo\ext\tdl-osc"
 try {
-    go build -trimpath -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
+    # -buildvcs=false: no commit stamp, so the binary changes only when ext\tdl-osc changes. Smart App Control
+    # judges each new unsigned binary afresh (it once blocked a rebuild of unchanged code), so fewer new ones is safer.
+    go build -trimpath -buildvcs=false -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
     if ($LASTEXITCODE) { throw 'Building ext\tdl-osc failed: nothing built.' }
 } finally { Pop-Location }
 Copy-Item "$PSScriptRoot\osc.cmd", "$PSScriptRoot\uninstall.ps1" $stage

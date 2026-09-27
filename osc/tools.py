@@ -395,11 +395,12 @@ def copy_login(dest: Path) -> None:
         shutil.copytree(TDL_DATA, dest)
 
 
-def serve(chat: str, msg_id: int, port: int, login: Path) -> subprocess.Popen:
-    """tdl's stream server for one message. It runs on a login copy, so it doesn't take the shared tdl turn.
-    It listens on every network interface: the caller checks the firewall rule first."""
+def serve(chat: str, msg_ids: list[int], port: int, login: Path) -> subprocess.Popen:
+    """tdl's stream server for some messages, each at /<chat>/<msg id>. It runs on a login copy, so it doesn't take
+    the shared tdl turn. It listens on every network interface: the caller checks the firewall rule first."""
     # ponytail: a comma in the login path would split tdl's --storage option; only if a Windows user name has one
-    return subprocess.Popen(_tdl() + ["dl", "-u", f"https://t.me/c/{chat}/{msg_id}", "--serve", "--port", str(port),
+    urls = [a for mid in msg_ids for a in ("-u", f"https://t.me/c/{chat}/{mid}")]
+    return subprocess.Popen(_tdl() + ["dl", *urls, "--serve", "--port", str(port),
                                       "--storage", f"type=bolt,path={login}"],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             creationflags=NO_WINDOW)

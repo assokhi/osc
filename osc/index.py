@@ -15,7 +15,11 @@ create table if not exists items (
     year    integer,
     size    integer,
     date    integer,
-    tags    text not null default ''
+    tags    text not null default '',
+    grp     text not null default '',  -- a movie stored in parts: the id its parts share
+    part    integer not null default 0,
+    parts   integer not null default 0,
+    total   integer
 );
 create index if not exists items_by_folder on items (kind, folder, name);
 """
@@ -27,7 +31,7 @@ def connect(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     cols = {r[1] for r in db.execute("pragma table_info(items)")}
-    if cols and "tags" not in cols:  # catalog from before categories: it's rebuilt from Telegram anyway
+    if cols and "grp" not in cols:  # catalog from before categories or parts: it's rebuilt from Telegram anyway
         db.execute("drop table items")
     db.executescript(SCHEMA)
     return db
@@ -38,15 +42,24 @@ def replace_topic(db, topic: int, kind: str, rows: list[dict]) -> None:
     with db:
         db.execute("delete from items where topic = ?", (topic,))
         db.executemany(
-            "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date, tags) "
-            "values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date, :tags)",
-            [{"folder": "", "title": None, "year": None, "size": None, "date": None, **r, "topic": topic, "kind": kind,
+            "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date, tags, grp, part, "
+            "parts, total) values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, :date, :tags, :grp, "
+            ":part, :parts, :total)",
+            [{"folder": "", "title": None, "year": None, "size": None, "date": None, "grp": "", "part": 0, "parts": 0,
+              "total": None, **r, "topic": topic, "kind": kind,
               "tags": "".join(f"|{c}" for c in r.get("tags", [])) + ("|" if r.get("tags") else "")}
              for r in rows])
 
 
 def get(db, msg_id: int) -> sqlite3.Row | None:
     return db.execute("select * from items where msg_id = ?", (msg_id,)).fetchone()
+
+
+def group(db, row: sqlite3.Row) -> list[sqlite3.Row]:
+    """Every message of the item `row` is: its parts in order for a big movie, else just itself."""
+    if not row["grp"]:
+        return [row]
+    return db.execute("select * from items where kind = 'movie' and grp = ? order by part", (row["grp"],)).fetchall()
 
 
 def docs(db, folder: str, search: str, page: int) -> tuple[list[sqlite3.Row], int]:
@@ -86,8 +99,10 @@ def all_folders(db, _folder="") -> list[str]:
 
 
 def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
-    """Newest first. category: a name ('Anime'), '' for movies without one, None for all."""
-    where, args = "kind = 'movie' and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
+    """Newest first, one row per movie (a movie in parts is listed by its part 1). category: a name ('Anime'),
+    '' for movies without one, None for all."""
+    # ponytail: parts whose part 1 is gone don't list; only if part 1 is deleted outside osc
+    where, args = "kind = 'movie' and part < 2 and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
     if category == "":
         where += " and tags = ''"
     elif category is not None:
@@ -98,7 +113,7 @@ def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
 def categories(db) -> list[dict]:
     """Every movie category with how many movies have it, by name."""
     count: dict[str, int] = {}
-    for (tags,) in db.execute("select tags from items where kind = 'movie' and tags != ''"):
+    for (tags,) in db.execute("select tags from items where kind = 'movie' and part < 2 and tags != ''"):
         for c in tags.strip("|").split("|"):
             count[c] = count.get(c, 0) + 1
     return [{"name": c, "count": n} for c, n in sorted(count.items(), key=lambda x: x[0].lower())]
@@ -117,4 +132,4 @@ def forget(db, ids: list[int]) -> None:
 
 def counts(db) -> dict:
     return {k: {"n": n, "bytes": b or 0} for k, n, b in
-            db.execute("select kind, count(*), sum(size) from items group by kind")}
+            db.execute("select kind, sum(part < 2), sum(size) from items group by kind")}
