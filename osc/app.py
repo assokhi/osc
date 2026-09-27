@@ -28,6 +28,7 @@ from osc import config, index, pipeline, tools
 
 LOCAL = tools.LOCAL  # machine-local: lock, Edge profile, stream login copy, temporary copies
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
+MOVIE_PAGE = 24  # posters per page: a few screens of a category, fast however big the library gets
 SERVE_PORT = 8765  # fixed, so a movie's stream URL (and mpv's resume point for it) stays the same
 # Shown inside the osc window. Only types that can't run code: an HTML or SVG file from the group would run
 # scripts next to osc's own buttons, so those (and Office files) open from a temporary copy instead.
@@ -336,21 +337,40 @@ class App:
         return {"folders": (index.all_folders if (q or {}).get("all") else index.subfolders)(self._db(), "")}
 
     def movies(self, q) -> dict:
-        """The shelf: each movie with its poster, length, resume point and whether it's playing now."""
-        chat, out = config.load()["tg_chat"], []
+        """One page of movies (a category, '' = Other, or a search; all of them when neither), each with its poster,
+        length, resume point and whether it's playing. Also the category folders and 'Continue watching'."""
+        db, chat = self._db(), config.load()["tg_chat"]
         cat = q.get("category")
         cat = None if cat is None else pipeline.clean_category(cat)
-        for r in index.movies(self._db(), str(q.get("q", "")).strip()[:100], cat):
-            mid, meta = r["msg_id"], self._meta(r["msg_id"])
-            res = tools.resume_point(self.watch_later, self._url(chat, mid))
-            parts = index.group(self._db(), r)
-            out.append({**_item(r), "poster": (self.posters / f"{mid}.jpg").is_file(), "duration": meta.get("duration"),
-                        "size": pipeline.human(r["total"] or r["size"] or 0),
-                        "missing": bool(r["grp"]) and len(parts) != r["parts"],
-                        "resume": res[0] if res else None, "resumed_at": res[1] if res else None,
-                        "playing": self.player_msg == mid and self._playing()})
-        return {"items": out, "categories": index.categories(self._db()),
+        page = _int(q.get("page"), 1)
+        rows = index.movies(db, str(q.get("q", "")).strip()[:100], cat)
+        pages = max(1, -(-len(rows) // MOVIE_PAGE))
+        page = min(max(page, 1), pages)
+        everything = index.movies(db, "")
+        folders = []
+        for name in [c["name"] for c in index.categories(db)] + [""]:
+            inside = [r for r in everything if (f"|{name}|" in r["tags"] if name else not r["tags"])]
+            if inside:
+                cover = next((r for r in inside if (self.posters / f"{r['msg_id']}.jpg").is_file()), None)
+                folders.append({"name": name, "count": len(inside), "cover": cover and cover["msg_id"],
+                                "size": pipeline.human(sum(r["total"] or r["size"] or 0 for r in inside)),
+                                "title": (inside[0]["title"] or inside[0]["name"])})
+        resumed = [(res, r) for r in everything if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
+        return {"items": [self._movie(db, chat, r) for r in rows[(page - 1) * MOVIE_PAGE:page * MOVIE_PAGE]],
+                "page": page, "pages": pages, "total": len(rows), "folders": folders,
+                "continue": [self._movie(db, chat, r) for _, r in sorted(resumed, key=lambda x: -x[0][1])],
+                "categories": index.categories(db),
+                "posters_missing": any(not (self.posters / f"{r['msg_id']}.jpg").is_file() for r in everything),
                 "posters_running": self._poster_worker is not None, "poster_error": self.poster_error}
+
+    def _movie(self, db, chat: str, r) -> dict:
+        mid, meta = r["msg_id"], self._meta(r["msg_id"])
+        res = tools.resume_point(self.watch_later, self._url(chat, mid))
+        return {**_item(r), "poster": (self.posters / f"{mid}.jpg").is_file(), "duration": meta.get("duration"),
+                "size": pipeline.human(r["total"] or r["size"] or 0),
+                "missing": bool(r["grp"]) and len(index.group(db, r)) != r["parts"],
+                "resume": res[0] if res else None, "resumed_at": res[1] if res else None,
+                "playing": self.player_msg == mid and self._playing()}
 
     def _url(self, chat: str, mid: int) -> str:
         return f"http://127.0.0.1:{self.stream.port}/{chat}/{mid}"  # fixed port: resume files stay valid

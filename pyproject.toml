@@ -1,6 +1,6 @@
 [project]
 name = "osc"
-version = "0.7.0"
+version = "0.8.0"
 description = "Your documents and movies, kept in your own private Telegram group"
 requires-python = ">=3.12"
 

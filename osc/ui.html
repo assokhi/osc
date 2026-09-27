@@ -67,7 +67,7 @@ aside { background: var(--side); border-right: 1px solid var(--line); display: f
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
 .status.ok::before { background: var(--green); } .status.bad { color: var(--red); } .status.bad::before { background: var(--red); }
 
-.main { display: flex; flex-direction: column; min-width: 0; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }  /* the list scrolls, the pager stays */
 .toolbar { height: 54px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 16px 0 20px; background: var(--bar);
   border-bottom: 1px solid var(--line); }
 .crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; font: 600 15px var(--display); }
@@ -172,6 +172,12 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .card .t { display: flex; justify-content: space-between; gap: 8px; padding: 8px 2px 0; font-size: 13.5px; }
 .card .t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .sub { font-size: 12px; padding: 2px 2px 0; color: var(--text2); }
+.folder-tile .fshade { position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(0,0,0,.78)); }
+.folder-tile .fname { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 8px;
+  color: #fff; font: 600 18px/1.2 var(--display); }
+.folder-tile .fname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-tile .fname .i { fill: #fff; flex: none; }
+.folder-tile .t b { font-weight: 500; color: var(--text2); }
 .card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
 .card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
 @media (prefers-reduced-motion: reduce) { .card .pic, .card .playicon { transition: none; } }
@@ -401,8 +407,8 @@ async function stepGroup(groups) {
 async function boot() {
   try { S = await api("/api/state"); } catch (e) { return fail(e, boot); }
   if (!S.config) return stepChecks();
-  const [h, ...f] = decodeURIComponent(location.hash.slice(1)).split("/");  // #movies, #settings, #docs/Taxes/2025
-  if (["docs", "movies", "settings"].includes(h)) V = {...V, name: h, folder: f.join("/")};
+  const [h, ...f] = decodeURIComponent(location.hash.slice(1)).split("/");  // #movies, #movies/Cartoon, #docs/Taxes/2025
+  if (["docs", "movies", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "", cat: h === "movies" && f.length ? f.join("/") : null};
   shell(); go(V); refreshFromTelegram(); connection(); pollUploads();
   $("themebtn").onclick = () => { setTheme(isDark() ? "light" : "dark"); if (V.name === "settings") settingsView(); };
   themeButton();
@@ -657,7 +663,7 @@ const posterSrc = m => `/poster/${m.id}.jpg?t=${encodeURIComponent(T)}`;
 const titleOf = m => m.title || m.name;
 const pctOf = m => m.resume && m.duration ? Math.min(100, m.resume / m.duration * 100) : 0;
 const PLAY = icon("play_arrow");
-let movieTimer = null, shelf = [];
+let movieTimer = null, shelf = [], movieKey = "";
 
 function card(m) {
   return `<button class="card${sel.has(m.id) ? " picked" : ""}" data-movie="${m.id}"
@@ -676,41 +682,44 @@ function row(title, items, cat) {
     <div class="rail">${items.map(card).join("")}</div></section>`;
 }
 
+function folderTile(f) {
+  const name = f.name || "Other";
+  return `<button class="card folder-tile" data-see="${esc(f.name)}" aria-label="Open ${esc(name)}, ${plural(f.count, "movie")}">
+    <div class="pic">${f.cover ? `<img src="${posterSrc({id: f.cover})}" alt="" loading="lazy">` : `<div class="ph" style="${art(f.title)}"></div>`}
+      <div class="fshade"></div><div class="fname">${icon("folder")}<span>${esc(name)}</span></div></div>
+    <div class="t"><b>${plural(f.count, "movie")}</b><span class="muted">${esc(f.size)}</span></div></button>`;
+}
+
 async function moviesView() {
   const c = $("content");
   let d;
-  try { d = await api("/api/movies"); }
+  const inside = V.q || V.cat != null;  // a category's grid or search results; else the folders
+  try { d = await api("/api/movies?" + qs(inside ? {...(V.q ? {q: V.q} : {category: V.cat}), page: V.page} : {})); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "movies") return;
   topCats = d.categories;
   sidebar();
-  const q = V.q.toLowerCase();
-  shelf = d.items;
-  const list = d.items.filter(m => (!q || (titleOf(m) + " " + m.name).toLowerCase().includes(q))
-    && (V.cat == null || (V.cat === "" ? !m.tags.length : m.tags.includes(V.cat))));
-  if (!list.length) {
+  shelf = [...d.items, ...d.continue];
+  if (d.posters_missing && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
+  if (inside ? !d.items.length : !d.folders.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No movies match “${esc(V.q)}”</h2></div>`
-      : V.cat != null ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(V.cat || "Other")} yet</h2><p>Choose this category when you upload a movie.</p></div>`
+      : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(V.cat || "Other")} yet</h2><p>Choose this category when you upload a movie, or use Select → Move to… in another category.</p></div>`
       : `<div class="empty">${icon("film")}<h2>No movies yet</h2><p>Upload .mp4 or .mkv files and choose Movies.</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     $("pager").innerHTML = "";
     return;
   }
-  if (d.items.some(m => !m.poster) && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
-  const y = c.scrollTop;
-  if (V.q || V.cat != null) {  // one grid: a search, or one category from the sidebar / See all
-    c.innerHTML = `<section class="shelf cinema-top"><header><h2>${V.q ? `Results for “${esc(V.q)}”` : esc(V.cat || "Other")}</h2>
-      <span class="count">${list.length}</span></header><div class="grid">${list.map(card).join("")}</div></section>`;
-  } else {
-    const cont = list.filter(m => m.resume != null).sort((a, b) => b.resumed_at - a.resumed_at);
-    const other = list.filter(m => !m.tags.length);
-    c.innerHTML = `<div class="cinema-top">${cont.length ? row("Continue watching", cont) : ""}
-      ${d.categories.map(cat => row(cat.name, list.filter(m => m.tags.includes(cat.name)), cat.name)).join("")}
-      ${other.length ? row(d.categories.length ? "Other" : "All movies", other, "") : ""}</div>`;
-  }
+  const key = JSON.stringify([V.cat, V.q, V.page]), y = key === movieKey ? c.scrollTop : 0;  // same page: stay put
+  movieKey = key;
+  c.innerHTML = inside
+    ? `<section class="shelf cinema-top"><header><h2>${V.q ? `Results for “${esc(V.q)}”` : esc(V.cat || "Other")}</h2>
+        <span class="count">${plural(d.total, "movie")}</span></header><div class="grid">${d.items.map(card).join("")}</div></section>`
+    : `<div class="cinema-top">${d.continue.length ? row("Continue watching", d.continue) : ""}
+        <section class="shelf"><header><h2>Categories</h2><span class="count">${d.folders.length}</span></header>
+        <div class="grid">${d.folders.map(folderTile).join("")}</div></section></div>`;
   c.scrollTop = y;
-  c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see}));
+  c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see, q: "", page: 1}));
   c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
     const m = shelf.find(x => x.id === +b.dataset.movie);
     if (!selecting) return playMovie(m);
@@ -719,9 +728,13 @@ async function moviesView() {
     selbar();
   });
   if (d.poster_error && !d.posters_running) c.insertAdjacentHTML("beforeend", `<p class="muted shelf" style="font-size:12.5px">Some posters couldn't be made: ${esc(d.poster_error)}</p>`);
-  $("pager").innerHTML = '<div id="selbar"></div>';
+  $("pager").innerHTML = '<div id="selbar"></div>' + (inside && d.pages > 1 ? `<div class="pager">
+    <button class="btn small" id="prev" ${d.page <= 1 ? "disabled" : ""} aria-label="Previous page">${icon("chevron_left")}</button>
+    <span>Page ${d.page} of ${d.pages}</span>
+    <button class="btn small" id="next" ${d.page >= d.pages ? "disabled" : ""} aria-label="Next page">${icon("chevron_right")}</button></div>` : "");
+  if ($("prev")) { $("prev").onclick = () => go({page: d.page - 1}); $("next").onclick = () => go({page: d.page + 1}); }
   selbar();
-  if (d.posters_running || d.items.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "movies") moviesView(); }, 3000);
+  if (d.posters_running || shelf.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "movies") moviesView(); }, 3000);
 }
 
 async function playMovie(m) {

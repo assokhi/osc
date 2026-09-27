@@ -68,6 +68,19 @@ class ShelfTest(MovieCase):
         self.assertEqual(grab.call_count, 2)
         self.assertEqual(self.a.movies({})["poster_error"], "no frame")
 
+    def test_category_folders_and_pages(self):
+        d = self.a.movies({})
+        self.assertEqual([(f["name"], f["count"]) for f in d["folders"]], [("", 2)], "no categories yet: one Other")
+        self.a.move({"ids": [self.ids["Dune"]], "category": "Sci Fi"})
+        d = self.a.movies({})
+        self.assertEqual([(f["name"], f["count"]) for f in d["folders"]], [("Sci Fi", 1), ("", 1)])
+        with mock.patch.object(app, "MOVIE_PAGE", 1):
+            self.a.move({"ids": [self.ids["Home Video"]], "category": "Sci Fi"})
+            p1, p2 = (self.a.movies({"category": "Sci Fi", "page": n}) for n in ("1", "2"))
+            self.assertEqual((p1["pages"], p1["total"], len(p1["items"]), len(p2["items"])), (2, 2, 1, 1))
+            self.assertNotEqual(p1["items"][0]["id"], p2["items"][0]["id"])
+            self.assertEqual(self.a.movies({"category": "Sci Fi", "page": "99"})["page"], 2, "clamped to the last page")
+
     def test_deleting_a_movie_removes_its_poster(self):
         dune = self.ids["Dune"]
         self.a.posters.mkdir(parents=True)
