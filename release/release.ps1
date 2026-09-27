@@ -49,6 +49,7 @@ git -C $Repo worktree add --detach -q $wt $pin[1].Value
 if ($LASTEXITCODE) { throw "Checking out ext commit $($pin[1].Value) failed: nothing built." }
 Push-Location "$wt\ext\tdl-osc"
 try {
+    $env:CGO_ENABLED = '0'  # as on the machine that made the pinned binary; CI runners have a C compiler (default 1)
     go build -trimpath -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
     if ($LASTEXITCODE) { throw 'Building ext\tdl-osc failed: nothing built.' }
 } finally { Pop-Location; git -C $Repo worktree remove --force $wt }
