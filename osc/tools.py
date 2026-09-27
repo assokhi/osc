@@ -391,8 +391,12 @@ def remove_own(path: Path) -> None:
 def copy_login(dest: Path) -> None:
     """A private copy of the tdl login for a stream, so the original stays free for uploads and lists."""
     with _one_tdl(20):  # never while another tdl is writing it
-        remove_own(dest)
-        shutil.copytree(TDL_DATA, dest)
+        for _ in range(20):  # the last stream's copy: a file just let go (tdl exiting, antivirus) stays locked a moment
+            remove_own(dest)
+            if not dest.exists():
+                break
+            time.sleep(0.25)
+        shutil.copytree(TDL_DATA, dest, dirs_exist_ok=True)  # anything still left is overwritten, not an error
 
 
 def serve(chat: str, msg_ids: list[int], port: int, login: Path) -> subprocess.Popen:

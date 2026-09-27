@@ -102,6 +102,14 @@ class ViewTest(UploadCase):
             app.tools.remove_own(outside)
         self.assertTrue(outside.exists())
 
+    def test_login_copy_survives_a_leftover_that_wont_delete(self):
+        dest = app.LOCAL / "stream-login"
+        (dest / "default").parent.mkdir(parents=True)
+        (dest / "default").write_bytes(b"stale")
+        with mock.patch.object(app.tools, "remove_own"), mock.patch.object(app.tools.time, "sleep"):
+            app.tools.copy_login(dest)  # e.g. antivirus still holds the last stream's copy
+        self.assertEqual((dest / "default").read_bytes(), b"session")
+
     def test_trim_profile_keeps_only_the_theme(self):
         p = app.LOCAL / "edge-profile"
         for f in ("Default/Local Storage/leveldb/000003.log", "Default/Service Worker/x", "Default/Preferences",
