@@ -1,5 +1,6 @@
 """Series (docs/plan 09, after D3): episodes in the movies topic, shows, Continue, watched and 'play next?'."""
 import hashlib
+import os
 import subprocess
 import sys
 import time
@@ -72,6 +73,21 @@ class SeriesTest(UploadCase):
         self.a.player = subprocess.Popen([sys.executable, "-c", "pass"])
         self.a._after_play(self.a.player, row, url, time.time() - seconds_ago)
         return row
+
+    def test_home_continues_movies_and_episodes_last_stopped_first(self):
+        self.assertEqual(self.a.home()["continue"], [])
+        dune = self.a.movies({})["items"][0]["id"]
+        self.a.watch_later.mkdir(parents=True)
+        for n, mid in enumerate((dune, self.eps["S1 E2"]["id"])):  # Dune stopped first, the episode later
+            f = self.a.watch_later / hashlib.md5(self.a._url(self.cfg["tg_chat"], mid).encode()).hexdigest().upper()
+            f.write_text("start=61\n", encoding="utf-8")
+            os.utime(f, (1_800_000_000 + n, 1_800_000_000 + n))
+        h = self.a.home()
+        self.assertEqual([(c["id"], c.get("label"), c["resume"]) for c in h["continue"]],
+                         [(self.eps["S1 E2"]["id"], "S1 E2", 61.0), (dune, None, 61.0)])
+        self.assertEqual([(r["kind"], r["label"]) for r in h["recent"]],
+                         [("movie", None), ("series", "S1 E1"), ("series", "S2 E1"), ("series", "S1 E1"), ("series", "S1 E2")],
+                         "newest upload first, episodes with their number")
 
     def test_played_to_the_end_marks_watched_and_offers_the_next(self):
         self.finish("S1 E2", 1500)

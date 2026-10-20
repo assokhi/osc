@@ -331,14 +331,23 @@ class App:
         page = _int(q.get("page"), 1)
         db = self._db()
         rows, total = index.docs(db, folder, search, page)
-        locked = crypt.status() != "on"  # encrypted documents can't open on this PC
         subs = [] if search else index.subfolders(db, folder)
         info = {f: index.folder_info(db, f) for f in subs}
+        keyless = crypt.status() != "on"
         return {"folder": folder, "search": search, "page": page, "pages": max(1, -(-total // index.PAGE)),
                 "total": total, "subfolders": subs,
-                "items": [{**_item(r), "enc": bool(r["enc"]), "locked": bool(r["enc"]) and locked} for r in rows],
+                "items": [_listed(r, keyless) for r in rows],
                 "folder_info": {f: {"files": i["n"], "size": pipeline.human(i["bytes"]), "date": i["date"]}
                                 for f, i in info.items()}}
+
+    def home(self, _q=None) -> dict:
+        """The start page: movies and episodes left midway (last stopped first), and the newest uploads."""
+        db, chat, watched, keyless = self._db(), config.load()["tg_chat"], self._watched(), crypt.status() != "on"
+        started = [(res[1], r) for r in index.movies(db, "") + index.episodes(db)
+                   if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
+        return {"continue": [self._episode(db, chat, r, watched) if r["kind"] == "series" else self._movie(db, chat, r)
+                             for _, r in sorted(started, key=lambda x: -x[0])[:8]],
+                "recent": [_listed(r, keyless) for r in index.recent(db, 8)]}
 
     def folder_count(self, q) -> dict:
         folder = pipeline.clean_folder(str(q.get("folder", "")))
@@ -875,6 +884,12 @@ def _item(r) -> dict:
             "tags": [c for c in r["tags"].split("|") if c]}
 
 
+def _listed(r, keyless: bool) -> dict:
+    """A file in a list (Documents, Home): its kind, and whether it's encrypted, or locked (keyless: no key here)."""
+    return {**_item(r), "kind": r["kind"], "enc": bool(r["enc"]), "locked": bool(r["enc"]) and keyless,
+            "label": _se(r) if r["kind"] == "series" else None}
+
+
 def _sha256(path: Path) -> bytes:
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").digest()
@@ -959,7 +974,7 @@ def _job(f, remove_local: bool) -> dict:
             "remove_local": remove_local, "state": "waiting", "error": None, "kept": None, "msg_id": None, "enc": enc}
 
 
-GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
+GET = {"/api/state": App.state, "/api/home": App.home, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
        "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/series": App.series, "/api/uploads": App.uploads_poll}
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,

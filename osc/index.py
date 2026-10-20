@@ -141,6 +141,11 @@ def forget(db, ids: list[int]) -> None:
         db.executemany("delete from items where msg_id = ?", [(i,) for i in ids])
 
 
+def recent(db, n: int) -> list[sqlite3.Row]:
+    """The newest uploads of every kind, one row per file (a movie in parts by its part 1)."""
+    return db.execute("select * from items where part < 2 order by date desc, msg_id desc limit ?", (n,)).fetchall()
+
+
 def plain_docs(db) -> list[sqlite3.Row]:
     """Documents uploaded before encryption was turned on (or by other apps): Telegram can read them."""
     return db.execute("select * from items where kind = 'doc' and enc = 0 order by msg_id").fetchall()
