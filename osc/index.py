@@ -141,6 +141,11 @@ def forget(db, ids: list[int]) -> None:
         db.executemany("delete from items where msg_id = ?", [(i,) for i in ids])
 
 
+def plain_docs(db) -> list[sqlite3.Row]:
+    """Documents uploaded before encryption was turned on (or by other apps): Telegram can read them."""
+    return db.execute("select * from items where kind = 'doc' and enc = 0 order by msg_id").fetchall()
+
+
 def counts(db) -> dict:
     return {k: {"n": n, "bytes": b or 0} for k, n, b in
             db.execute("select kind, sum(part < 2), sum(size) from items group by kind")}

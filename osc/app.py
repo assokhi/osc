@@ -8,6 +8,7 @@ import contextlib
 import ctypes
 import email.utils
 import functools
+import hashlib
 import http.client
 import http.server
 import json
@@ -285,8 +286,10 @@ class App:
             conf = {"chat": cfg["tg_chat"], "docs_topic": cfg["docs_topic"], "movies_topic": cfg["movies_topic"]}
         except config.ConfigError:
             conf = None
-        counts = index.counts(self._db())
+        db = self._db()
+        counts = index.counts(db)
         return {"config": conf, "refreshed": self.refreshed, "encryption": crypt.status(),
+                "plain_docs": len(index.plain_docs(db)),
                 "counts": {k: {"n": v["n"], "size": pipeline.human(v["bytes"])} for k, v in counts.items()}}
 
     def checks(self, _body=None) -> list[dict]:
@@ -394,7 +397,8 @@ class App:
     def uploads_poll(self, _q=None) -> dict:
         return {"running": self._worker is not None,
                 "jobs": [{**{k: j[k] for k in ("id", "name", "kind", "size", "state", "error", "kept", "remove_local")},
-                          "pct": _pct(j), "part": j.get("part")} for j in self.uploads]}
+                          "pct": _pct(j), "part": j.get("part"), "migrate": bool(j.get("replaces"))}
+                         for j in self.uploads]}
 
     def login_poll(self, _body=None) -> dict:
         job = self.login_job
@@ -476,13 +480,59 @@ class App:
         if not isinstance(files, list) or not 0 < len(files) <= 500:
             raise ValueError("Choose some files first.")
         jobs = [_job(f, body.get("remove_local") is True) for f in files]  # every file checked before any is queued
+        self._enqueue(jobs, "path")
+        return {"ok": True}
+
+    def encrypt_existing(self, _body) -> dict:
+        """Every document Telegram can still read, replaced by an encrypted copy (one at a time, see _reencrypt).
+        The jobs share the upload queue, so the Uploads panel shows their progress."""
+        key, jobs = self._key(), []
+        for r in index.plain_docs(self._db()):
+            cap = crypt.hide(key, pipeline.caption("doc", r["name"], r["folder"]))
+            long = len(cap) > 1024  # Telegram's caption limit
+            jobs.append({"id": secrets.token_hex(4), "path": None, "name": r["name"], "kind": "doc", "caption": cap,
+                         "bytes": r["size"] or 1, "size": pipeline.human(r["size"] or 0), "mtime_ns": None,
+                         "remove_local": False, "state": "failed" if long else "waiting", "kept": None, "msg_id": None,
+                         "error": "the folder and name are too long to encrypt. Move it to a shorter folder." if long
+                         else None, "enc": True, "replaces": r["msg_id"]})
+        self._enqueue(jobs, "replaces")
+        return {"queued": len(jobs)}
+
+    def _enqueue(self, jobs: list[dict], same: str) -> None:
+        """Queue jobs, except one already waiting or running for the same `same` (path, or document replaced)."""
         with self._queue:
-            busy = {j["path"] for j in self.uploads if j["state"] not in ("done", "failed", "cancelled")}
-            self.uploads += [j for j in jobs if j["path"] not in busy]
+            busy = {j.get(same) for j in self.uploads if j["state"] not in ("done", "failed", "cancelled")}
+            self.uploads += [j for j in jobs if j[same] not in busy]
             if self._worker is None:
                 self._worker = threading.Thread(target=self._work, daemon=True)
                 self._worker.start()
-        return {"ok": True}
+
+    def _reencrypt(self, cfg: dict, job: dict) -> None:
+        """One readable document -> an encrypted copy. The readable one is deleted from Telegram only after the
+        encrypted copy was downloaded back from Telegram and decrypted to the very same bytes. A retry after any
+        failure finds the encrypted copy already there (pipeline.upload) instead of sending it twice."""
+        chat, old, db = cfg["tg_chat"], job["replaces"], self._db()
+        row = index.get(db, old)
+        if row is None or row["enc"]:
+            return  # deleted meanwhile, or already encrypted
+        tmp = LOCAL / "temp" / f"reencrypt-{old}"
+        try:
+            job["state"] = "downloading"
+            plain = tools.download(chat, old, row["name"], tmp)
+            st = plain.stat()
+            if row["size"] is not None and st.st_size != row["size"]:
+                raise pipeline.UploadError("the download didn't match Telegram's size. The readable copy was kept.")
+            job.update(path=str(plain), bytes=st.st_size, mtime_ns=st.st_mtime_ns)
+            pipeline.upload(cfg, job)
+            job["state"] = "verifying"
+            back = self._fetch({"enc": 1, "msg_id": job["msg_id"], "name": "check"}, tmp / "check")
+            if _sha256(back) != _sha256(plain):
+                raise pipeline.UploadError("the encrypted copy didn't open back to the same file. The readable copy "
+                                           "was kept.")
+            job["state"] = "replacing"
+            self.delete({"ids": [old]})  # the one door for Telegram deletes: only catalog messages
+        finally:
+            tools.remove_own(tmp)
 
     def clear_uploads(self, _body) -> dict:
         with self._queue:
@@ -507,7 +557,7 @@ class App:
                         return
                 continue
             try:
-                pipeline.upload(cfg, job)
+                self._reencrypt(cfg, job) if job.get("replaces") else pipeline.upload(cfg, job)
                 job["state"] = "done"
             except (pipeline.UploadError, tools.ToolError, OSError, crypt.CryptError) as e:
                 job["state"], job["error"] = "failed", str(e).splitlines()[-1].strip()
@@ -823,13 +873,18 @@ def _item(r) -> dict:
             "tags": [c for c in r["tags"].split("|") if c]}
 
 
+def _sha256(path: Path) -> bytes:
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").digest()
+
+
 def _pct(job) -> int:
     """How far one upload is, 0-100. While tdl sends, the bytes it has read of the file (capped at 99:
     Telegram still has to confirm)."""
-    if job["state"] in ("confirming", "removing", "done"):
+    if job["state"] in ("confirming", "removing", "verifying", "replacing", "done"):
         return 100
     sending = job["state"] == "uploading" and job.get("pid")
-    return min(99, (job.get("done", 0) + (tools.bytes_read(job["pid"]) if sending else 0)) * 100 // job["bytes"])
+    return min(99, (job.get("done", 0) + (tools.bytes_read(job["pid"]) if sending else 0)) * 100 // max(job["bytes"], 1))
 
 
 def _se(r) -> str:
@@ -910,7 +965,8 @@ POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.
         "/api/move": App.move, "/api/upnext/clear": App.upnext_clear, "/api/delete":App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
         "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start,
         "/api/reveal": App.reveal,
-        "/api/key/new": App.key_new, "/api/key/confirm": App.key_confirm, "/api/key/restore": App.key_restore}
+        "/api/key/new": App.key_new, "/api/key/confirm": App.key_confirm, "/api/key/restore": App.key_restore,
+        "/api/encrypt_existing": App.encrypt_existing}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

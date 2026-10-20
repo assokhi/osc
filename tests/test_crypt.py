@@ -181,5 +181,56 @@ class EncryptedDocsTest(UploadCase):
         self.assertFalse(movie["enc"], "movies stay as they are")
 
 
+class EncryptExistingTest(UploadCase):
+    """Step 3: documents from before encryption are replaced by encrypted copies, never lost on the way."""
+
+    def setUp(self):
+        super().setUp()
+        self.files = {"old.pdf": (b"old " * 300, "Taxes"), "top.txt": (b"top", "")}
+        for name, (data, folder) in self.files.items():  # uploaded before the key existed: readable
+            app.pipeline.upload(self.cfg, app._job({"path": str(self.make(name, data)), "kind": "doc", "folder": folder},
+                                                   True))
+        crypt.save_key(K)
+        self.a = app.App()
+        self.a.refresh({"force": 1})
+
+    def run_queue(self):
+        self.a.encrypt_existing({})
+        if self.a._worker:
+            self.a._worker.join(120)
+        return {j["name"]: (j["state"], j["error"]) for j in self.a.uploads_poll()["jobs"]}
+
+    def test_replaced_by_verified_encrypted_copies(self):
+        self.assertEqual(self.a.state()["plain_docs"], 2)
+        self.assertEqual(self.run_queue(), {"old.pdf": ("done", None), "top.txt": ("done", None)})
+        msgs = self.remote()
+        self.assertEqual(len(msgs), 2, "each readable copy deleted once its encrypted copy checked out")
+        self.assertTrue(all(m["text"].startswith(crypt.HIDDEN) and m["file"].endswith(".osc") for m in msgs))
+        self.assertEqual(self.a.state()["plain_docs"], 0)
+        listed = {(i["folder"], i["name"]): i["id"] for i in self.a.docs({"q": "o"})["items"]}
+        self.assertEqual(set(listed), {("Taxes", "old.pdf"), ("", "top.txt")}, "names and folders kept")
+        with mock.patch.object(app.tools, "downloads_dir", return_value=self.pc):
+            got = Path(self.a.download({"id": listed[("Taxes", "old.pdf")]})["path"]).read_bytes()
+        self.assertEqual(got, self.files["old.pdf"][0])
+        self.assertFalse((app.LOCAL / "temp").exists() and any((app.LOCAL / "temp").iterdir()), "no copies left")
+
+    def test_a_copy_that_doesnt_check_out_keeps_the_original(self):
+        bad = self.pc / "bad"
+        bad.write_bytes(b"something else")
+        with mock.patch.object(app.App, "_fetch", return_value=bad):
+            states = self.run_queue()
+        self.assertTrue(all(st == "failed" and "kept" in err for st, err in states.values()), states)
+        self.assertEqual(len(self.remote()), 4, "both readable copies still there, next to the encrypted ones")
+        self.a.clear_uploads({})
+        self.a.refresh({"force": 1})
+        self.assertEqual(self.run_queue(), {"old.pdf": ("done", None), "top.txt": ("done", None)}, "a retry finishes")
+        self.assertEqual(len(self.remote()), 2, "the encrypted copies from the first try were reused, not re-sent")
+
+    def test_needs_the_key(self):
+        crypt.key_path().unlink()
+        with self.assertRaises(ValueError):
+            self.a.encrypt_existing({})
+
+
 if __name__ == "__main__":
     unittest.main()
