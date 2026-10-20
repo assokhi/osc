@@ -1,8 +1,13 @@
 """Encryption (crypt.py): Windows' AES-GCM against the published vectors, the key on this PC, its recovery code."""
+import os
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from osc import crypt
+from osc import app, crypt
 from tests.test_app import HomeCase
+from tests.test_upload import UploadCase
+from tests.test_view import ViewTest, free_port
 
 H = bytes.fromhex
 # The GCM spec's test case 16 (AES-256, 96-bit nonce, with associated data)
@@ -61,7 +66,6 @@ class KeyTest(HomeCase):
 
 class AppKeyTest(HomeCase):
     def test_turn_on_needs_a_group_from_paper(self):
-        from osc import app
         a = app.App()
         k = a.key_new({})
         with self.assertRaises(ValueError):
@@ -74,9 +78,107 @@ class AppKeyTest(HomeCase):
             a.key_new({})  # never a second key over the first
 
     def test_restore(self):
-        from osc import app
         app.App().key_restore({"code": crypt.code_of(K)})
         self.assertEqual(crypt.load_key(), K)
+
+
+class EncryptedDocsTest(UploadCase):
+    """Step 2: with a key on this PC, documents (and their names) reach Telegram only encrypted."""
+
+    def setUp(self):
+        super().setUp()
+        login = Path(self._tmp.name) / "tdl-data"
+        login.mkdir()
+        (login / "default").write_bytes(b"session")
+        self.downloads = Path(self._tmp.name) / "Downloads"
+        for patcher in (mock.patch.object(app.tools, "TDL_DATA", login),
+                        mock.patch.object(app.tools, "tdl_exe", return_value="tdl.exe"),
+                        mock.patch.object(app.tools, "firewall_blocks", return_value=True),
+                        mock.patch.object(app.tools, "downloads_dir", return_value=self.downloads)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        crypt.save_key(K)
+        self.data = os.urandom(crypt.CHUNK * 2 + 777)  # three chunks: ranges cross chunk edges
+        self.src = self.make("passport scan.pdf", self.data)
+        self.job = app._job({"path": str(self.src), "kind": "doc", "folder": "Bank/2026"}, True)
+        app.pipeline.upload(self.cfg, self.job)
+        self.srv = app.serve()
+        self.srv.app.stream = app.Stream(free_port())
+        self.addCleanup(self.srv.server_close)
+        self.addCleanup(self.srv.shutdown)
+        self.addCleanup(self.srv.app.stream.close)
+        self.a = self.srv.app
+        self.a.refresh({"force": 1})
+        self.id = self.a.docs({"folder": "Bank/2026"})["items"][0]["id"]
+
+    def sent(self) -> bytes:
+        return Path(f"{self.state}.{self.id}").read_bytes()
+
+    def test_telegram_sees_neither_the_name_nor_the_bytes(self):
+        (m,) = self.remote()
+        self.assertTrue(m["text"].startswith(crypt.HIDDEN))
+        self.assertNotIn("passport", m["text"] + m["file"])
+        self.assertNotIn("Bank", m["text"])
+        self.assertTrue(m["file"].endswith(".osc"))
+        self.assertNotIn(self.data[:4096], self.sent())
+        self.assertEqual(len(self.sent()), crypt.sealed_size(len(self.data)))
+        self.assertFalse(self.src.exists(), "the PC copy goes once Telegram has the encrypted one")
+        self.assertFalse((app.tools.LOCAL / "sealed").exists() and any((app.tools.LOCAL / "sealed").iterdir()),
+                         "the encrypted temporary copy is removed")
+        self.assertEqual([i["name"] for i in self.a.docs({"q": "passport"})["items"]], ["passport scan.pdf"])
+
+    def test_retry_does_not_upload_twice(self):
+        again = self.make("passport scan.pdf", self.data)
+        app.pipeline.upload(self.cfg, app._job({"path": str(again), "kind": "doc", "folder": "Bank/2026"}, False))
+        self.assertEqual(len(self.remote()), 1, "same hidden caption and size: already there")
+
+    def test_viewer_gets_plain_bytes_and_ranges(self):
+        self.assertEqual(self.a.view({"id": self.id}), {"ok": True, "kind": "frame"})
+        url = f"/view/{self.id}?t={self.srv.token}"
+        code, h, body = ViewTest.get(self, url)
+        self.assertEqual((code, body), (200, self.data))
+        c, n = crypt.CHUNK, len(self.data)
+        for first, last in ((0, 9), (c - 5, c + 5), (2 * c - 1, n - 1), (n - 1, n - 1)):
+            code, h, body = ViewTest.get(self, url, {"Range": f"bytes={first}-{last}"})
+            self.assertEqual((code, body, h["Content-Range"]), (206, self.data[first:last + 1], f"bytes {first}-{last}/{n}"))
+        self.a.view_close({})
+
+    def test_download_decrypts_and_damage_is_refused(self):
+        path = Path(self.a.download({"id": self.id})["path"])
+        self.assertEqual((path.parent, path.name, path.read_bytes()), (self.downloads, "passport scan.pdf", self.data))
+        sent = bytearray(self.sent())
+        sent[crypt.HEAD + crypt.SEALED + 3] ^= 1  # one bit, in the second chunk
+        Path(f"{self.state}.{self.id}").write_bytes(sent)
+        with self.assertRaises(crypt.CryptError):
+            self.a.download({"id": self.id})
+        self.assertEqual(sorted(p.name for p in self.downloads.iterdir()), ["passport scan.pdf"], "no half file left")
+
+    def test_move_keeps_the_name_encrypted(self):
+        self.assertEqual(self.a.move({"ids": [self.id], "folder": "ID"}), {"moved": 1})
+        (m,) = self.remote()
+        self.assertEqual(crypt.reveal(K, m["text"]), "ID/passport scan.pdf")
+        self.assertEqual([i["name"] for i in self.a.docs({"folder": "ID"})["items"]], ["passport scan.pdf"])
+
+    def test_without_the_key_documents_are_locked(self):
+        crypt.key_path().unlink()
+        self.a.refresh({"force": 1})
+        (item,) = self.a.docs({})["items"]
+        self.assertEqual((item["name"], item["folder"]), (f"Locked document {self.id}", ""))
+        for call in (self.a.download, self.a.open_copy):
+            with self.assertRaises(ValueError):
+                call({"id": item["id"]})
+        with self.assertRaises(ValueError):
+            self.a.move({"ids": [item["id"]], "folder": "X"})  # would turn the name into "Locked document"
+        self.a.key_restore({"code": crypt.code_of(K)})
+        self.a.refresh({"force": 1})
+        self.assertEqual(self.a.docs({"folder": "Bank/2026"})["items"][0]["name"], "passport scan.pdf")
+
+    def test_unreadable_key_never_uploads_in_the_clear(self):
+        crypt.key_path().write_bytes(b"not a DPAPI blob")
+        with self.assertRaises(crypt.CryptError):
+            app._job({"path": str(self.make("b.pdf")), "kind": "doc"}, False)
+        movie = app._job({"path": str(self.make("Up.2009.mkv")), "kind": "movie"}, False)
+        self.assertFalse(movie["enc"], "movies stay as they are")
 
 
 if __name__ == "__main__":

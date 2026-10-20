@@ -7,18 +7,21 @@ import codecs
 import contextlib
 import ctypes
 import email.utils
+import functools
 import http.client
 import http.server
 import json
 import msvcrt
 import re
 import secrets
+import shutil
 import statistics
 import subprocess
 import sys
 import threading
 import time
 import traceback
+import types
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -208,13 +211,15 @@ def _send_span(h: http.server.BaseHTTPRequestHandler, stream: Stream, size: int,
         head = next(chunks, b"")  # fail before the headers if Telegram's stream is down
     except OSError:
         return h.send_error(502, "Telegram's stream stopped.")
+    except crypt.CryptError:  # an encrypted file that doesn't open (damaged, or another key)
+        return h.send_error(422, "This file can't be decrypted.")
     h.send_response(206 if partial else 200)
     for k, v in {**headers, "Accept-Ranges": "bytes", "Content-Length": str(last - first + 1)}.items():
         h.send_header(k, v)
     if partial:
         h.send_header("Content-Range", f"bytes {first}-{last}/{size}")
     h.end_headers()
-    with contextlib.suppress(ConnectionError, OSError):  # the player seeks or closes mid-transfer
+    with contextlib.suppress(ConnectionError, OSError, crypt.CryptError):  # the player seeks or closes mid-transfer
         h.wfile.write(head)
         for chunk in chunks:
             h.wfile.write(chunk)
@@ -504,7 +509,7 @@ class App:
             try:
                 pipeline.upload(cfg, job)
                 job["state"] = "done"
-            except (pipeline.UploadError, tools.ToolError, OSError) as e:
+            except (pipeline.UploadError, tools.ToolError, OSError, crypt.CryptError) as e:
                 job["state"], job["error"] = "failed", str(e).splitlines()[-1].strip()
 
     def delete(self, body) -> dict:
@@ -548,7 +553,9 @@ class App:
             if any(r["kind"] != "doc" for r in rows):
                 raise ValueError("Only documents go into folders.")
             folder = pipeline.clean_folder(str(body["folder"]))
-            caps = {r["msg_id"]: pipeline.caption("doc", r["name"], folder) for r in rows}
+            key = self._key() if any(r["enc"] for r in rows) else None  # an encrypted name stays encrypted
+            caps = {r["msg_id"]: crypt.hide(key, c) if r["enc"] else c
+                    for r in rows for c in [pipeline.caption("doc", r["name"], folder)]}
         elif "category" in body:
             if any(r["kind"] != "movie" for r in rows):
                 raise ValueError("Only movies have categories.")
@@ -581,6 +588,31 @@ class App:
                     self.refresh({"force": 1})
         return {"moved": moved}
 
+    @staticmethod
+    def _key() -> bytes:
+        """This PC's key, for an encrypted document. Raises (with what to do) if it isn't here."""
+        key = crypt.load_key()
+        if key is None:
+            raise ValueError("This document is encrypted and this PC has no key. Settings → Encryption → I have a code.")
+        return key
+
+    def _fetch(self, row, folder: Path | None = None) -> Path:
+        """Save a document to `folder` (default: Downloads) under its name; an encrypted one is decrypted on the way."""
+        chat = config.load()["tg_chat"]
+        if not row["enc"]:
+            return tools.download(chat, row["msg_id"], row["name"], folder)
+        key, tmp = self._key(), LOCAL / "temp" / f"sealed-{row['msg_id']}"
+        try:
+            sealed = tools.download(chat, row["msg_id"], "sealed.osc", tmp)
+            folder = folder or tools.downloads_dir()
+            folder.mkdir(parents=True, exist_ok=True)
+            crypt.decrypt_file(key, sealed, tmp / "plain")  # all or nothing: a damaged file never reaches `folder`
+            target = tools.free_path(folder, tools.safe_name(row["name"], f"telegram-{row['msg_id']}"))
+            shutil.move(tmp / "plain", target)
+        finally:
+            tools.remove_own(tmp)
+        return target
+
     def _viewable(self, mid) -> tuple:
         row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
         if row is None:
@@ -605,6 +637,8 @@ class App:
             raise ValueError("This kind of file opens in its own app. Use Open.")
         if self._playing():
             raise ValueError("A movie is playing. Close the player first, then open this file.")
+        if row["enc"]:
+            self._key()
         self.viewing = True
         self.stream.ensure(config.load()["tg_chat"], self._parts(row))
         return {"ok": True, "kind": kind[0]}
@@ -736,7 +770,7 @@ class App:
     def open_copy(self, body) -> dict:
         """Word, PowerPoint and the rest: a temporary copy opened in its Windows app; osc removes it later."""
         row, _ = self._viewable(body.get("id"))
-        path = tools.download(config.load()["tg_chat"], row["msg_id"], row["name"], LOCAL / "temp" / str(row["msg_id"]))
+        path = self._fetch(row, LOCAL / "temp" / str(row["msg_id"]))
         tools.open_with_default_app(path)
         return {"ok": True, "name": path.name}
 
@@ -747,7 +781,7 @@ class App:
             raise ValueError("That file isn't in the list any more. Press Refresh.")
         if row["grp"]:  # part 1 alone would be a broken file
             raise ValueError("Movies stored in parts can't be downloaded yet. Play them in osc.")
-        path = tools.download(config.load()["tg_chat"], mid, row["name"])
+        path = self._fetch(row)
         return {"path": str(path), "name": path.name}
 
     def reveal(self, body) -> dict:
@@ -843,8 +877,14 @@ def _job(f, remove_local: bool) -> dict:
     kind = f.get("kind")
     if not 0 < st.st_size <= (pipeline.TG_LIMIT if kind == "doc" else 1 << 50):  # a big movie goes up in parts
         raise ValueError(f"{p.name} can't be uploaded: it's empty, or a document over 2 GB.")
+    enc = False
     if kind == "doc":
         cap = pipeline.caption("doc", p.name, pipeline.clean_folder(str(f.get("folder", ""))))
+        key = crypt.load_key()  # raises if this PC's key can't be opened: never a plain upload by mistake
+        if key:
+            cap, enc = crypt.hide(key, cap), True
+            if len(cap) > 1024:  # Telegram's caption limit
+                raise ValueError(f"{p.name}: the folder and name are too long to encrypt. Use a shorter folder.")
     elif kind == "movie":
         parsed_title, parsed_year = pipeline.parse_title(p.name)
         title = " ".join(str(f.get("title", "")).split())[:200] or parsed_title
@@ -859,7 +899,7 @@ def _job(f, remove_local: bool) -> dict:
         raise ValueError("Choose Documents, Movies or Series for each file.")
     return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap,
             "bytes": st.st_size, "size": pipeline.human(st.st_size), "mtime_ns": st.st_mtime_ns,
-            "remove_local": remove_local, "state": "waiting", "error": None, "kept": None, "msg_id": None}
+            "remove_local": remove_local, "state": "waiting", "error": None, "kept": None, "msg_id": None, "enc": enc}
 
 
 GET = {"/api/state": App.state, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
@@ -944,10 +984,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not kind:
                 raise ValueError("not viewable")
             parts = app._parts(row)
+            source, size = app.stream, sum(n for _, n in parts)
+            if row["enc"]:  # decrypted chunk by chunk as the viewer asks: the plain file is never on disk
+                source = types.SimpleNamespace(read=functools.partial(crypt.plain_range, app._key(), app.stream.read, size))
+                size = crypt.plain_size(size)
             app.stream.ensure(config.load()["tg_chat"], parts)
         except (ValueError, tools.ToolError, OSError, config.ConfigError):
             return self._send(404, b'{"error": "This file can\'t be shown."}')
-        _send_span(self, app.stream, sum(n for _, n in parts), {
+        _send_span(self, source, size, {
             "Content-Type": kind[1], "Content-Disposition": "inline",
             "X-Content-Type-Options": "nosniff",  # the type above, never a guess from the bytes
             "Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN"})

@@ -2,10 +2,11 @@
 import hashlib
 import os
 import re
+import secrets
 import unicodedata
 from pathlib import Path
 
-from osc import index, tools
+from osc import crypt, index, tools
 
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
 # A bigger movie goes up as byte-for-byte parts; each caption ends with this line, so the catalog can join them.
@@ -116,9 +117,17 @@ def split(size: int) -> list[int]:
     return [size // n + (1 if i < size % n else 0) for i in range(n)]
 
 
-def describe(kind: str, msg_id: int, m: dict) -> dict:
-    """Read osc's caption back; anything uploaded another way still gets a sensible name and title."""
+def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
+    """Read osc's caption back; anything uploaded another way still gets a sensible name and title. An encrypted
+    document's caption is decrypted with this PC's key; without it the document is listed as locked."""
     text = (m["text"] or "").strip()
+    if kind == "doc" and text.startswith(crypt.HIDDEN):
+        try:
+            text = crypt.reveal(key, text) if key else ""
+        except crypt.CryptError:
+            text = ""
+        return {**(describe(kind, msg_id, {**m, "text": text}) if text else
+                   {"folder": "", "name": f"Locked document {msg_id}"}), "enc": 1}
     fallback = m["name"] or f"telegram-{msg_id}"
     p = PART.search(text) if kind == "movie" else None
     if p:  # one part of a big movie: the rest of the caption reads like any movie's
@@ -149,9 +158,13 @@ def describe(kind: str, msg_id: int, m: dict) -> dict:
 
 def refresh(db, cfg: dict, wait: float = tools.LONG) -> None:
     """Rebuild the catalog from both topics' exports."""
+    try:
+        key = crypt.load_key()
+    except crypt.CryptError:
+        key = None  # encrypted documents show as locked until the recovery code is entered
     for kind, topic in (("doc", cfg["docs_topic"]), ("movie", cfg["movies_topic"])):
         remote = tools.export(cfg["tg_chat"], topic, wait=wait)
-        index.replace_topic(db, topic, kind, [{**describe(kind, mid, m), "msg_id": mid, "size": m["size"],
+        index.replace_topic(db, topic, kind, [{**describe(kind, mid, m, key), "msg_id": mid, "size": m["size"],
                                                "date": m["date"]} for mid, m in remote.items()])
 
 
@@ -187,20 +200,35 @@ def upload(cfg: dict, job: dict) -> None:
     sizes = split(size)
     if len(sizes) > 1:
         return _upload_parts(chat, topic, job, sizes)
+    sent = crypt.sealed_size(size) if job.get("enc") else size  # what Telegram holds
     # ponytail: the last 50 messages cover a retry after a crash or a busy group; export all if that ever misses
-    mid = _find(tools.export(chat, topic, last=50), cap, size)  # already there (a retry): no duplicate
+    mid = _find(tools.export(chat, topic, last=50), cap, sent)  # already there (a retry): no duplicate
     if mid is None:
-        job["state"] = "uploading"
-        tools.upload(chat, topic, path, cap, on_start=lambda pid: job.update(pid=pid))
+        tmp = tools.LOCAL / "sealed" / job["id"]
+        try:
+            if job.get("enc"):  # encrypted on this PC first, under a random name: Telegram sees neither
+                job["state"] = "encrypting"
+                key = crypt.load_key()
+                if key is None:
+                    raise UploadError("Encryption was turned off on this PC. Pick the file again.")
+                path = tmp / f"{secrets.token_hex(8)}.osc"
+                crypt.encrypt_file(key, job["path"], path)
+                if os.stat(job["path"]).st_mtime_ns != mtime:
+                    raise UploadError("The file changed while it was being encrypted. Pick it again.")
+            job["state"] = "uploading"
+            tools.upload(chat, topic, str(path), cap, on_start=lambda pid: job.update(pid=pid))
+        finally:
+            tools.remove_own(tmp)
         job["state"] = "confirming"
     remote = tools.export(chat, topic, last=50)
-    mid = _find(remote, cap, size)
+    mid = _find(remote, cap, sent)
     if mid is None:
         raise UploadError("Telegram didn't confirm the upload. Try again.")
     job["msg_id"] = mid
     if job["remove_local"]:
         job["state"] = "removing"
-        job["kept"] = free_local(path, size, mtime, remote.get(mid), cap)
+        there = remote[mid] if not job.get("enc") else {**remote[mid], "size": crypt.plain_size(remote[mid]["size"])}
+        job["kept"] = free_local(job["path"], size, mtime, there, cap)
 
 
 def _upload_parts(chat: str, topic: int, job: dict, sizes: list[int]) -> None:

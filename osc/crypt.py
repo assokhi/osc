@@ -5,17 +5,25 @@ extra to install, nothing for Smart App Control to block. The key lives in %APPD
 deletes when asked; the recovery code on paper is its only other copy.
 """
 import base64
+import binascii
 import ctypes
 import functools
 import hashlib
+import hmac
 import os
 import re
+import secrets
 from ctypes import wintypes as wt
 from pathlib import Path
 
 from osc import config
 
 NONCE, TAG = 12, 16
+# A file: MAGIC + 8 random bytes, then 1 MB chunks, each sealed (+16) with nonce = those 8 bytes + its number and the
+# header + "is this the last chunk" as associated data: chunks can't be swapped, dropped or cut off unnoticed.
+MAGIC, HEAD, CHUNK = b"osc1", 12, 1 << 20
+SEALED = CHUNK + TAG
+HIDDEN = "osc-enc "  # a caption that is an encrypted 'folder/name'
 _bc = ctypes.WinDLL("bcrypt")
 _c32 = ctypes.WinDLL("crypt32")
 _k32 = ctypes.WinDLL("kernel32")
@@ -97,6 +105,115 @@ def _dpapi(protect: bool, data: bytes) -> bytes:
         return ctypes.string_at(out.pbData, out.cbData)
     finally:
         _k32.LocalFree(out.pbData)
+
+
+@functools.cache
+def _keys(key: bytes) -> tuple[bytes, bytes, bytes]:
+    """Separate keys from the one key: caption nonces, captions, files."""
+    return tuple(hmac.digest(key, label, "sha256") for label in (b"osc name nonces", b"osc names", b"osc files"))
+
+
+def hide(key: bytes, text: str) -> str:
+    """A caption Telegram can't read. The same text always hides the same way (the nonce comes from the text), so a
+    retried upload or a move still finds its caption; it shows Telegram only that two captions are equal."""
+    data = text.encode()
+    nonce = hmac.digest(_keys(key)[0], data, "sha256")[:NONCE]
+    return HIDDEN + base64.urlsafe_b64encode(nonce + seal(_keys(key)[1], nonce, data)).decode()
+
+
+def reveal(key: bytes, caption: str) -> str:
+    try:
+        raw = base64.urlsafe_b64decode(caption.removeprefix(HIDDEN))
+    except (binascii.Error, ValueError):
+        raise CryptError("This caption isn't one osc encrypted.") from None
+    return unseal(_keys(key)[1], raw[:NONCE], raw[NONCE:]).decode()
+
+
+def _chunks(plain: int) -> int:
+    return max(1, -(-plain // CHUNK))
+
+
+def sealed_size(plain: int) -> int:
+    return HEAD + _chunks(plain) * TAG + plain
+
+
+def plain_size(sealed: int) -> int:
+    n = -(-(sealed - HEAD) // SEALED)
+    return sealed - HEAD - n * TAG
+
+
+def _nonce(head: bytes, idx: int) -> bytes:
+    return head[4:] + idx.to_bytes(4, "big")
+
+
+def encrypt_file(key: bytes, src: str | Path, dst: Path) -> None:
+    """src encrypted into dst. Then dst is decrypted again and compared with what was read: a file only goes to
+    Telegram once osc has proved it opens back to the same bytes (the PC copy may be deleted after)."""
+    fk, head = _keys(key)[2], MAGIC + secrets.token_bytes(8)
+    size, digest = os.path.getsize(src), hashlib.sha256()
+    n = _chunks(size)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    with open(src, "rb") as f, open(dst, "wb") as out:
+        out.write(head)
+        for idx in range(n):
+            pt = f.read(CHUNK)
+            if len(pt) != min(CHUNK, size - idx * CHUNK):
+                raise CryptError("The file changed while it was being encrypted. Pick it again.")
+            digest.update(pt)
+            out.write(seal(fk, _nonce(head, idx), pt, head + bytes([idx == n - 1])))
+        if f.read(1):
+            raise CryptError("The file changed while it was being encrypted. Pick it again.")
+    check = hashlib.sha256()
+    for piece in plain_range(key, _file_reader(dst), dst.stat().st_size, 0, size - 1):
+        check.update(piece)
+    if check.digest() != digest.digest():
+        raise CryptError("The encrypted copy didn't open back to the same file, so nothing was uploaded.")
+
+
+def _file_reader(path: Path):
+    def read(first: int, last: int):
+        with open(path, "rb") as f:
+            f.seek(first)
+            left = last - first + 1
+            while left > 0 and (chunk := f.read(min(8 << 20, left))):
+                yield chunk
+                left -= len(chunk)
+    return read
+
+
+def plain_range(key: bytes, read, sealed: int, first: int, last: int):
+    """Plain bytes first..last of an encrypted file, from read(a, b): its sealed bytes a..b in pieces (Telegram's
+    stream, or a local file). Only the chunks that hold the range are fetched and checked."""
+    fk, n = _keys(key)[2], -(-(sealed - HEAD) // SEALED)
+    head = b"".join(read(0, HEAD - 1))
+    if len(head) != HEAD or head[:4] != MAGIC:
+        raise CryptError("This isn't a file osc encrypted.")
+    c0, c1 = first // CHUNK, last // CHUNK
+    buf, idx = bytearray(), c0
+
+    def plain(sealed_chunk: bytes) -> bytes:
+        pt = unseal(fk, _nonce(head, idx), sealed_chunk, head + bytes([idx == n - 1]))
+        return pt[max(first - idx * CHUNK, 0):last - idx * CHUNK + 1]
+
+    for piece in read(HEAD + c0 * SEALED, min(sealed, HEAD + (c1 + 1) * SEALED) - 1):
+        buf += piece
+        while len(buf) >= SEALED:
+            yield plain(bytes(buf[:SEALED]))
+            del buf[:SEALED]
+            idx += 1
+    if buf:
+        yield plain(bytes(buf))
+        idx += 1
+    if idx != c1 + 1:
+        raise CryptError("This file was cut short on Telegram.")
+
+
+def decrypt_file(key: bytes, src: Path, dst: Path) -> None:
+    """src decrypted into dst. Raises on damage with dst incomplete, so dst belongs in osc's own temporary folder
+    (removed by the caller) and is moved to where the person sees it only after this returns."""
+    size = src.stat().st_size
+    with open(dst, "wb") as out:
+        out.writelines(plain_range(key, _file_reader(src), size, 0, plain_size(size) - 1))
 
 
 # --- the key and its recovery code ------------------------------------------------------------------------------

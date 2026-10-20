@@ -998,8 +998,8 @@ function settingsView() {
       <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
     </div>
     <p class="caption">Encryption</p><div class="group">${{
-      on: `<div class="row ok"><span class="mark" aria-hidden="true">✓</span><span class="grow">The encryption key is on this PC
-        <br><span class="muted">Your recovery code on paper is its only other copy. Keep it somewhere safe.</span></span></div>`,
+      on: `<div class="row ok"><span class="mark" aria-hidden="true">✓</span><span class="grow">Documents are encrypted on this PC before they go to Telegram, with their names and folders
+        <br><span class="muted">The key is on this PC; your recovery code on paper is its only other copy. Keep it somewhere safe.</span></span></div>`,
       off: `<div class="row"><span class="grow">Encrypt documents so Telegram can't read them<br><span class="muted">The key
         stays on this PC, with a recovery code you write on paper.</span></span>
         <button class="btn small" id="krestore">I have a code…</button><button class="btn small primary" id="knew">Turn on…</button></div>`,
@@ -1063,7 +1063,8 @@ async function keySheet(fresh) {
       close();
       S = await api("/api/state").catch(() => S);
       settingsView();
-      toast("✓ The encryption key is on this PC");
+      toast(fresh ? "✓ Encryption is on. New documents are encrypted before upload." : "✓ The key is back. Refreshing the list…");
+      if (!fresh) refreshFromTelegram(true);
     } catch (e) { $("kmsg").innerHTML = noteH("bad", esc(e.message)); $("kyes").disabled = false; $("kin").focus(); }
   };
   (fresh ? $("kyes") : $("kin")).focus();
@@ -1097,7 +1098,7 @@ function uploadSheet(files) {
           <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">${icon("movie")}Movies</button>
           <button type="button" data-k="series" aria-pressed="${f.kind === "series"}">${icon("video_library")}Series</button></div></div>
         <span class="dest" style="display:contents"></span></div>
-        ${f.sensitive ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram stores it unencrypted.</span></div>` : ""}
+        ${f.sensitive && S.encryption !== "on" ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram can read it: turn on encryption in Settings first.</span></div>` : ""}
         <div class="pnote"></div>`}</div>`).join("")}
       <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
       <datalist id="showlist">${allShows.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
@@ -1186,7 +1187,7 @@ async function pollUploads(start) {
   if (start || ups.jobs.length) { topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders; if (V.name !== "settings") go(V); }
 }
 
-const STATE = {waiting: "Waiting", checking: "Checking", preparing: "Preparing the next part…", uploading: "Uploading to Telegram…", confirming: "Confirming on Telegram…",
+const STATE = {waiting: "Waiting", checking: "Checking", encrypting: "Encrypting on this PC…", preparing: "Preparing the next part…", uploading: "Uploading to Telegram…", confirming: "Confirming on Telegram…",
   removing: "Removing from this PC…", done: "Done", failed: "Failed", cancelled: "Cancelled"};
 function toggleUploads() {
   if ($("uppop")) return $("uppop").remove();
