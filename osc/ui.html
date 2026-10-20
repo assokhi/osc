@@ -85,6 +85,8 @@ aside { background: var(--side); border-right: 1px solid var(--line); display: f
 .btn.primary:hover { filter: brightness(1.07); }
 .btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
 .btn.danger:hover { filter: brightness(1.07); }
+.btn.quiet-danger { background: none; border-color: transparent; color: var(--red); }
+.btn.quiet-danger:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
 .btn.icon { width: 32px; padding: 0; justify-content: center; }
 .btn.small { height: 27px; padding: 0 10px; font-size: 12.5px; }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -109,19 +111,20 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .list .name { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .list .name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list td.nm { width: 100%; max-width: 0; }
-.list .name .i { color: var(--text2); } .list .folder .i { color: var(--accent); }
+.list .name .i { color: var(--text2); } .list .folder .name .i { color: var(--accent); }
 .list .folder .name { cursor: pointer; font-weight: 500; }
 .list .num { color: var(--text2); font-variant-numeric: tabular-nums; }
 .list .name > .enc { flex: none; display: inline-flex; color: var(--green); } .list .name > .enc .i { width: 14px; height: 14px; color: inherit; }
 .list tr.locked .name, .list tr.locked .num { opacity: .55; }
 .list .act { text-align: right; width: 1%; }
+.list tbody td { height: 41px; }
 .list .sel { width: 1%; padding-right: 0; }
 .list .act.off .btn { visibility: hidden; }
 .list input[type=checkbox] { width: 15px; height: 15px; margin: 0; vertical-align: middle; accent-color: var(--accent); }
 .list tr.picked { background: var(--accent-soft) !important; }
 .selbar { display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--line); background: var(--bar); font-size: 13px; }
 .list .act .btn { opacity: 0; } .list tr:hover .act .btn, .list .act .btn:focus-visible, .list .act .btn.keep { opacity: 1; }
-.list .loc { font-size: 12px; color: var(--text2); }
+.list .loc { color: var(--text2); }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line);
   font-size: 12.5px; color: var(--text2); background: var(--bar); }
 .list .name[data-item] { cursor: pointer; }
@@ -140,7 +143,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--win); padding: 10px 16px;
   border-radius: 10px; font-size: 13px; box-shadow: var(--shadow); z-index: 30; max-width: 90vw; }
 .empty { text-align: center; padding: 70px 20px; color: var(--text2); }
-.empty svg { width: 42px; height: 42px; stroke-width: 1.2; margin-bottom: 10px; color: var(--text2); }
+.empty > svg { width: 42px; height: 42px; stroke-width: 1.2; margin-bottom: 10px; color: var(--text2); }
 .empty h2 { color: var(--text); }
 .banner { margin: 14px 28px 0; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
 .banner.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
@@ -243,7 +246,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .fld.grow { flex: 1; min-width: 140px; }
 .fld input, .fld select { width: 100%; }
 .up .note2 { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; margin-top: 10px; color: var(--orange); }
-.up .note2.bad { color: var(--red); }
+.up .note2.bad { color: var(--red); } .up .note2.ok { color: var(--green); }
 .up .note2 .i { width: 16px; height: 16px; margin-top: 1px; }
 .seg { display: inline-flex; background: var(--hover); border-radius: 8px; padding: 2px; height: 32px; }
 .seg button { border: 0; background: none; padding: 0 12px; border-radius: 6px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
@@ -280,7 +283,9 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cur
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 @media (max-width: 720px) {
-  .shell { grid-template-columns: 1fr; } aside { display: none; } .search { width: 150px; } .pad { padding: 18px 16px 32px; }
+  .shell { grid-template-columns: 60px 1fr; } aside { padding: 14px 8px; } .brand { flex-direction: column; padding: 4px 0 12px; }
+  .brand .bn, .sect, .nav span, #conn, #sidebtn { display: none; } .nav, .foot { justify-content: center; }
+  .search { width: 150px; } .pad { padding: 18px 16px 32px; }
   .list .hide-s { display: none; }
 }
 </style>
@@ -498,7 +503,8 @@ function sidebar() {
 }
 
 function toolbar() {
-  const crumbs = V.name === "docs" ? [["Documents", ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
+  const crumbs = V.name === "docs" && V.q ? [["Documents", ""], [`Results for “${V.q}”`, ""]]
+    : V.name === "docs" ? [["Documents", ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
     : V.name === "movies" && V.cat != null ? [["Movies", "__movies"], [V.cat || "Other", ""]]
     : V.name === "series" && V.show != null ? [["Series", "__series"], [V.show, ""]]
     : [[{home: "Home", movies: "Movies", series: "Series", settings: "Settings"}[V.name], ""]];
@@ -517,6 +523,7 @@ function toolbar() {
     ${!["settings", "home"].includes(V.name) && !(V.name === "series" && (V.show == null || V.q)) ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
+    if (b.hasAttribute("aria-current")) return;  // already here
     if (b.dataset.f === "__movies") return go({name: "movies", cat: null, q: ""});
     if (b.dataset.f === "__series") return go({name: "series", show: null, q: ""});
     if (V.name === "docs") go({...V, folder: b.dataset.f, q: "", page: 1});
@@ -587,7 +594,7 @@ async function docsView() {
     <th scope="col">Size</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="hide-s">Added</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${d.subfolders.map(f => `<tr class="folder"><td class="sel"${box}></td><td class="nm"><span class="name" role="button" tabindex="0" data-open="${esc(f)}" title="${esc(f)}">${icon("folder")}<span>${esc(f.split("/").pop())}</span></span></td>
       <td class="num">${esc(d.folder_info[f].size)}</td><td class="num hide-s">${plural(d.folder_info[f].files, "file")}</td><td class="num hide-s">${esc(when(d.folder_info[f].date))}</td>
-      <td class="act">${selecting ? `<button class="btn small keep danger" data-delf="${esc(f)}" aria-label="Delete folder ${esc(f)}">${icon("trash")}Delete folder</button>` : ""}</td></tr>`).join("")}
+      <td class="act">${selecting ? `<button class="btn small keep quiet-danger" data-delf="${esc(f)}" aria-label="Delete folder ${esc(f)}">${icon("trash")}Delete folder</button>` : ""}</td></tr>`).join("")}
     ${d.items.map(i => `<tr class="${sel.has(i.id) ? "picked" : ""}${i.locked ? " locked" : ""}"><td class="sel"${box}><input type="checkbox" data-pick="${i.id}" data-name="${esc(i.name)}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${esc(i.name)}"></td><td class="nm"><span class="name" title="${esc(i.name)}"${selecting ? "" : ` role="button" tabindex="0" data-item="${i.id}"`}>${icon(i.locked ? "lock" : "doc")}<span>${esc(i.name)}</span>${i.enc && !i.locked
         ? `<span class="enc" title="Encrypted: Telegram can't read it">${icon("lock")}<span class="sr">(encrypted)</span></span>` : ""}</span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
       <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
@@ -617,7 +624,7 @@ async function docsView() {
   sync();
   if (d.pages > 1 || d.total > 0) {
     const from = (d.page - 1) * 50 + 1, to = Math.min(d.page * 50, d.total);
-    $("pager").insertAdjacentHTML("beforeend", `<div class="pager"><span>${d.total ? `${from}–${to} of ${d.total}` : ""}</span>
+    $("pager").insertAdjacentHTML("beforeend", `<div class="pager"><span>${!d.total ? "" : d.pages > 1 ? `${from}–${to} of ${plural(d.total, "file")}` : plural(d.total, "file")}</span>
       <button class="btn small" id="prev" ${d.page <= 1 ? "disabled" : ""} aria-label="Previous page">${icon("chevron_left")}</button>
       <span>Page ${d.page} of ${d.pages}</span>
       <button class="btn small" id="next" ${d.page >= d.pages ? "disabled" : ""} aria-label="Next page">${icon("chevron_right")}</button></div>`);
@@ -838,13 +845,13 @@ function showTile(s) {
 
 function epRow(e) {
   const facts = [e.duration ? fmtLen(e.duration) : "", e.resume ? `stopped at ${fmtTime(e.resume)}` : "", e.size].filter(Boolean);
-  return `<button class="ep${sel.has(e.id) ? " picked" : ""}" data-ep="${e.id}" aria-label="${selecting ? "Select" : e.resume ? "Resume" : "Play"} episode ${e.episode}${e.watched ? ", watched" : ""}">
+  return `<button class="ep${sel.has(e.id) ? " picked" : ""}" data-ep="${e.id}" title="${esc(e.name)}" aria-label="${selecting ? "Select" : e.resume ? "Resume" : "Play"} episode ${e.episode}${e.watched ? ", watched" : ""}">
     <div class="pic">${e.poster ? `<img src="${posterSrc(e)}" alt="" loading="lazy">` : `<div class="ph" style="${art(e.title + e.episode)}"></div>`}
       ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(e.id) ? "checked" : ""}>` : `<div class="playicon"><span>${PLAY}</span></div>`}
       ${pctOf(e) ? `<div class="bar2"><i style="width:${pctOf(e)}%"></i></div>` : ""}</div>
     <div class="grow"><div class="eh"><b>Episode ${e.episode}</b>${e.watched ? `<span class="wd">${icon("check_circle")}Watched</span>` : ""}
       ${e.playing ? '<span class="badge2">PLAYING</span>' : e.missing ? '<span class="badge2">INCOMPLETE</span>' : ""}</div>
-      <div class="muted nm" title="${esc(e.name)}">${esc(e.name)}</div><div class="muted">${esc(facts.join(" · "))}</div></div></button>`;
+      <div class="muted">${esc(facts.join(" · "))}</div></div></button>`;
 }
 
 async function seriesView() {
@@ -1169,7 +1176,7 @@ function uploadSheet(files) {
   const dest = (row, f) => {
     const i = row.dataset.i;
     row.querySelector(".pnote").innerHTML = f.parts < 2 ? (f.kind === "doc" && S.encryption === "on"
-      ? `<div class="note2">${icon("lock")}<span>Encrypted on this PC before upload, with its name and folder. Telegram can't read it.</span></div>` : "") : f.kind !== "doc"
+      ? `<div class="note2 ok">${icon("lock")}<span>Encrypted on this PC before upload, with its name and folder. Telegram can't read it.</span></div>` : "") : f.kind !== "doc"
       ? `<div class="note2">${icon("video_library")}<span>Over Telegram's 2 GB limit: osc stores it as ${f.parts} parts and plays it as one ${f.kind === "series" ? "episode" : "movie"}.</span></div>`
       : `<div class="note2 bad">${icon("error")}<span>Documents over 2 GB can't be uploaded. Only movies can go up in parts.</span></div>`;
     row.querySelector(".dest").innerHTML = f.kind === "doc"
