@@ -125,7 +125,8 @@ class EncryptedDocsTest(UploadCase):
         self.assertFalse(self.src.exists(), "the PC copy goes once Telegram has the encrypted one")
         self.assertFalse((app.tools.LOCAL / "sealed").exists() and any((app.tools.LOCAL / "sealed").iterdir()),
                          "the encrypted temporary copy is removed")
-        self.assertEqual([i["name"] for i in self.a.docs({"q": "passport"})["items"]], ["passport scan.pdf"])
+        self.assertEqual([(i["name"], i["enc"], i["locked"]) for i in self.a.docs({"q": "passport"})["items"]],
+                         [("passport scan.pdf", True, False)])
 
     def test_retry_does_not_upload_twice(self):
         again = self.make("passport scan.pdf", self.data)
@@ -163,7 +164,7 @@ class EncryptedDocsTest(UploadCase):
         crypt.key_path().unlink()
         self.a.refresh({"force": 1})
         (item,) = self.a.docs({})["items"]
-        self.assertEqual((item["name"], item["folder"]), (f"Locked document {self.id}", ""))
+        self.assertEqual((item["name"], item["folder"], item["locked"]), (f"Locked document {self.id}", "", True))
         for call in (self.a.download, self.a.open_copy):
             with self.assertRaises(ValueError):
                 call({"id": item["id"]})

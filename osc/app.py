@@ -331,10 +331,12 @@ class App:
         page = _int(q.get("page"), 1)
         db = self._db()
         rows, total = index.docs(db, folder, search, page)
+        locked = crypt.status() != "on"  # encrypted documents can't open on this PC
         subs = [] if search else index.subfolders(db, folder)
         info = {f: index.folder_info(db, f) for f in subs}
         return {"folder": folder, "search": search, "page": page, "pages": max(1, -(-total // index.PAGE)),
-                "total": total, "subfolders": subs, "items": [_item(r) for r in rows],
+                "total": total, "subfolders": subs,
+                "items": [{**_item(r), "enc": bool(r["enc"]), "locked": bool(r["enc"]) and locked} for r in rows],
                 "folder_info": {f: {"files": i["n"], "size": pipeline.human(i["bytes"]), "date": i["date"]}
                                 for f, i in info.items()}}
 
