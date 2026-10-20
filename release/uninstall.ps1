@@ -30,6 +30,9 @@ Remove-Item -Recurse -Force "$env:LOCALAPPDATA\osc" -ErrorAction SilentlyContinu
 
 Write-Host ''
 Write-Host 'Your files on Telegram and on this PC are NOT touched either way.'
+if (Test-Path "$env:APPDATA\osc\key.dpapi") {
+    Write-Host "  $env:APPDATA\osc also holds your encryption key. Without it, encrypted documents open only with your recovery code."
+}
 if ((Read-Host "Also delete osc's settings and history ($env:APPDATA\osc)? [y/N]") -eq 'y') {
     Remove-Item -Recurse -Force "$env:APPDATA\osc" -ErrorAction SilentlyContinue
 }

@@ -24,7 +24,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from osc import config, index, pipeline, tools
+from osc import config, crypt, index, pipeline, tools
 
 LOCAL = tools.LOCAL  # machine-local: lock, Edge profile, stream login copy, temporary copies
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
@@ -263,6 +263,7 @@ class App:
         self._poster_worker: threading.Thread | None = None
         self._poster_failed: set[int] = set()
         self.poster_error: str | None = None
+        self._new_key: tuple[bytes, int] | None = None  # (key, group to type back) until the person confirms it
         if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
             tools.stop_orphan_streams(self.stream.login.name)
             tools.remove_own(self.stream.login)
@@ -280,7 +281,7 @@ class App:
         except config.ConfigError:
             conf = None
         counts = index.counts(self._db())
-        return {"config": conf, "refreshed": self.refreshed,
+        return {"config": conf, "refreshed": self.refreshed, "encryption": crypt.status(),
                 "counts": {k: {"n": v["n"], "size": pipeline.human(v["bytes"])} for k, v in counts.items()}}
 
     def checks(self, _body=None) -> list[dict]:
@@ -414,6 +415,28 @@ class App:
 
     def login_console(self, _body) -> dict:
         tools.login_console()
+        return {"ok": True}
+
+    def key_new(self, _body) -> dict:
+        """A new key, kept only in memory until one group of its recovery code is typed back from paper."""
+        if crypt.status() != "off":
+            raise ValueError("This PC already has a key. To use another, enter its recovery code.")
+        self._new_key = (secrets.token_bytes(32), secrets.randbelow(14))
+        return {"code": crypt.code_of(self._new_key[0]), "ask": self._new_key[1] + 1}
+
+    def key_confirm(self, body) -> dict:
+        if self._new_key is None:
+            raise ValueError("Start again: Turn on encryption.")
+        key, ask = self._new_key
+        if crypt.letters(str(body.get("group", ""))) != crypt.code_of(key).split("-")[ask]:
+            raise ValueError(f"That isn't group {ask + 1}. Check your paper: the code must be written down exactly.")
+        crypt.save_key(key)
+        self._new_key = None
+        return {"ok": True}
+
+    def key_restore(self, body) -> dict:
+        crypt.save_key(crypt.key_of(str(body.get("code", ""))))
+        self._new_key = None
         return {"ok": True}
 
     def save_group(self, body) -> dict:
@@ -846,7 +869,8 @@ POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
         "/api/move": App.move, "/api/upnext/clear": App.upnext_clear, "/api/delete":App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
         "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start,
-        "/api/reveal": App.reveal}
+        "/api/reveal": App.reveal,
+        "/api/key/new": App.key_new, "/api/key/confirm": App.key_confirm, "/api/key/restore": App.key_restore}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

@@ -997,6 +997,15 @@ function settingsView() {
       <div class="row"><span class="grow">Movies topic</span><span class="muted">${esc(connected && connected.movies || "topic " + cfg.movies_topic)} · ${plural(n("movie").n, "movie")}, ${esc(n("movie").size)}${n("series").n ? ` · ${plural(n("series").n, "episode")}, ${esc(n("series").size)}` : ""}</span></div>
       <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
     </div>
+    <p class="caption">Encryption</p><div class="group">${{
+      on: `<div class="row ok"><span class="mark" aria-hidden="true">✓</span><span class="grow">The encryption key is on this PC
+        <br><span class="muted">Your recovery code on paper is its only other copy. Keep it somewhere safe.</span></span></div>`,
+      off: `<div class="row"><span class="grow">Encrypt documents so Telegram can't read them<br><span class="muted">The key
+        stays on this PC, with a recovery code you write on paper.</span></span>
+        <button class="btn small" id="krestore">I have a code…</button><button class="btn small primary" id="knew">Turn on…</button></div>`,
+      locked: `<div class="row bad"><span class="mark" aria-hidden="true">!</span><span class="grow">Windows can't open this PC's
+        encryption key (a password reset, or another Windows account).</span><button class="btn small primary" id="krestore">Enter recovery code…</button></div>`,
+    }[S.encryption]}</div>
     <p class="caption">Appearance</p><div class="group"><div class="row"><span class="grow">Theme</span>
       <div class="seg" role="group" aria-label="Theme">${["system", "light", "dark"].map(m => `<button type="button" data-theme-set="${m}"
         aria-pressed="${themeMode() === m}">${icon({system: "contrast", light: "light_mode", dark: "dark_mode"}[m])}${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div></div></div>
@@ -1006,6 +1015,8 @@ function settingsView() {
       to talk to Telegram, mpv (GPL) to play movies, Python (PSF licence), and Google's Material Symbols icons (Apache 2.0). Settings live in %APPDATA%\\osc.</span></div></div></div>`;
   $("content").querySelector("h1").focus();
   $("content").querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); settingsView(); });
+  if ($("knew")) $("knew").onclick = () => keySheet(true);
+  if ($("krestore")) $("krestore").onclick = () => keySheet(false);
   $("run").onclick = async () => {
     const box = $("checks");
     box.innerHTML = `<div class="row"><span class="spin"></span>Checking…</div>`;
@@ -1013,6 +1024,49 @@ function settingsView() {
     box.innerHTML = checkRows(checks) + (checks.some(x => x.fix) ? '<div class="row"><span class="grow muted">Fix asks Windows for permission once.</span><button class="btn small primary" id="fix2">Fix</button></div>' : "");
     if ($("fix2")) $("fix2").onclick = async () => { $("fix2").disabled = true; await api("/api/fix", {}).catch(() => 0); settingsView(); $("run").click(); };
   };
+}
+
+// A new key shows its recovery code once, then asks for one group back from the paper; or a code is typed in.
+async function keySheet(fresh) {
+  let k;
+  if (fresh) { try { k = await api("/api/key/new", {}); } catch (e) { return alert(e.message); } }
+  const scrim = document.createElement("div");
+  scrim.className = "scrim";
+  const field = (label, hint) => `<label class="fld"><span>${label}</span><input class="f" id="kin" autocomplete="off" spellcheck="false"
+    style="font-family:ui-monospace,Consolas,monospace" placeholder="${hint}"></label><div id="kmsg"></div>`;
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="kt" style="width:min(520px,94vw)">
+    <header><span class="hi">${icon("settings")}</span><div><h2 id="kt">${fresh ? "Write down your recovery code" : "Enter your recovery code"}</h2>
+      <p>${fresh ? "On paper, not on this PC. If this PC breaks, this code is the only way to open your encrypted documents."
+        : "The 14 groups from your paper. Spaces and capitals don't matter."}</p></div></header>
+    <div class="body" id="kbody">${fresh ? `<p id="kcode" style="font:600 19px/1.9 ui-monospace,Consolas,monospace;letter-spacing:.06em;
+      word-spacing:.5em;margin:6px 0 10px">${k.code.split("-").map((g, i) => `<span title="Group ${i + 1}">${g}</span>`).join(" ")}</p>
+      ${noteH("warn", "Nobody can recover this code for you, not osc and not Telegram. Lose both this PC and the paper, and the documents are gone.")}`
+      : field("Recovery code", "XXXX-XXXX-…")}</div>
+    <footer><div class="spacer"></div><button class="btn" id="kno">Cancel</button>
+      <button class="btn primary" id="kyes">${fresh ? "I've written it down" : "Use this code"}</button></footer></div>`;
+  document.body.appendChild(scrim);
+  const close = () => scrim.remove();
+  $("kno").onclick = close;
+  scrim.onkeydown = e => { if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.id === "kin") $("kyes").click(); };
+  let asking = !fresh;
+  $("kyes").onclick = async () => {
+    if (!asking) {  // the code goes off screen: the next group must come from the paper
+      asking = true;
+      $("kbody").innerHTML = field(`Group ${k.ask} from your paper`, "4 letters or digits");
+      $("kt").textContent = "Check your paper";
+      $("kyes").textContent = "Turn on encryption";
+      return $("kin").focus();
+    }
+    $("kyes").disabled = true;
+    try {
+      await api(fresh ? "/api/key/confirm" : "/api/key/restore", fresh ? {group: $("kin").value} : {code: $("kin").value});
+      close();
+      S = await api("/api/state").catch(() => S);
+      settingsView();
+      toast("✓ The encryption key is on this PC");
+    } catch (e) { $("kmsg").innerHTML = noteH("bad", esc(e.message)); $("kyes").disabled = false; $("kin").focus(); }
+  };
+  (fresh ? $("kyes") : $("kin")).focus();
 }
 
 // ------------------------------------------------------------------ upload --
