@@ -1,4 +1,5 @@
 """Photos: kept encrypted in the documents topic, listed by when they were taken, with thumbnails made on this PC."""
+import http.client
 import os
 import struct
 import unittest
@@ -89,6 +90,55 @@ class PhotoUploadTest(UploadCase):
         (m,) = self.remote()
         self.assertEqual(crypt.reveal(K, m["text"]), "IMG_0001.png\nosc-photo 1767225600")
         self.assertEqual([r["enc"] for r in index.photos(self.a._db())], [1])
+
+
+    def test_pictures_in_documents_move_to_photos_and_back(self):
+        pdf = self.make("scan.pdf", b"%PDF")
+        for f, folder in ((self.pic, "Scans"), (pdf, "Scans")):  # from before Photos: a picture kept as a document
+            pipeline.upload(self.cfg, app._job({"path": str(f), "kind": "doc", "folder": folder}, True))
+        self.a.refresh({"force": 1})
+        pic, pdf = (r["msg_id"] for r in index.docs(self.a._db(), "Scans", "", 1)[0])  # by name
+        d = self.a.photos()
+        self.assertEqual((d["items"], d["in_docs"]), ([], [pic]), "offered to Photos; the PDF isn't")
+        with self.assertRaises(ValueError):
+            self.a.move({"ids": [pdf], "to": "photos"})
+        self.assertEqual(self.a.move({"ids": d["in_docs"], "to": "photos"}), {"moved": 1})
+        (p,) = self.a.photos()["items"]
+        self.assertEqual((p["id"], p["name"], self.a.photos()["in_docs"]), (pic, "IMG_0001.png", []))
+        cap = {m["id"]: m["text"] for m in self.remote()}[pic]
+        self.assertEqual(crypt.reveal(K, cap), f"IMG_0001.png\nosc-photo {p['taken']}", "still encrypted, dated by upload")
+        self.a.move({"ids": [pic], "folder": "Scans"})  # back to Documents
+        self.assertEqual(sorted(i["name"] for i in self.a.docs({"folder": "Scans"})["items"]), ["IMG_0001.png", "scan.pdf"])
+
+    def get(self, srv, path):
+        c = http.client.HTTPConnection(*srv.server_address, timeout=60)
+        c.request("GET", f"{path}?t={srv.token}", headers={"Host": srv.host})
+        r = c.getresponse()
+        try:
+            return r.status, dict(r.getheaders()), r.read()
+        finally:
+            c.close()
+
+    def test_full_size_photo_is_decrypted_for_the_window(self):
+        data = self.pic.read_bytes()
+        mid = self.upload()
+        srv = app.serve()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        code, h, body = self.get(srv, f"/photo/{mid}")
+        self.assertEqual((code, h["Content-Type"], body), (200, "image/png", data))
+        self.assertEqual((h["X-Content-Type-Options"], h["Cache-Control"]), ("nosniff", "private, max-age=86400"))
+        self.assertTrue((app.LOCAL / "temp" / "photos" / str(mid) / "photo").is_file(), "kept for the session only")
+        for bad in ("/photo/999", "/photo/x", f"/thumb/{mid}x.jpg"):
+            self.assertEqual(self.get(srv, bad)[0], 404, bad)
+
+    @unittest.skipUnless(MPV, "needs mpv")
+    def test_a_format_the_window_cant_show_becomes_a_jpeg(self):
+        self.pic = self.make("IMG_0002.tiff", self.pic.read_bytes())  # mpv reads by content, not by name
+        mid = self.upload()
+        out, ctype = self.a.photo_file(mid)
+        self.assertEqual((ctype, out.read_bytes()[:2]), ("image/jpeg", b"\xff\xd8"))
+        self.assertFalse((out.parent / "src").exists(), "the decrypted original is removed")
 
 
 if __name__ == "__main__":

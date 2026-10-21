@@ -271,6 +271,7 @@ class App:
         self.poster_error: str | None = None
         self._thumb_worker: threading.Thread | None = None
         self._thumb_failed: set[int] = set()
+        self._photo_lock = threading.Lock()
         self._new_key: tuple[bytes, int] | None = None  # (key, group to type back) until the person confirms it
         if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
             tools.stop_orphan_streams(self.stream.login.name)
@@ -350,6 +351,16 @@ class App:
         return {"continue": [self._episode(db, chat, r, watched) if r["kind"] == "series" else self._movie(db, chat, r)
                              for _, r in sorted(started, key=lambda x: -x[0])[:8]],
                 "recent": [_listed(r, keyless) for r in index.recent(db, 8)]}
+
+    def photos(self, _q=None) -> dict:
+        """Every photo, the newest taken first, and whether its thumbnail is made yet. Also the pictures still in
+        Documents (uploaded before Photos existed): the page offers to move them here."""
+        db, keyless = self._db(), crypt.status() != "on"
+        return {"items": [{**_listed(r, keyless), "taken": r["taken"] or r["date"],
+                           "thumb": (self.thumbs / f"{r['msg_id']}.jpg").is_file()} for r in index.photos(db)],
+                "in_docs": [r["msg_id"] for r in db.execute("select * from items where kind = 'doc'")
+                            if Path(r["name"]).suffix.lower() in pipeline.IMAGE],
+                "thumbs_missing": bool(self._thumbless()), "thumbs_running": self._thumb_worker is not None}
 
     def folder_count(self, q) -> dict:
         folder = pipeline.clean_folder(str(q.get("folder", "")))
@@ -613,13 +624,17 @@ class App:
         if len(rows) != len(set(ids)):
             raise ValueError("Some of these aren't in the list any more. Press Refresh.")
         rows = [p for r in rows for p in index.group(db, r)]  # a movie in parts moves with all its parts
-        if "folder" in body:
-            if any(r["kind"] != "doc" for r in rows):
-                raise ValueError("Only documents go into folders.")
-            folder = pipeline.clean_folder(str(body["folder"]))
+        if "folder" in body or body.get("to") == "photos":  # a photo moved to a folder becomes a document again
+            photos = "folder" not in body
+            if any(r["kind"] not in ("doc", "photo") for r in rows):
+                raise ValueError("Only documents and photos go into folders.")
+            if photos and any(Path(r["name"]).suffix.lower() not in pipeline.IMAGE for r in rows):
+                raise ValueError("Only pictures go to Photos.")
+            folder = pipeline.clean_folder(str(body.get("folder", "")))
             key = self._key() if any(r["enc"] for r in rows) else None  # an encrypted name stays encrypted
-            caps = {r["msg_id"]: crypt.hide(key, c) if r["enc"] else c
-                    for r in rows for c in [pipeline.caption("doc", r["name"], folder)]}
+            caps = {r["msg_id"]: crypt.hide(key, c) if r["enc"] else c for r in rows
+                    for c in [pipeline.caption("photo", r["name"], taken=r["taken"] or r["date"] or 0) if photos
+                              else pipeline.caption("doc", r["name"], folder)]}
         elif "category" in body:
             if any(r["kind"] != "movie" for r in rows):
                 raise ValueError("Only movies have categories.")
@@ -706,6 +721,27 @@ class App:
         self.viewing = True
         self.stream.ensure(config.load()["tg_chat"], self._parts(row))
         return {"ok": True, "kind": kind[0]}
+
+    def photo_file(self, mid) -> tuple[Path, str]:
+        """A photo to show full size, decrypted into osc's temporary folder (removed when osc closes) and kept there
+        for the session. One the window can't show (HEIC, TIFF...) becomes a JPEG of it."""
+        row = index.get(self._db(), mid) if isinstance(mid, int) else None
+        if row is None or row["kind"] != "photo":
+            raise ValueError("That photo isn't in the list any more. Press Refresh.")
+        view, ctype = VIEW.get(Path(row["name"]).suffix.lower().lstrip("."), (None, "image/jpeg"))
+        folder = LOCAL / "temp" / "photos" / str(mid)
+        out = folder / "photo"
+        with self._photo_lock:  # ponytail: one photo at a time; the viewer asks for two at most (shown, next)
+            if not out.is_file():
+                try:
+                    src = self._fetch(row, folder / "src")
+                    if view == "img":
+                        shutil.move(src, out)
+                    else:
+                        tools.to_jpeg(src, out, 2560, fill=False)
+                finally:
+                    tools.remove_own(folder / "src")
+        return out, ctype if view == "img" else "image/jpeg"
 
     def view_close(self, _body) -> dict:
         self.viewing = False
@@ -1011,7 +1047,7 @@ def _job(f, remove_local: bool) -> dict:
 
 
 GET = {"/api/state": App.state, "/api/home": App.home, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
-       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/series": App.series, "/api/uploads": App.uploads_poll}
+       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/series": App.series, "/api/photos": App.photos, "/api/uploads": App.uploads_poll}
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
@@ -1035,11 +1071,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         given = self.headers.get("X-Token") or urllib.parse.parse_qs(query).get("t", [""])[0]
         return secrets.compare_digest(given.encode(), s.token.encode())
 
-    def _send(self, code: int, body: bytes, ctype="application/json"):
+    def _send(self, code: int, body: bytes, ctype="application/json", keep=False):
+        """keep: a picture that never changes for its message id (until it's deleted), so the window may cache it."""
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "private, max-age=86400" if keep else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")  # the type above, never a guess from the bytes
         self.send_header("Referrer-Policy", "no-referrer")  # the token is in the page URL
         self.send_header("X-Frame-Options", "DENY")
@@ -1062,8 +1099,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 mid = url.path.removeprefix(prefix).removesuffix(".jpg")
                 f = folder / f"{mid}.jpg" if mid.isdigit() else None
                 if f and f.is_file():
-                    return self._send(200, f.read_bytes(), "image/jpeg")
+                    return self._send(200, f.read_bytes(), "image/jpeg", keep=True)
                 return self._send(404, b'{"error": "no picture"}')
+        if self.command == "GET" and url.path.startswith("/photo/"):
+            mid = url.path.removeprefix("/photo/")
+            try:
+                f, ctype = self.server.app.photo_file(int(mid) if mid.isdigit() else None)
+            except (ValueError, tools.ToolError, OSError, config.ConfigError, crypt.CryptError):
+                return self._send(404, b'{"error": "This photo can\'t be shown."}')
+            return self._send(200, f.read_bytes(), ctype, keep=True)
         fn = table.get(url.path)
         if not fn:
             return self._send(404, b'{"error": "not found"}')
