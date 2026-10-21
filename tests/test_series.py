@@ -85,9 +85,9 @@ class SeriesTest(UploadCase):
         h = self.a.home()
         self.assertEqual([(c["id"], c.get("label"), c["resume"]) for c in h["continue"]],
                          [(self.eps["S1 E2"]["id"], "S1 E2", 61.0), (dune, None, 61.0)])
-        self.assertEqual([(r["kind"], r["label"]) for r in h["recent"]],
-                         [("movie", None), ("series", "S1 E1"), ("series", "S2 E1"), ("series", "S1 E1"), ("series", "S1 E2")],
-                         "newest upload first, episodes with their number")
+        self.assertEqual(([c["name"] for c in h["categories"]], [x["name"] for x in h["shows"]], h["folders"]),
+                         ([""], [x["name"] for x in self.a.series({})["shows"]], []), "the rows to go into")
+        self.assertEqual(h["covers"], {"photo": None, "movie": None, "series": None}, "no posters made in tests")
 
     def test_played_to_the_end_marks_watched_and_offers_the_next(self):
         self.finish("S1 E2", 1500)

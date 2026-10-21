@@ -238,10 +238,20 @@ table.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 @media (prefers-reduced-motion: reduce) { .pt img { transition: none; } }
 @media (max-width: 720px) { .months { padding: 4px 16px 32px; } .pgrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .stage { padding: 0 8px 16px; } }
 
-/* home */
-.home .shelf { padding-left: 0; padding-right: 0; }
-.row.link { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.row.link:hover { background: var(--hover); } .row.link > .i { color: var(--text2); flex: none; }
+/* home: like a TV's home screen, a big tile for each section, then rows to go straight into */
+.tvrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 6px 4px 10px; }
+.tv { position: relative; display: block; aspect-ratio: 16 / 10; border: 0; padding: 0; border-radius: 14px; overflow: hidden; background: var(--tile);
+  color: #fff; text-align: left; font: inherit; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
+.tv img, .tv .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.tv .fshade { position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(0,0,0,.82)); }
+.tv svg.big { position: absolute; top: 34%; left: 50%; transform: translate(-50%, -50%); width: 22%; height: auto; fill: rgba(255,255,255,.85); }
+.tv .lbl { position: absolute; left: 16px; right: 16px; bottom: 13px; display: flex; flex-direction: column; gap: 2px; }
+.tv .lbl b { display: flex; align-items: center; gap: 8px; font: 600 22px/1.15 var(--display); }
+.tv .lbl b .i { width: 22px; height: 22px; fill: #fff; }
+.tv .lbl span { font-size: 13px; color: rgba(255,255,255,.85); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv:hover, .tv:focus-visible { transform: scale(1.03); box-shadow: 0 0 0 3px var(--ring), 0 14px 34px rgba(0,0,0,.35); outline: none; }
+@media (max-width: 1000px) { .tvrow { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .tv { transition: none; } .tv:hover, .tv:focus-visible { transform: none; } }
 
 /* settings: grouped inset rows */
 .group { background: var(--side); border-radius: 12px; margin: 8px 0 22px; overflow: hidden; }
@@ -575,7 +585,7 @@ async function go(v, keepFocus) {
   if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
       || (v.cat !== undefined && v.cat !== V.cat) || (v.show !== undefined && v.show !== V.show)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
-  $("content").classList.toggle("cinema", V.name === "movies" || V.name === "series");
+  $("content").classList.toggle("cinema", ["home", "movies", "series"].includes(V.name));
   clearTimeout(movieTimer);
   sidebar(); toolbar();
   if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
@@ -928,43 +938,46 @@ async function playMovie(m) {
 }
 
 // -------------------------------------------------------------------- home --
-// What was left midway, the newest uploads, and what's stored (with how much of it Telegram can read).
+// Like a TV's home screen: a big tile for each section, what was left midway, then the documents folders, movie
+// categories and shows, each a tile that goes straight in.
+function docFolderTile(f) {
+  return `<button class="card folder-tile" data-folder="${esc(f.name)}" aria-label="Open folder ${esc(f.name)}, ${plural(f.files, "file")}">
+    <div class="pic"><div class="ph" style="${art(f.name)}"></div><div class="fshade"></div><div class="fname">${icon("folder")}<span>${esc(f.name)}</span></div></div>
+    <div class="t"><b>${plural(f.files, "file")}</b><span class="muted">${esc(f.size)}</span></div></button>`;
+}
+
 async function homeView() {
   const c = $("content");
   let d;
-  try { d = await api("/api/home"); } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load Home</h2><p>${esc(e.message)}</p></div>`; }
+  try { [d, S] = await Promise.all([api("/api/home"), api("/api/state")]); }
+  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load Home</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "home") return;
-  if (!d.recent.length) {
-    c.innerHTML = `<div class="empty">${icon("cloud_upload")}<h2>Nothing here yet</h2><p>Upload documents, movies or series: they go to your private Telegram group.</p>
+  const n = k => S.counts[k] || {n: 0, size: "0 B"};
+  if (!["doc", "photo", "movie", "series"].some(k => n(k).n)) {
+    c.innerHTML = `<div class="empty">${icon("cloud_upload")}<h2>Nothing here yet</h2><p>Upload documents, photos, movies or series: they go to your private Telegram group.</p>
       <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
     return $("emptyup").onclick = startUpload;
   }
   shelf = d.continue.map(m => m.label ? {...m, title: `${m.title} · ${m.label}`, year: null} : m);  // an episode: show and number
-  const n = k => S.counts[k] || {n: 0, size: "0 B"}, encd = n("doc").n - S.plain_docs;
-  const where = i => i.kind === "doc" ? i.folder || "Documents" : i.kind === "series" ? "Series" : i.tags[0] || "Movies";
-  const enc = S.encryption !== "on" ? `<span class="muted">Telegram can read them. Turn on encryption in Settings.</span>`
-    : `<span class="muted">${encd} encrypted${S.plain_docs ? ` · ${S.plain_docs} still readable by Telegram` : ""}</span>`;
-  c.innerHTML = `<div class="pad home">
+  const lock = S.encryption !== "on" ? "Telegram can read them" : S.plain_docs ? `${S.plain_docs} readable by Telegram` : "Encrypted";
+  const tiles = [
+    ["docs", "Documents", "description", null, `${plural(n("doc").n, "file")} · ${lock}`],
+    ["photos", "Photos", "photo_library", d.covers.photo && thumbSrc({id: d.covers.photo}), `${plural(n("photo").n, "photo")} · ${n("photo").size}`],
+    ["movies", "Movies", "movie", d.covers.movie && posterSrc({id: d.covers.movie}), `${plural(n("movie").n, "movie")} · ${n("movie").size}`],
+    ["series", "Series", "video_library", d.covers.series && posterSrc({id: d.covers.series}), `${plural(d.shows.length, "show")} · ${plural(n("series").n, "episode")}`]];
+  const rail = (title, items, tile, to) => items.length ? `<section class="shelf"><header><h2>${esc(title)}</h2><span class="count">${items.length}</span>
+    <button class="seeall" data-to="${to}">See all ›</button></header><div class="rail">${items.map(tile).join("")}</div></section>` : "";
+  c.innerHTML = `<div class="cinema-top"><section class="shelf"><div class="tvrow">${tiles.map(([to, title, ic, cover, sub]) =>
+      `<button class="tv" data-to="${to}" aria-label="${title}: ${esc(sub)}">${cover ? `<img src="${cover}" alt="">` : `<div class="ph" style="${art(title)}"></div>${icon(ic, "big")}`}
+        <div class="fshade"></div><div class="lbl"><b>${icon(ic)}${title}</b><span>${esc(sub)}</span></div></button>`).join("")}</div></section>
     ${shelf.length ? row("Continue watching", shelf) : ""}
-    <section class="shelf"><header><h2>Recently added</h2></header>
-      <table class="list"><thead><tr><th scope="col">Name</th><th scope="col" class="hide-s">Where</th><th scope="col">Size</th><th scope="col" class="hide-s">Added</th></tr></thead><tbody>
-      ${d.recent.map(i => `<tr${i.locked ? ' class="locked"' : ""}><td class="nm"><span class="name" role="button" tabindex="0" data-recent="${i.id}" title="${esc(i.name)}">${icon(i.locked ? "lock" : KICON[i.kind])}<span>${esc(i.kind === "doc" ? i.name : i.label ? `${i.title} · ${i.label}` : titleOf(i))}</span>${i.enc && !i.locked
-          ? `<span class="enc" title="Encrypted: Telegram can't read it">${icon("lock")}<span class="sr">(encrypted)</span></span>` : ""}</span></td>
-        <td class="num hide-s">${esc(where(i))}</td><td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(when(i.date))}</td></tr>`).join("")}
-      </tbody></table></section>
-    <section class="shelf"><header><h2>Storage</h2></header><div class="group">
-      <button class="row link" data-to="docs">${icon("doc")}<span class="grow">Documents<br>${enc}</span><span class="muted">${plural(n("doc").n, "file")} · ${esc(n("doc").size)}</span>${icon("chevron_right")}</button>
-      <button class="row link" data-to="movies">${icon("film")}<span class="grow">Movies</span><span class="muted">${plural(n("movie").n, "movie")} · ${esc(n("movie").size)}</span>${icon("chevron_right")}</button>
-      <button class="row link" data-to="series">${icon("video_library")}<span class="grow">Series</span><span class="muted">${plural(n("series").n, "episode")} · ${esc(n("series").size)}</span>${icon("chevron_right")}</button>
-    </div></section></div>`;
-  c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => playMovie(shelf.find(x => x.id === +b.dataset.movie)));
-  c.querySelectorAll("[data-recent]").forEach(el => {
-    const i = d.recent.find(x => x.id === +el.dataset.recent), open = () => i.kind === "doc" ? openItem(i) : playMovie(i);
-    el.onclick = open;
-    el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
-  });
+    ${rail("Documents", d.folders, docFolderTile, "docs")}${rail("Movie categories", d.categories, folderTile, "movies")}${rail("Shows", d.shows, showTile, "series")}</div>`;
   c.querySelectorAll("[data-to]").forEach(b => b.onclick = () => go({name: b.dataset.to, folder: "", q: "", page: 1, cat: null, show: null}));
-  if (shelf.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "home") homeView(); }, 3000);
+  c.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => go({name: "docs", folder: b.dataset.folder, q: "", page: 1}));
+  c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({name: "movies", cat: b.dataset.see, q: "", page: 1}));
+  c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", show: b.dataset.show, season: null, q: ""}));
+  c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => playMovie(shelf.find(x => x.id === +b.dataset.movie)));
+  if (shelf.some(m => m.playing) || d.shows.some(s => s.playing)) movieTimer = setTimeout(() => { if (V.name === "home") homeView(); }, 3000);
 }
 
 // ------------------------------------------------------------------ series --
