@@ -1,4 +1,5 @@
 """Upload and catalog: what osc puts on Telegram, and the list it keeps of it (docs/plan 09)."""
+import contextlib
 import hashlib
 import os
 import re
@@ -8,10 +9,13 @@ from pathlib import Path
 
 from osc import crypt, index, tools
 
+THUMB = 360  # a photo thumbnail's short side, in pixels: sharp in the grid at 150% scaling
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
 # A bigger movie goes up as byte-for-byte parts; each caption ends with this line, so the catalog can join them.
 PART = re.compile(r"\nosc-part (\d+)/(\d+) ([0-9a-f]{8}) (\d+)$")
 EP = re.compile(r"\nosc-ep (\d{1,3}) (\d{1,4})$")  # a series episode, in the movies topic
+PHOTO = re.compile(r"\nosc-photo (\d{1,12})$")  # a photo (in the documents topic) and when it was taken
+IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".avif", ".tif", ".tiff"}
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
 TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
@@ -46,7 +50,10 @@ def parse_title(filename: str) -> tuple[str, int | None]:
 
 
 def kind_for(path: str) -> str:
-    """What the upload sheet suggests: a video named like an episode ('S02E05', '2x05') is a series episode."""
+    """What the upload sheet suggests: a picture is a photo; a video named like an episode ('S02E05', '2x05') is a
+    series episode."""
+    if Path(path).suffix.lower() in IMAGE:
+        return "photo"
     if Path(path).suffix.lower() not in VIDEO:
         return "doc"
     return "series" if _sxe(re.sub(r"[._]+", " ", Path(path).stem)) else "movie"
@@ -95,10 +102,13 @@ def clean_category(name) -> str:
 
 
 def caption(kind: str, name: str, folder: str = "", title: str = "", year: int | None = None,
-            tags: tuple[str, ...] = (), season: int = 1, episode: int = 1) -> str:
+            tags: tuple[str, ...] = (), season: int = 1, episode: int = 1, taken: int = 0) -> str:
     """Documents: 'Folder/Sub/name.ext' ('/name.ext' at the top). Movies: 'Title (Year)', a line with the file name,
     and optionally a line of hashtags ('#Web_Series'): searchable in the Telegram app too (docs/plan 09, G-11).
-    Series episodes: the show, the file name, and 'osc-ep <season> <episode>' (they share the movies topic)."""
+    Series episodes: the show, the file name, and 'osc-ep <season> <episode>' (they share the movies topic).
+    Photos: the file name and 'osc-photo <when taken, Unix time>' (they share the documents topic)."""
+    if kind == "photo":
+        return f"{name}\nosc-photo {taken}"
     if kind == "doc":
         return f"{folder}/{name}" if folder else f"/{name}"
     if kind == "series":
@@ -139,6 +149,9 @@ def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
         show, _, rest = text[:e.start()].partition("\n")
         return {"kind": "series", "title": show.strip(), "year": None, "name": rest.strip() or fallback, "tags": [],
                 "season": int(e[1]), "episode": int(e[2])}
+    ph = PHOTO.search(text) if kind == "doc" else None
+    if ph:
+        return {"kind": "photo", "folder": "", "name": text[:ph.start()].strip() or fallback, "taken": int(ph[1])}
     if kind == "doc":
         if "/" in text and "\n" not in text and not TDL_CAPTION.search(text):
             folder, _, name = text.rpartition("/")
@@ -175,7 +188,7 @@ def plan(path: str) -> dict:
     kind = kind_for(path)
     title, year = parse_title(p.name) if kind != "doc" else ("", None)
     show, season, episode = parse_episode(p.name)  # used if the person switches it to Series
-    problem = ("It's over 2 GB, Telegram's limit for a document." if size > TG_LIMIT and kind == "doc"
+    problem = ("It's over 2 GB, Telegram's limit for a document." if size > TG_LIMIT and kind in ("doc", "photo")
                else "It's empty." if size == 0 else None)
     return {"path": str(p), "name": p.name, "bytes": size, "size": human(size), "kind": kind, "title": title,
             "year": year, "show": show, "season": season, "episode": episode,
@@ -190,7 +203,7 @@ def _find(remote: dict[int, dict], text: str, size: int) -> int | None:
 def upload(cfg: dict, job: dict) -> None:
     """One file: upload, confirm it on Telegram, then (if asked) remove the PC copy. Moves job['state'] along."""
     path, size, mtime, cap = job["path"], job["bytes"], job["mtime_ns"], job["caption"]
-    chat, topic = cfg["tg_chat"], cfg["docs_topic"] if job["kind"] == "doc" else cfg["movies_topic"]
+    chat, topic = cfg["tg_chat"], cfg["docs_topic"] if job["kind"] in ("doc", "photo") else cfg["movies_topic"]
     try:
         st = os.stat(path)
     except FileNotFoundError:
@@ -225,6 +238,9 @@ def upload(cfg: dict, job: dict) -> None:
     if mid is None:
         raise UploadError("Telegram didn't confirm the upload. Try again.")
     job["msg_id"] = mid
+    if job["kind"] == "photo":  # its thumbnail, while the file is still here (else made later from Telegram)
+        with contextlib.suppress(tools.ToolError):
+            tools.to_jpeg(job["path"], tools.LOCAL / "thumbs" / f"{mid}.jpg", THUMB)
     if job["remove_local"]:
         job["state"] = "removing"
         there = remote[mid] if not job.get("enc") else {**remote[mid], "size": crypt.plain_size(remote[mid]["size"])}

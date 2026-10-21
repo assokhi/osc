@@ -8,7 +8,7 @@ drop table if exists sources;
 create table if not exists items (
     msg_id  integer primary key,
     topic   integer not null,
-    kind    text not null check (kind in ('doc', 'movie', 'series')),
+    kind    text not null check (kind in ('doc', 'photo', 'movie', 'series')),
     folder  text not null default '',
     name    text not null,
     title   text,
@@ -22,7 +22,8 @@ create table if not exists items (
     total   integer,
     season  integer,  -- a series episode (kind 'series'; stored in the movies topic)
     episode integer,
-    enc     integer not null default 0  -- a document encrypted on the PC (its caption too)
+    enc     integer not null default 0,  -- a document encrypted on the PC (its caption too)
+    taken   integer  -- a photo (kind 'photo'; stored in the documents topic): when it was taken, Unix time
 );
 create index if not exists items_by_folder on items (kind, folder, name);
 """
@@ -34,7 +35,7 @@ def connect(path: Path) -> sqlite3.Connection:
     db = sqlite3.connect(path)
     db.row_factory = sqlite3.Row
     cols = {r[1] for r in db.execute("pragma table_info(items)")}
-    if cols and "enc" not in cols:  # catalog from before encryption (or older): it's rebuilt from Telegram anyway
+    if cols and "taken" not in cols:  # catalog from before photos (or older): it's rebuilt from Telegram anyway
         db.execute("drop table items")
     db.executescript(SCHEMA)
     return db
@@ -46,10 +47,10 @@ def replace_topic(db, topic: int, kind: str, rows: list[dict]) -> None:
         db.execute("delete from items where topic = ?", (topic,))
         db.executemany(
             "insert or replace into items (msg_id, topic, kind, folder, name, title, year, size, date, tags, grp, part, "
-            "parts, total, season, episode, enc) values (:msg_id, :topic, :kind, :folder, :name, :title, :year, :size, "
-            ":date, :tags, :grp, :part, :parts, :total, :season, :episode, :enc)",
+            "parts, total, season, episode, enc, taken) values (:msg_id, :topic, :kind, :folder, :name, :title, :year, "
+            ":size, :date, :tags, :grp, :part, :parts, :total, :season, :episode, :enc, :taken)",
             [{"folder": "", "title": None, "year": None, "size": None, "date": None, "grp": "", "part": 0, "parts": 0,
-              "total": None, "season": None, "episode": None, "enc": 0, **r, "topic": topic, "kind": r.get("kind", kind),
+              "total": None, "season": None, "episode": None, "enc": 0, "taken": None, **r, "topic": topic, "kind": r.get("kind", kind),
               "tags": "".join(f"|{c}" for c in r.get("tags", [])) + ("|" if r.get("tags") else "")}
              for r in rows])
 
@@ -147,8 +148,14 @@ def recent(db, n: int) -> list[sqlite3.Row]:
 
 
 def plain_docs(db) -> list[sqlite3.Row]:
-    """Documents uploaded before encryption was turned on (or by other apps): Telegram can read them."""
-    return db.execute("select * from items where kind = 'doc' and enc = 0 order by msg_id").fetchall()
+    """Documents and photos uploaded before encryption was turned on (or by other apps): Telegram can read them."""
+    return db.execute("select * from items where kind in ('doc', 'photo') and enc = 0 order by msg_id").fetchall()
+
+
+def photos(db) -> list[sqlite3.Row]:
+    """Every photo, the newest taken first (one without a taken time by when it was uploaded)."""
+    return db.execute("select * from items where kind = 'photo' order by coalesce(nullif(taken, 0), date) desc, "
+                      "msg_id desc").fetchall()
 
 
 def counts(db) -> dict:

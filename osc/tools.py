@@ -472,6 +472,27 @@ def grab_poster(url: str, out: Path) -> float | None:
     return float(m[1]) if m else None
 
 
+def to_jpeg(src, out: Path, box: int, fill: bool = True) -> None:
+    """A picture as a JPEG, upright by its EXIF (mpv decodes HEIC too). fill: the short side becomes `box` (a
+    thumbnail cropped square in the grid); else the long side is at most `box` (a whole photo, to view)."""
+    mpv = _need_mpv()
+    com = mpv.with_name("mpv.com")
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            subprocess.run([str(com if com.is_file() else mpv), "--no-config", "--really-quiet", "--no-audio",
+                            "--frames=1", "--vo=image", "--vo-image-format=jpg", "--vo-image-jpeg-quality=85",
+                            f"--vf=scale=w={box}:h={box}:force_original_aspect_ratio={'increase' if fill else 'decrease'}",
+                            f"--vo-image-outdir={d}", "--", str(src)],
+                           capture_output=True, timeout=60, check=False, creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            raise ToolError("mpv took too long to read the picture.") from None
+        img = next(Path(d).glob("*.jpg"), None)
+        if img is None:
+            raise ToolError("mpv couldn't read this picture.")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(img, out)
+
+
 def play(url: str, title: str, watch_later: Path) -> subprocess.Popen:
     """The movie in mpv's own window. osc picks where mpv keeps resume points, so it can read them back."""
     watch_later.mkdir(parents=True, exist_ok=True)

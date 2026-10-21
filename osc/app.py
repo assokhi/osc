@@ -261,7 +261,7 @@ class App:
         self._queue = threading.Lock()
         self._worker: threading.Thread | None = None
         self.stream = Stream(SERVE_PORT)
-        self.posters, self.watch_later = LOCAL / "posters", LOCAL / "watch_later"
+        self.posters, self.watch_later, self.thumbs = LOCAL / "posters", LOCAL / "watch_later", LOCAL / "thumbs"
         self.player: subprocess.Popen | None = None
         self.player_msg: int | None = None
         self.up_next: dict | None = None  # a series episode just finished: the page offers the next
@@ -269,6 +269,8 @@ class App:
         self._poster_worker: threading.Thread | None = None
         self._poster_failed: set[int] = set()
         self.poster_error: str | None = None
+        self._thumb_worker: threading.Thread | None = None
+        self._thumb_failed: set[int] = set()
         self._new_key: tuple[bytes, int] | None = None  # (key, group to type back) until the person confirms it
         if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
             tools.stop_orphan_streams(self.stream.login.name)
@@ -499,9 +501,9 @@ class App:
         The jobs share the upload queue, so the Uploads panel shows their progress."""
         key, jobs = self._key(), []
         for r in index.plain_docs(self._db()):
-            cap = crypt.hide(key, pipeline.caption("doc", r["name"], r["folder"]))
+            cap = crypt.hide(key, pipeline.caption(r["kind"], r["name"], r["folder"], taken=r["taken"] or 0))
             long = len(cap) > 1024  # Telegram's caption limit
-            jobs.append({"id": secrets.token_hex(4), "path": None, "name": r["name"], "kind": "doc", "caption": cap,
+            jobs.append({"id": secrets.token_hex(4), "path": None, "name": r["name"], "kind": r["kind"], "caption": cap,
                          "bytes": r["size"] or 1, "size": pipeline.human(r["size"] or 0), "mtime_ns": None,
                          "remove_local": False, "state": "failed" if long else "waiting", "kept": None, "msg_id": None,
                          "error": "the folder and name are too long to encrypt. Move it to a shorter folder." if long
@@ -595,8 +597,9 @@ class App:
         tools.delete_messages(config.load()["tg_chat"], [r["msg_id"] for r in rows])
         index.forget(db, [r["msg_id"] for r in rows])
         for r in rows:
-            for ext in ("jpg", "json"):
-                tools.remove_own(self.posters / f"{r['msg_id']}.{ext}")
+            for f in (self.posters / f"{r['msg_id']}.jpg", self.posters / f"{r['msg_id']}.json",
+                      self.thumbs / f"{r['msg_id']}.jpg"):
+                tools.remove_own(f)
         return {"deleted": len(rows)}
 
     def move(self, body) -> dict:
@@ -746,6 +749,37 @@ class App:
             pass
         finally:
             self._poster_worker = None
+
+    def thumbs_start(self, _body=None) -> dict:
+        """Make missing photo thumbnails in the background, one at a time."""
+        with self._queue:
+            if self._thumb_worker is None:
+                self._thumb_worker = threading.Thread(target=self._make_thumbs, daemon=True)
+                self._thumb_worker.start()
+        return {"ok": True}
+
+    def _thumbless(self) -> list:
+        """Photos with no thumbnail yet that this PC can open (an encrypted one needs the key)."""
+        keyed = crypt.status() == "on"
+        return [r for r in index.photos(self._db()) if r["msg_id"] not in self._thumb_failed and (keyed or not r["enc"])
+                and not (self.thumbs / f"{r['msg_id']}.jpg").is_file()]
+
+    def _make_thumbs(self):
+        """A photo uploaded from another PC (or before osc made thumbnails) is downloaded, decrypted into osc's
+        temporary folder, shrunk to a thumbnail there and removed again. Newest first."""
+        try:
+            while missing := self._thumbless():
+                mid, tmp = missing[0]["msg_id"], LOCAL / "temp" / f"thumb-{missing[0]['msg_id']}"
+                try:
+                    tools.to_jpeg(self._fetch(missing[0], tmp), self.thumbs / f"{mid}.jpg", pipeline.THUMB)
+                except (ValueError, tools.ToolError, OSError, crypt.CryptError):
+                    self._thumb_failed.add(mid)  # don't retry in a loop; the next start tries again
+                finally:
+                    tools.remove_own(tmp)
+        except config.ConfigError:
+            pass
+        finally:
+            self._thumb_worker = None
 
     def play(self, body) -> dict:
         """Stream a movie into mpv's window. One at a time; resume points are mpv's own (osc picks the folder)."""
@@ -947,11 +981,13 @@ def _job(f, remove_local: bool) -> dict:
         raise ValueError(f"{p.name or 'A file'} isn't on this PC any more. Choose it again.")
     st = p.stat()
     kind = f.get("kind")
-    if not 0 < st.st_size <= (pipeline.TG_LIMIT if kind == "doc" else 1 << 50):  # a big movie goes up in parts
+    if not 0 < st.st_size <= (pipeline.TG_LIMIT if kind in ("doc", "photo") else 1 << 50):  # a big movie: in parts
         raise ValueError(f"{p.name} can't be uploaded: it's empty, or a document over 2 GB.")
     enc = False
-    if kind == "doc":
-        cap = pipeline.caption("doc", p.name, pipeline.clean_folder(str(f.get("folder", ""))))
+    if kind in ("doc", "photo"):
+        cap = (pipeline.caption("photo", p.name, taken=int(st.st_mtime)) if kind == "photo"  # ponytail: the file's
+               # date, which a phone copy keeps; read EXIF DateTimeOriginal if edited photos sort wrong
+               else pipeline.caption("doc", p.name, pipeline.clean_folder(str(f.get("folder", "")))))
         key = crypt.load_key()  # raises if this PC's key can't be opened: never a plain upload by mistake
         if key:
             cap, enc = crypt.hide(key, cap), True
@@ -968,7 +1004,7 @@ def _job(f, remove_local: bool) -> dict:
         show, season, episode = _episode_fields(f, pipeline.parse_episode(p.name))
         cap = pipeline.caption("series", p.name, title=show, season=season, episode=episode)
     else:
-        raise ValueError("Choose Documents, Movies or Series for each file.")
+        raise ValueError("Choose Documents, Photos, Movies or Series for each file.")
     return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap,
             "bytes": st.st_size, "size": pipeline.human(st.st_size), "mtime_ns": st.st_mtime_ns,
             "remove_local": remove_local, "state": "waiting", "error": None, "kept": None, "msg_id": None, "enc": enc}
@@ -980,7 +1016,7 @@ POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
         "/api/move": App.move, "/api/upnext/clear": App.upnext_clear, "/api/delete":App.delete, "/api/view": App.view, "/api/view/close": App.view_close,
-        "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start,
+        "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start, "/api/thumbs": App.thumbs_start,
         "/api/reveal": App.reveal,
         "/api/key/new": App.key_new, "/api/key/confirm": App.key_confirm, "/api/key/restore": App.key_restore,
         "/api/encrypt_existing": App.encrypt_existing}
@@ -1004,6 +1040,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")  # the type above, never a guess from the bytes
         self.send_header("Referrer-Policy", "no-referrer")  # the token is in the page URL
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Security-Policy",
@@ -1020,12 +1057,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(200, UI.read_bytes(), "text/html; charset=utf-8")
         if self.command == "GET" and url.path.startswith("/view/"):
             return self._relay(url.path.removeprefix("/view/"))
-        if self.command == "GET" and url.path.startswith("/poster/"):
-            mid = url.path.removeprefix("/poster/").removesuffix(".jpg")
-            f = self.server.app.posters / f"{mid}.jpg" if mid.isdigit() else None
-            if f and f.is_file():
-                return self._send(200, f.read_bytes(), "image/jpeg")
-            return self._send(404, b'{"error": "no poster"}')
+        for prefix, folder in (("/poster/", self.server.app.posters), ("/thumb/", self.server.app.thumbs)):
+            if self.command == "GET" and url.path.startswith(prefix):
+                mid = url.path.removeprefix(prefix).removesuffix(".jpg")
+                f = folder / f"{mid}.jpg" if mid.isdigit() else None
+                if f and f.is_file():
+                    return self._send(200, f.read_bytes(), "image/jpeg")
+                return self._send(404, b'{"error": "no picture"}')
         fn = table.get(url.path)
         if not fn:
             return self._send(404, b'{"error": "not found"}')
