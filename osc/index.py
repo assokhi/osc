@@ -148,9 +148,8 @@ def plain_docs(db) -> list[sqlite3.Row]:
 
 
 def photos(db) -> list[sqlite3.Row]:
-    """Every photo, the newest taken first (one without a taken time by when it was uploaded)."""
-    return db.execute("select * from items where kind = 'photo' order by coalesce(nullif(taken, 0), date) desc, "
-                      "msg_id desc").fetchall()
+    """Every photo, the newest upload first (by Telegram's date, not the file's)."""
+    return db.execute("select * from items where kind = 'photo' order by date desc, msg_id desc").fetchall()
 
 
 def counts(db) -> dict:

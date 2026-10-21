@@ -1,4 +1,4 @@
-"""Photos: kept encrypted in the documents topic, listed by when they were taken, with thumbnails made on this PC."""
+"""Photos: kept encrypted in the documents topic, listed by when they were uploaded, with thumbnails made on this PC."""
 import http.client
 import os
 import struct
@@ -106,9 +106,17 @@ class PhotoUploadTest(UploadCase):
         (p,) = self.a.photos()["items"]
         self.assertEqual((p["id"], p["name"], self.a.photos()["in_docs"]), (pic, "IMG_0001.png", []))
         cap = {m["id"]: m["text"] for m in self.remote()}[pic]
-        self.assertEqual(crypt.reveal(K, cap), f"IMG_0001.png\nosc-photo {p['taken']}", "still encrypted, dated by upload")
+        self.assertEqual(crypt.reveal(K, cap), f"IMG_0001.png\nosc-photo {p['date']}", "still encrypted, dated by upload")
         self.a.move({"ids": [pic], "folder": "Scans"})  # back to Documents
         self.assertEqual(sorted(i["name"] for i in self.a.docs({"folder": "Scans"})["items"]), ["IMG_0001.png", "scan.pdf"])
+
+    def test_listed_by_upload_date_not_file_date(self):
+        old = self.make("old.png", png(8, 8))
+        os.utime(old, (1000000000, 1000000000))  # a 2001 file, uploaded after IMG_0001 (2026)
+        self.upload()
+        pipeline.upload(self.cfg, app._job({"path": str(old), "kind": "photo"}, False))
+        self.a.refresh({"force": 1})
+        self.assertEqual([p["name"] for p in self.a.photos()["items"]], ["old.png", "IMG_0001.png"], "newest upload first")
 
     def get(self, srv, path):
         c = http.client.HTTPConnection(*srv.server_address, timeout=60)

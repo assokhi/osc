@@ -363,11 +363,10 @@ class App:
                 "categories": self._categories(db, everything), "shows": shows}
 
     def photos(self, _q=None) -> dict:
-        """Every photo, the newest taken first, and whether its thumbnail is made yet. Also the pictures still in
+        """Every photo, the newest upload first, and whether its thumbnail is made yet. Also the pictures still in
         Documents (uploaded before Photos existed): the page offers to move them here."""
         db, keyless = self._db(), crypt.status() != "on"
-        return {"items": [{**_listed(r, keyless), "taken": r["taken"] or r["date"],
-                           "thumb": (self.thumbs / f"{r['msg_id']}.jpg").is_file()} for r in index.photos(db)],
+        return {"items": [{**_listed(r, keyless), "thumb": (self.thumbs / f"{r['msg_id']}.jpg").is_file()} for r in index.photos(db)],
                 "in_docs": [r["msg_id"] for r in db.execute("select * from items where kind = 'doc'")
                             if Path(r["name"]).suffix.lower() in pipeline.IMAGE],
                 "thumbs_missing": bool(self._thumbless()), "thumbs_running": self._thumb_worker is not None}
@@ -1035,8 +1034,8 @@ def _job(f, remove_local: bool) -> dict:
         raise ValueError(f"{p.name} can't be uploaded: it's empty, or a document over 2 GB.")
     enc = False
     if kind in ("doc", "photo"):
-        cap = (pipeline.caption("photo", p.name, taken=int(st.st_mtime)) if kind == "photo"  # ponytail: the file's
-               # date, which a phone copy keeps; read EXIF DateTimeOriginal if edited photos sort wrong
+        cap = (pipeline.caption("photo", p.name, taken=int(st.st_mtime)) if kind == "photo"  # the file's date is
+               # kept, but the gallery goes by upload date (the owner's choice)
                else pipeline.caption("doc", p.name, pipeline.clean_folder(str(f.get("folder", "")))))
         key = crypt.load_key()  # raises if this PC's key can't be opened: never a plain upload by mistake
         if key:

@@ -826,13 +826,13 @@ async function moviesView() {
 }
 
 // ------------------------------------------------------------------ photos --
-// Photos by the month they were taken, as thumbnails made on this PC; one opens full size, ← → for the next.
+// Photos by the month they were uploaded, as thumbnails made on this PC; one opens full size, ← → for the next.
 const thumbSrc = p => `/thumb/${p.id}.jpg?t=${encodeURIComponent(T)}`;
 const monthOf = s => new Date(s * 1000).toLocaleDateString(undefined, {month: "long", year: "numeric"});
 let photoKey = "";
 
 function photoTile(p) {
-  return `<button class="pt${sel.has(p.id) ? " picked" : ""}" data-photo="${p.id}" aria-label="${selecting ? "Select" : "Open"} ${esc(p.name)}, ${esc(when(p.taken))}">
+  return `<button class="pt${sel.has(p.id) ? " picked" : ""}" data-photo="${p.id}" aria-label="${selecting ? "Select" : "Open"} ${esc(p.name)}, ${esc(when(p.date))}">
     ${p.thumb ? `<img src="${thumbSrc(p)}" alt="" loading="lazy">` : `<span class="noimg">${icon("image")}</span>`}
     ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(p.id) ? "checked" : ""}>` : ""}</button>`;
 }
@@ -852,7 +852,7 @@ async function photosView() {
   shelf = d.items;
   const months = [];
   for (const p of d.items) {
-    const m = monthOf(p.taken);
+    const m = monthOf(p.date);
     if (!months.length || months.at(-1)[0] !== m) months.push([m, []]);
     months.at(-1)[1].push(p);
   }
@@ -901,7 +901,7 @@ function lightbox(list, i, from) {
     const p = list[i], img = $("lbimg"), big = new Image();
     v.setAttribute("aria-label", p.name);
     $("lbn").textContent = p.name; $("lbn").title = p.name;
-    $("lbf").textContent = `${when(p.taken)} · ${p.size} · ${i + 1} of ${list.length}`;
+    $("lbf").textContent = `Uploaded ${when(p.date)} · ${p.size} · ${i + 1} of ${list.length}`;
     $("lbp").disabled = i === 0; $("lbnx").disabled = i === list.length - 1;
     img.alt = p.name; img.hidden = !p.thumb; if (p.thumb) img.src = thumbSrc(p);
     $("lbmsg").innerHTML = '<span class="spin"></span>Opening from Telegram…';
