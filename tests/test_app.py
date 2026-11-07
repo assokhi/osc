@@ -161,6 +161,13 @@ class LibraryTest(HomeCase):
         with self.assertRaisesRegex(ValueError, "at least one folder"):
             self.a.library_remove({"topic": 3})
 
+    def test_folders_from_osc_0_10_take_their_topic_names_at_start(self):
+        (self.home / "osc.toml").write_text('tg_chat = "42"\ndocs_topic = 3\nmovies_topic = 4\n', encoding="utf-8")
+        self.groups[0]["topics"][2]["title"] = "Family files"  # topic 3; topic 4 is "Series"
+        self.assertTrue(self.a.account({"fresh": 1})["renamed"])
+        self.assertEqual(self.names(), [("Family files", False), ("Series", True)], "not osc's 'Documents' and 'Movies'")
+        self.assertFalse(self.a.account({"fresh": 1})["renamed"], "nothing to change the second time")
+
     def test_only_a_folder_of_videos_can_stream(self):
         self.a.save_group({"chat": 42, "folders": [{"topic": 3, "stream": False}, {"topic": 4, "stream": False}]})
         db = index.connect(self.home / "osc.db")

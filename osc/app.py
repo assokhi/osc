@@ -322,6 +322,8 @@ class App:
             return self._account[1]
         try:
             out = {"ok": True, "groups": tools.groups()}
+            with contextlib.suppress(config.ConfigError):  # no settings yet: setup is still running
+                out["renamed"] = self._follow_names(config.load(), out["groups"])
         except tools.ToolError as e:
             out = {"ok": False, "error": str(e).splitlines()[-1].strip()}
         self._account = (time.time(), out) if out["ok"] else None
@@ -509,15 +511,25 @@ class App:
                             for n in [sizes.get(f["topic"], {"n": 0, "bytes": 0})]]}
 
     def _group(self, cfg: dict) -> dict:
-        """The group as Telegram has it now. A folder renamed in the Telegram app gets its new name here too."""
-        group = next((g for g in tools.groups() if str(g["id"]) == cfg["tg_chat"]), None)
+        """The group as Telegram has it now (its folder names followed, see _follow_names)."""
+        groups = tools.groups()
+        group = next((g for g in groups if str(g["id"]) == cfg["tg_chat"]), None)
         if group is None:
             raise ValueError("osc can't see your group. Check in the Telegram app that you're still in it.")
-        title = {t["id"]: config.clean_name(t["title"], t["id"]) for t in group["topics"]}
-        renamed = [{**f, "name": title.get(f["topic"], f["name"])} for f in cfg["folders"]]
-        if renamed != cfg["folders"]:
-            config.save(cfg["tg_chat"], renamed)
+        self._follow_names(cfg, groups)
         return group
+
+    @staticmethod
+    def _follow_names(cfg: dict, groups: list[dict]) -> bool:
+        """Each folder is named as its topic is in Telegram: renamed in the Telegram app, or still called
+        'Documents' / 'Movies' from an osc 0.10 settings file. True if a name changed."""
+        group = next((g for g in groups if str(g["id"]) == cfg["tg_chat"]), None)
+        title = {t["id"]: config.clean_name(t["title"], t["id"]) for t in (group or {}).get("topics", [])}
+        renamed = [{**f, "name": title.get(f["topic"], f["name"])} for f in cfg["folders"]]
+        if renamed == cfg["folders"]:
+            return False
+        config.save(cfg["tg_chat"], renamed)
+        return True
 
     def library_topics(self, _q=None) -> dict:
         """The group's topics that aren't in the Library yet, for 'Add to Library'."""

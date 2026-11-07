@@ -664,6 +664,10 @@ async function connection() {
   const a = await api("/api/account").catch(e => ({ok: false, error: e.message}));
   const g = a.ok && a.groups.find(x => x.id === +S.config.chat);
   connected = g ? {group: g.name} : null;
+  if (a.renamed) {  // folders took the names their topics have in Telegram
+    S = await api("/api/state").catch(() => S);
+    if (V.name !== "settings") { sidebar(); toolbar(); if (V.name === "home") homeView(); }
+  }
   $("conn").className = "status " + (g ? "ok" : "bad");
   $("conn").textContent = g ? `Connected · ${g.name}` : (a.ok ? "Group not found" : "Not connected");
   $("conn").title = a.ok ? "" : a.error;
