@@ -317,25 +317,20 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cur
 .switch[aria-checked="true"] .knob::after { left: 18px; }
 .switch:focus-visible { outline: 2px solid var(--ring); }
 .switch:disabled { opacity: .5; cursor: default; }
-.home { max-width: 1100px; }
-.hh { font: 600 15px var(--display); margin: 26px 2px 10px; } .home > .hh:first-child { margin-top: 0; }
-.fcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
-.fcard, .cwi { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: var(--r2); box-shadow: var(--soft);
-  background: var(--win); color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
-.fcard:hover, .cwi:hover { background: var(--hover); }
-.fcard:focus-visible, .cwi:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-.fcard .ic { flex: none; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-.fcard .ic .i { width: 21px; height: 21px; color: inherit; }
-.fcard.add { border: 1px dashed var(--line); box-shadow: none; } .fcard.add .ic { background: var(--hover); color: var(--text2); }
-.fcard .tx, .cwi .tx { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.fcard b, .cwi b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fcard .muted, .cwi .muted { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cw { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
-.cwi { padding: 8px; }
-.cwi .th { position: relative; flex: none; width: 96px; aspect-ratio: 16/9; border-radius: 9px; overflow: hidden; background: var(--tile);
-  display: grid; place-items: center; color: var(--text2); }
-.cwi .th img { width: 100%; height: 100%; object-fit: cover; }
-.cwi .th i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--red); }
+.hero { max-width: 640px; margin: 14vh auto 0; padding: 0 20px; text-align: center; }
+.hero h1 { font: 600 28px/1.2 var(--display); margin: 0 0 20px; }
+.bigsearch { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 26px; border: 1px solid var(--line);
+  background: var(--field); box-shadow: var(--soft); color: var(--text2); cursor: text; }
+.bigsearch:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--soft); }
+.bigsearch .i { width: 20px; height: 20px; }
+.bigsearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line-soft);
+  background: var(--win); box-shadow: var(--soft); color: var(--text); font: inherit; font-size: 13.5px; cursor: pointer; }
+.chip:hover { background: var(--hover); }
+.chip .i { width: 17px; height: 17px; color: var(--accent); }
+.chip.add { border-style: dashed; border-color: var(--line); box-shadow: none; color: var(--text2); } .chip.add .i { color: var(--text2); }
+.home { max-width: 900px; margin: 26px auto 40px; padding: 0 20px; }
 .home .list { border: 1px solid var(--line-soft); box-shadow: var(--soft); border-radius: var(--r2); overflow: hidden; border-collapse: separate; border-spacing: 0; }
 .home .list .name { cursor: pointer; }
 .howto { margin: 6px 0 0; padding-left: 20px; } .howto li { margin: 3px 0; }
@@ -613,8 +608,8 @@ function toolbar() {
     ${updating ? '<span class="muted" style="font-size:12.5px"><span class="spin"></span>Updating from Telegram</span>' : ""}
     ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${overall}"></span>
       Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · ${overall}%` : `${icon("up")} Uploads done`}</button>` : ""}
-    ${!["settings", "photos", "library"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${V.name === "home" ? "all folders" : ["movies", "series"].includes(V.name) ? "movies and shows" : "documents"}</span>
-      <input id="q" type="search" placeholder="${V.name === "home" ? "Search all files" : "Search"}" value="${esc(V.q)}" autocomplete="off"></label>` : ""}
+    ${!["settings", "photos", "library", "home"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${["movies", "series"].includes(V.name) ? "movies and shows" : "documents"}</span>
+      <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>` : ""}
     ${V.name !== "settings" ? `<button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
     ${V.name === "docs" && !selecting ? `<button class="btn" id="newf" title="A folder inside ${esc(rootName())}. For a new Library folder, make a topic in the Telegram app, then use Add or remove folders.">${icon("folder")}New folder</button>` : ""}
     ${!["settings", "home", "library"].includes(V.name) && !(V.name === "series" && (V.show == null || V.q)) ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
@@ -1012,47 +1007,48 @@ async function playMovie(m) {
 async function homeView() {
   const c = $("content");
   let d;
-  try { [d, S] = await Promise.all([api("/api/home?" + qs({q: V.q})), api("/api/state")]); }
+  try { [d, S] = await Promise.all([api("/api/home"), api("/api/state")]); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load Home</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "home") return;
-  shelf = d.continue;
-  const lock = S.encryption !== "on" ? "Not encrypted" : S.plain_docs ? `${S.plain_docs} not encrypted` : "Encrypted";
-  const cards = [{to: "", name: "Photos", ic: "photo_library", sub: plural(d.photos, "photo")},
-    ...d.library.map(f => ({to: f.topic, name: f.name, ic: f.stream ? "video_library" : "folder",
-      sub: f.stream ? `${plural(f.files, "video")} · ${f.size}` : `${plural(f.files, "file")} · ${lock}`}))];
-  const left = m => m.duration && m.resume ? `${fmtLen(m.duration - m.resume)} left` : m.resume ? `Stopped at ${fmtTime(m.resume)}` : "";
-  const KI = {doc: "description", photo: "photo_library", movie: "movie", series: "video_library"};
-  c.innerHTML = `<div class="pad home">
-    ${V.q ? "" : `<h2 class="hh">Folders</h2><div class="fcards">${cards.map(f => `<button class="fcard" data-to="${f.to}" title="Open ${esc(f.name)}">
-        <span class="ic">${icon(f.ic)}</span><span class="tx"><b>${esc(f.name)}</b><span class="muted">${esc(f.sub)}</span></span></button>`).join("")}
-        <button class="fcard add" id="addf" title="Add a topic from your Telegram group as a folder"><span class="ic">${icon("add")}</span>
-          <span class="tx"><b>Add folder</b><span class="muted">From a Telegram topic</span></span></button></div>
-      ${shelf.length ? `<h2 class="hh">Continue watching</h2><div class="cw">${shelf.map(m => `<button class="cwi" data-movie="${m.id}" title="${m.resume ? "Resume" : "Play"} ${esc(titleOf(m))}">
-        <span class="th">${m.poster ? `<img src="${posterSrc(m)}" alt="" loading="lazy">` : icon(m.label ? "video_library" : "movie")}${pctOf(m) ? `<i style="width:${pctOf(m)}%"></i>` : ""}</span>
-        <span class="tx"><b>${esc(titleOf(m))}</b><span class="muted">${esc([m.label, m.playing ? "Playing now" : left(m)].filter(Boolean).join(" · "))}</span></span></button>`).join("")}</div>` : ""}`}
-    <h2 class="hh">${V.q ? `Results for “${esc(V.q)}” in all folders` : "Recent files"}</h2>
-    ${d.recent.length ? `<table class="list"><thead><tr><th scope="col">Name</th><th scope="col" class="hide-s">Folder</th><th scope="col">Size</th>
-      <th scope="col" class="hide-s">Added</th></tr></thead><tbody>${d.recent.map((r, i) => `<tr class="${r.locked ? "locked" : ""}">
-        <td class="nm"><span class="name" role="button" tabindex="0" data-r="${i}" title="${esc(r.name)}">${icon(r.locked ? "lock" : KI[r.kind])}<span>${esc(r.kind === "series"
-          ? `${r.title} · ${r.label}` : r.kind === "movie" ? titleOf(r) : r.name)}</span>${r.enc && !r.locked ? `<span class="enc" title="Encrypted: Telegram can't read it">${icon("lock")}<span class="sr">(encrypted)</span></span>` : ""}</span></td>
-        <td class="loc hide-s">${esc(r.where)}</td><td class="num">${esc(r.size)}</td><td class="num hide-s">${esc(when(r.date))}</td></tr>`).join("")}</tbody></table>`
-      : V.q ? `<div class="empty">${icon("search")}<h2>Nothing matches “${esc(V.q)}”</h2><p>Search looks at file names, movie and show titles and folder names in every Library folder.</p></div>`
-      : `<div class="empty">${icon("cloud_upload")}<h2>Nothing here yet</h2><p>Upload documents, photos and videos: they go to your private Telegram group.</p>
-         <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`}</div>`;
-  if ($("emptyup")) $("emptyup").onclick = startUpload;
-  if ($("addf")) $("addf").onclick = () => go({name: "library", topic: null});
+  const hour = new Date().getHours(), hello = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const chips = [{to: "", name: "Photos", ic: "photo_library"},
+    ...d.library.map(f => ({to: f.topic, name: f.name, ic: f.stream ? "video_library" : "folder"}))];
+  c.innerHTML = `<div class="hero"><h1 tabindex="-1">${hello}</h1>
+      <label class="bigsearch">${icon("search")}<span class="sr">Search all your files</span>
+        <input id="hq" type="search" placeholder="Search all your files" value="${esc(V.q)}" autocomplete="off"></label>
+      <div class="chips">${chips.map(f => `<button class="chip" data-to="${f.to}" title="Open ${esc(f.name)}">${icon(f.ic)}${esc(f.name)}</button>`).join("")}
+        <button class="chip add" id="addf" title="Add a topic made in the Telegram app as a folder">${icon("add")}Add folder</button></div></div>
+    <div class="home" id="hres" aria-live="polite"></div>`;
+  $("addf").onclick = () => go({name: "library", topic: null});
   c.querySelectorAll("[data-to]").forEach(b => b.onclick = () => {
     const f = folderOf(+b.dataset.to);
     go({name: !f ? "photos" : f.stream ? "movies" : "docs", topic: f ? f.topic : null, folder: "", q: "", page: 1, cat: null, show: null});
   });
-  c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => playMovie(shelf.find(x => x.id === +b.dataset.movie)));
-  const photos = d.recent.filter(r => r.kind === "photo");
-  c.querySelectorAll("[data-r]").forEach(el => {
-    const r = d.recent[+el.dataset.r];
-    const open = () => r.kind === "doc" ? openItem(r) : r.kind === "photo" ? lightbox(photos, photos.indexOf(r), el) : playMovie(r);
-    el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
-  });
-  if (shelf.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "home") homeView(); }, 3000);
+  const q = $("hq"), KI = {doc: "description", photo: "photo_library", movie: "movie", series: "video_library"};
+  const find = async () => {
+    V.q = q.value.trim();
+    const box = $("hres");
+    if (!V.q) return box.innerHTML = "";
+    const r = await api("/api/home?" + qs({q: V.q})).catch(e => ({error: e.message}));
+    if (V.name !== "home" || !$("hres") || q.value.trim() !== V.q) return;  // left Home, or a newer search is on its way
+    box.innerHTML = r.error ? `<div class="empty"><h2>Couldn't search</h2><p>${esc(r.error)}</p></div>`
+      : !r.results.length ? `<div class="empty">${icon("search")}<h2>Nothing matches “${esc(V.q)}”</h2><p>Search looks at file names, movie and show titles and folder names in every Library folder.</p></div>`
+      : `<table class="list"><thead><tr><th scope="col">Name</th><th scope="col" class="hide-s">Folder</th><th scope="col">Size</th>
+        <th scope="col" class="hide-s">Added</th></tr></thead><tbody>${r.results.map((x, i) => `<tr class="${x.locked ? "locked" : ""}">
+          <td class="nm"><span class="name" role="button" tabindex="0" data-r="${i}" title="${esc(x.name)}">${icon(x.locked ? "lock" : KI[x.kind])}<span>${esc(x.kind === "series"
+            ? `${x.title} · ${x.label}` : x.kind === "movie" ? titleOf(x) : x.name)}</span>${x.enc && !x.locked ? `<span class="enc" title="Encrypted: Telegram can't read it">${icon("lock")}<span class="sr">(encrypted)</span></span>` : ""}</span></td>
+          <td class="loc hide-s">${esc(x.where)}</td><td class="num">${esc(x.size)}</td><td class="num hide-s">${esc(when(x.date))}</td></tr>`).join("")}</tbody></table>`;
+    const photos = (r.results || []).filter(x => x.kind === "photo");
+    box.querySelectorAll("[data-r]").forEach(el => {
+      const x = r.results[+el.dataset.r];
+      const open = () => x.kind === "doc" ? openItem(x) : x.kind === "photo" ? lightbox(photos, photos.indexOf(x), el) : playMovie(x);
+      el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+    });
+  };
+  let t;
+  q.oninput = () => { clearTimeout(t); t = setTimeout(find, 250); };
+  if (V.q) find();
+  q.focus();
 }
 
 // ------------------------------------------------------------------ series --

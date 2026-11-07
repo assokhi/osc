@@ -74,22 +74,12 @@ class SeriesTest(UploadCase):
         self.a._after_play(self.a.player, row, url, time.time() - seconds_ago)
         return row
 
-    def test_home_continues_movies_and_episodes_last_stopped_first(self):
-        self.assertEqual(self.a.home()["continue"], [])
-        dune = self.a.movies({})["items"][0]["id"]
-        self.a.watch_later.mkdir(parents=True)
-        for n, mid in enumerate((dune, self.eps["S1 E2"]["id"])):  # Dune stopped first, the episode later
-            f = self.a.watch_later / hashlib.md5(self.a._url(self.cfg["tg_chat"], mid).encode()).hexdigest().upper()
-            f.write_text("start=61\n", encoding="utf-8")
-            os.utime(f, (1_800_000_000 + n, 1_800_000_000 + n))
+    def test_home_is_the_folders_and_searches_every_folder(self):
         h = self.a.home()
-        self.assertEqual([(c["id"], c.get("label"), c["resume"]) for c in h["continue"]],
-                         [(self.eps["S1 E2"]["id"], "S1 E2", 61.0), (dune, None, 61.0)])
-        self.assertEqual([(f["name"], f["files"]) for f in h["library"]], [("Documents", 0), ("Movies", 5)], "a card per folder")
-        self.assertEqual([(r["name"], r["where"]) for r in h["recent"]][:2],
-                         [("Dune.2021.mkv", "Movies"), ("Office.S01E01.mkv", "Movies / Office")], "newest first, with its folder")
-        self.assertEqual([r["name"] for r in self.a.home({"q": "friends"})["recent"]],
-                         ["Friends.S02E01.mkv", "Friends.S01E01.mkv", "Friends.S01E02.mkv"], "search: every folder")
+        self.assertEqual(([f["name"] for f in h["library"]], h["results"]), (["Documents", "Movies"], []), "no files until asked")
+        self.assertEqual([(r["name"], r["where"]) for r in self.a.home({"q": "friends"})["results"]],
+                         [("Friends.S02E01.mkv", "Movies / Friends"), ("Friends.S01E01.mkv", "Movies / Friends"),
+                          ("Friends.S01E02.mkv", "Movies / Friends")], "search: every folder, newest first, with its folder")
 
     def test_episodes_sent_from_the_telegram_app_join_their_show_in_their_folder(self):
         from osc import config

@@ -344,30 +344,21 @@ class App:
                                 for f, i in info.items()}}
 
     def home(self, q=None) -> dict:
-        """The start page, like a cloud drive's: a card for each Library folder, movies and episodes left midway
-        (last stopped first), and the newest files of every folder. With q: the files in every folder that match."""
+        """The start page: the Library's folders (and how many photos), and with q, the files in every folder whose
+        name, title or folder has it."""
         q, cfg = q or {}, config.load()
-        db, chat, watched = self._db(), cfg["tg_chat"], self._watched()
-        search = str(q.get("q", "")).strip()[:100]
-        started = [(res[1], r) for r in index.movies(db, "") + index.episodes(db)
-                   if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
-        sizes, name = index.by_topic(db), {f["topic"]: f["name"] for f in cfg["folders"]}
-        keyless = crypt.status() != "on"
+        db, search = self._db(), str(q.get("q", "")).strip()[:100]
+        name, keyless = {f["topic"]: f["name"] for f in cfg["folders"]}, crypt.status() != "on"
 
         def where(r) -> str:  # the folder a file is in, as the person knows it
             return ("Photos" if r["kind"] == "photo" else name.get(r["topic"], "") + (
                 f" / {r['folder']}" if r["kind"] == "doc" and r["folder"] else f" / {r['title']}" if r["kind"] == "series" else ""))
 
-        return {"continue": [self._episode(db, chat, r, watched) if r["kind"] == "series" else self._movie(db, chat, r)
-                             for _, r in sorted(started, key=lambda x: -x[0])[:8]],
-                "photos": index.counts(db).get("photo", {"n": 0}).get("n") or 0,
-                "library": [{**f, "files": n["n"], "size": pipeline.human(n["bytes"])}
-                            for f in cfg["folders"] for n in [sizes.get(f["topic"], {"n": 0, "bytes": 0})]],
-                "search": search,
-                "recent": [{**_listed(r, keyless), "topic": r["topic"], "where": where(r),
-                            "size": pipeline.human(r["total"] or r["size"] or 0),
-                            "thumb": r["kind"] == "photo" and (self.thumbs / f"{r['msg_id']}.jpg").is_file()}
-                           for r in index.recent(db, search)]}
+        return {"library": cfg["folders"], "search": search,
+                "results": [{**_listed(r, keyless), "topic": r["topic"], "where": where(r),
+                             "size": pipeline.human(r["total"] or r["size"] or 0),
+                             "thumb": r["kind"] == "photo" and (self.thumbs / f"{r['msg_id']}.jpg").is_file()}
+                            for r in (index.recent(db, search) if search else [])]}
 
     def photos(self, _q=None) -> dict:
         """Every photo, the newest upload first, and whether its thumbnail is made yet. Also the pictures still in

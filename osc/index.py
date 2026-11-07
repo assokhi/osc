@@ -178,7 +178,8 @@ def by_topic(db) -> dict:
 
 
 def recent(db, search: str = "", limit: int = 50) -> list[sqlite3.Row]:
-    """The newest files of every folder (a movie in parts once); with search, those whose name, title or folder has it."""
+    """The newest files of every folder (a movie in parts once); with search, those whose name, title or folder has it.
+    Home's search uses it."""
     where, args = "part < 2", []
     if search:
         where, args = where + " and (name like ? or title like ? or folder like ?)", [f"%{search}%"] * 3
