@@ -177,6 +177,14 @@ def by_topic(db) -> dict:
             db.execute("select topic, sum(part < 2), sum(size) from items group by topic")}
 
 
+def recent(db, search: str = "", limit: int = 50) -> list[sqlite3.Row]:
+    """The newest files of every folder (a movie in parts once); with search, those whose name, title or folder has it."""
+    where, args = "part < 2", []
+    if search:
+        where, args = where + " and (name like ? or title like ? or folder like ?)", [f"%{search}%"] * 3
+    return db.execute(f"select * from items where {where} order by date desc, msg_id desc limit ?", [*args, limit]).fetchall()
+
+
 def counts(db) -> dict:
     return {k: {"n": n, "bytes": b or 0} for k, n, b in
             db.execute("select kind, sum(part < 2), sum(size) from items group by kind")}

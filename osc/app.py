@@ -343,30 +343,31 @@ class App:
                 "folder_info": {f: {"files": i["n"], "size": pipeline.human(i["bytes"]), "date": i["date"]}
                                 for f, i in info.items()}}
 
-    def home(self, _q=None) -> dict:
-        """The start page, like a TV's: Photos and a tile for each Library folder (a Stream folder's cover is its
-        newest poster), movies and episodes left midway (last stopped first), then the shows and the documents
-        folders to go into."""
-        cfg = config.load()
+    def home(self, q=None) -> dict:
+        """The start page, like a cloud drive's: a card for each Library folder, movies and episodes left midway
+        (last stopped first), and the newest files of every folder. With q: the files in every folder that match."""
+        q, cfg = q or {}, config.load()
         db, chat, watched = self._db(), cfg["tg_chat"], self._watched()
-        everything = index.movies(db, "")
-        started = [(res[1], r) for r in everything + index.episodes(db)
+        search = str(q.get("q", "")).strip()[:100]
+        started = [(res[1], r) for r in index.movies(db, "") + index.episodes(db)
                    if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
-        shows = self.series({})["shows"]
-        sizes = index.by_topic(db)
+        sizes, name = index.by_topic(db), {f["topic"]: f["name"] for f in cfg["folders"]}
+        keyless = crypt.status() != "on"
+
+        def where(r) -> str:  # the folder a file is in, as the person knows it
+            return ("Photos" if r["kind"] == "photo" else name.get(r["topic"], "") + (
+                f" / {r['folder']}" if r["kind"] == "doc" and r["folder"] else f" / {r['title']}" if r["kind"] == "series" else ""))
+
         return {"continue": [self._episode(db, chat, r, watched) if r["kind"] == "series" else self._movie(db, chat, r)
                              for _, r in sorted(started, key=lambda x: -x[0])[:8]],
-                "photo_cover": next((r["msg_id"] for r in index.photos(db)
-                                     if (self.thumbs / f"{r['msg_id']}.jpg").is_file()), None),
-                "library": [{**f, "files": n["n"], "size": pipeline.human(n["bytes"]), "cover": next(
-                    (mid for (mid,) in db.execute("select msg_id from items where topic = ? and kind in ('movie', 'series') "
-                                                  "and part < 2 order by msg_id desc", (f["topic"],))
-                     if (self.posters / f"{mid}.jpg").is_file()), None) if f["stream"] else None}
+                "photos": index.counts(db).get("photo", {"n": 0}).get("n") or 0,
+                "library": [{**f, "files": n["n"], "size": pipeline.human(n["bytes"])}
                             for f in cfg["folders"] for n in [sizes.get(f["topic"], {"n": 0, "bytes": 0})]],
-                "folders": [{"name": f, "topic": fo["topic"], "files": i["n"], "size": pipeline.human(i["bytes"])}
-                            for fo in cfg["folders"] if not fo["stream"]
-                            for f in index.subfolders(db, "", fo["topic"]) for i in [index.folder_info(db, f, fo["topic"])]],
-                "shows": shows}
+                "search": search,
+                "recent": [{**_listed(r, keyless), "topic": r["topic"], "where": where(r),
+                            "size": pipeline.human(r["total"] or r["size"] or 0),
+                            "thumb": r["kind"] == "photo" and (self.thumbs / f"{r['msg_id']}.jpg").is_file()}
+                           for r in index.recent(db, search)]}
 
     def photos(self, _q=None) -> dict:
         """Every photo, the newest upload first, and whether its thumbnail is made yet. Also the pictures still in

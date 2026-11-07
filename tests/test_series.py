@@ -85,10 +85,11 @@ class SeriesTest(UploadCase):
         h = self.a.home()
         self.assertEqual([(c["id"], c.get("label"), c["resume"]) for c in h["continue"]],
                          [(self.eps["S1 E2"]["id"], "S1 E2", 61.0), (dune, None, 61.0)])
-        self.assertEqual(([x["name"] for x in h["shows"]], h["folders"]),
-                         ([x["name"] for x in self.a.series({})["shows"]], []), "the rows to go into")
-        self.assertEqual([(f["name"], f["files"], f["cover"]) for f in h["library"]], [("Documents", 0, None), ("Movies", 5, None)],
-                         "a tile per Library folder (no posters made in tests)")
+        self.assertEqual([(f["name"], f["files"]) for f in h["library"]], [("Documents", 0), ("Movies", 5)], "a card per folder")
+        self.assertEqual([(r["name"], r["where"]) for r in h["recent"]][:2],
+                         [("Dune.2021.mkv", "Movies"), ("Office.S01E01.mkv", "Movies / Office")], "newest first, with its folder")
+        self.assertEqual([r["name"] for r in self.a.home({"q": "friends"})["recent"]],
+                         ["Friends.S02E01.mkv", "Friends.S01E01.mkv", "Friends.S01E02.mkv"], "search: every folder")
 
     def test_episodes_sent_from_the_telegram_app_join_their_show_in_their_folder(self):
         from osc import config
