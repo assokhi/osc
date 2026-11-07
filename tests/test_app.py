@@ -82,6 +82,10 @@ class ServerTest(HomeCase):
 
 
 class UploadInputTest(HomeCase):
+    def setUp(self):
+        super().setUp()
+        config.save(42, [{"topic": 3, "name": "Documents", "stream": False}, {"topic": 2, "name": "Movies", "stream": True}])
+
     def test_upload_input_is_checked(self):
         a = app.App()
         f = self.home / "a.pdf"
@@ -122,7 +126,38 @@ class UploadInputTest(HomeCase):
                 with self.assertRaises(ValueError, msg=bad):
                     a.save_group(bad)
             a.save_group({"chat": 42, "docs_topic": 3, "movies_topic": 2})
-        self.assertEqual(config.load(), {"tg_chat": "42", "docs_topic": 3, "movies_topic": 2})
+        self.assertEqual(config.load(), {"tg_chat": "42", "folders": [{"topic": 3, "name": "Documents", "stream": False},
+                                                                      {"topic": 2, "name": "Movies", "stream": True}]})
+
+
+class ConfigTest(HomeCase):
+    def write(self, text):
+        (self.home / "osc.toml").write_text(text, encoding="utf-8")
+
+    def test_old_settings_become_two_folders(self):
+        self.write('tg_chat = "42"\ndocs_topic = 3\nmovies_topic = 2\n')  # osc 0.10
+        self.assertEqual(config.load()["folders"], [{"topic": 3, "name": "Documents", "stream": False},
+                                                    {"topic": 2, "name": "Movies", "stream": True}])
+
+    def test_folders_round_trip_and_bad_ones_stop_here(self):
+        folders = [{"topic": 5, "name": 'Mom\'s "Films" 🎬\n', "stream": True}, {"topic": 7, "name": "", "stream": False}]
+        config.save(42, folders)
+        self.assertEqual(config.load()["folders"], [{"topic": 5, "name": 'Mom\'s "Films" 🎬', "stream": True},
+                                                    {"topic": 7, "name": "Topic 7", "stream": False}])
+        for bad in ([], [folders[0], folders[0]], [{"topic": True, "stream": False}], [{"topic": 0}]):
+            with self.assertRaises(config.ConfigError, msg=bad):
+                config.save(42, bad)
+        for text in ('tg_chat = "42"\nfolders = []\n', 'tg_chat = "42"\n[[folders]]\ntopic = 5\nstream = "yes"\n',
+                     'tg_chat = "42"\n[[folders]]\ntopic = 5\n[[folders]]\ntopic = 5\n'):
+            self.write(text)
+            with self.assertRaises(config.ConfigError, msg=text):
+                config.load()
+
+    def test_each_kind_needs_a_folder_that_takes_it(self):
+        cfg = {"folders": [{"topic": 5, "name": "Films", "stream": True}]}
+        self.assertEqual(config.topic_for(cfg, "series"), 5)
+        with self.assertRaisesRegex(ValueError, "Telegram app"):  # no documents folder yet: say where to make one
+            config.topic_for(cfg, "photo")
 
 
 class DownloadTest(HomeCase):

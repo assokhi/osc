@@ -607,8 +607,7 @@ async function refreshFromTelegram(force) {
 async function connection() {
   const a = await api("/api/account").catch(e => ({ok: false, error: e.message}));
   const g = a.ok && a.groups.find(x => x.id === +S.config.chat);
-  connected = g ? {group: g.name, docs: (g.topics.find(t => t.id === S.config.docs_topic) || {}).title,
-    movies: (g.topics.find(t => t.id === S.config.movies_topic) || {}).title} : null;
+  connected = g ? {group: g.name} : null;
   $("conn").className = "status " + (g ? "ok" : "bad");
   $("conn").textContent = g ? `Connected · ${g.name}` : (a.ok ? "Group not found" : "Not connected");
   $("conn").title = a.ok ? "" : a.error;
@@ -1195,12 +1194,12 @@ function confirmDelete(what, names, noun, count) {
 
 // ---------------------------------------------------------------- settings --
 function settingsView() {
-  const cfg = S.config, n = k => (S.counts[k] || {n: 0, size: "0 B"});
+  const cfg = S.config;
   $("content").innerHTML = `<div class="pad" style="max-width:720px"><h1 tabindex="-1" class="sr">Settings</h1>
     <p class="caption">Telegram</p><div class="group">
       <div class="row"><span class="grow">Group</span><span class="muted">${esc(connected ? connected.group : "group " + cfg.chat)}</span></div>
-      <div class="row"><span class="grow">Documents topic</span><span class="muted">${esc(connected && connected.docs || "topic " + cfg.docs_topic)} · ${plural(n("doc").n, "file")}, ${esc(n("doc").size)}${n("photo").n ? ` · ${plural(n("photo").n, "photo")}, ${esc(n("photo").size)}` : ""}</span></div>
-      <div class="row"><span class="grow">Movies topic</span><span class="muted">${esc(connected && connected.movies || "topic " + cfg.movies_topic)} · ${plural(n("movie").n, "movie")}, ${esc(n("movie").size)}${n("series").n ? ` · ${plural(n("series").n, "episode")}, ${esc(n("series").size)}` : ""}</span></div>
+      ${cfg.folders.map(f => `<div class="row"><span class="grow">${esc(f.name)}<br><span class="muted">Telegram topic · ${f.stream
+        ? "Stream on: movies and series, played without downloading" : "Stream off: documents and photos, encrypted on this PC"}</span></span></div>`).join("")}
       <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
     </div>
     <p class="caption">Encryption</p><div class="group">${{

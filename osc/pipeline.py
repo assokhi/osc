@@ -7,14 +7,14 @@ import secrets
 import unicodedata
 from pathlib import Path
 
-from osc import crypt, index, tools
+from osc import config, crypt, index, tools
 
 THUMB = 360  # a photo thumbnail's short side, in pixels: sharp in the grid at 150% scaling
 TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
 # A bigger movie goes up as byte-for-byte parts; each caption ends with this line, so the catalog can join them.
 PART = re.compile(r"\nosc-part (\d+)/(\d+) ([0-9a-f]{8}) (\d+)$")
-EP = re.compile(r"\nosc-ep (\d{1,3}) (\d{1,4})$")  # a series episode, in the movies topic
-PHOTO = re.compile(r"\nosc-photo (\d{1,12})$")  # a photo (in the documents topic) and when it was taken
+EP = re.compile(r"\nosc-ep (\d{1,3}) (\d{1,4})$")  # a series episode, in a Stream folder's topic
+PHOTO = re.compile(r"\nosc-photo (\d{1,12})$")  # a photo (in a documents folder's topic) and when it was taken
 IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".avif", ".tif", ".tiff"}
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
@@ -105,8 +105,8 @@ def caption(kind: str, name: str, folder: str = "", title: str = "", year: int |
             tags: tuple[str, ...] = (), season: int = 1, episode: int = 1, taken: int = 0) -> str:
     """Documents: 'Folder/Sub/name.ext' ('/name.ext' at the top). Movies: 'Title (Year)', a line with the file name,
     and optionally a line of hashtags ('#Web_Series'): searchable in the Telegram app too (docs/plan 09, G-11).
-    Series episodes: the show, the file name, and 'osc-ep <season> <episode>' (they share the movies topic).
-    Photos: the file name and 'osc-photo <when taken, Unix time>' (they share the documents topic)."""
+    Series episodes: the show, the file name, and 'osc-ep <season> <episode>' (they share a Stream folder with movies).
+    Photos: the file name and 'osc-photo <when taken, Unix time>' (they share a folder with documents)."""
     if kind == "photo":
         return f"{name}\nosc-photo {taken}"
     if kind == "doc":
@@ -170,12 +170,15 @@ def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
 
 
 def refresh(db, cfg: dict, wait: float = tools.LONG) -> None:
-    """Rebuild the catalog from both topics' exports."""
+    """Rebuild the catalog from every Library folder's topic. A folder with Stream on is read as movies and series,
+    one with it off as documents and photos. Folders removed from the Library leave the catalog."""
     try:
         key = crypt.load_key()
     except crypt.CryptError:
         key = None  # encrypted documents show as locked until the recovery code is entered
-    for kind, topic in (("doc", cfg["docs_topic"]), ("movie", cfg["movies_topic"])):
+    index.keep_topics(db, [f["topic"] for f in cfg["folders"]])
+    for f in cfg["folders"]:
+        kind, topic = "movie" if f["stream"] else "doc", f["topic"]
         remote = tools.export(cfg["tg_chat"], topic, wait=wait)
         index.replace_topic(db, topic, kind, [{**describe(kind, mid, m, key), "msg_id": mid, "size": m["size"],
                                                "date": m["date"]} for mid, m in remote.items()])
@@ -203,7 +206,7 @@ def _find(remote: dict[int, dict], text: str, size: int) -> int | None:
 def upload(cfg: dict, job: dict) -> None:
     """One file: upload, confirm it on Telegram, then (if asked) remove the PC copy. Moves job['state'] along."""
     path, size, mtime, cap = job["path"], job["bytes"], job["mtime_ns"], job["caption"]
-    chat, topic = cfg["tg_chat"], cfg["docs_topic"] if job["kind"] in ("doc", "photo") else cfg["movies_topic"]
+    chat, topic = cfg["tg_chat"], config.topic_for(cfg, job["kind"], job.get("topic"))
     try:
         st = os.stat(path)
     except FileNotFoundError:

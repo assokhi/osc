@@ -20,10 +20,10 @@ create table if not exists items (
     part    integer not null default 0,
     parts   integer not null default 0,
     total   integer,
-    season  integer,  -- a series episode (kind 'series'; stored in the movies topic)
+    season  integer,  -- a series episode (kind 'series'; in a Stream folder)
     episode integer,
     enc     integer not null default 0,  -- a document encrypted on the PC (its caption too)
-    taken   integer  -- a photo (kind 'photo'; stored in the documents topic): when it was taken, Unix time
+    taken   integer  -- a photo (kind 'photo'; in a documents folder): when it was taken, Unix time
 );
 create index if not exists items_by_folder on items (kind, folder, name);
 """
@@ -53,6 +53,12 @@ def replace_topic(db, topic: int, kind: str, rows: list[dict]) -> None:
               "total": None, "season": None, "episode": None, "enc": 0, "taken": None, **r, "topic": topic, "kind": r.get("kind", kind),
               "tags": "".join(f"|{c}" for c in r.get("tags", [])) + ("|" if r.get("tags") else "")}
              for r in rows])
+
+
+def keep_topics(db, topics: list[int]) -> None:
+    """Forget everything from topics no longer in the Library (their files stay on Telegram)."""
+    with db:
+        db.execute(f"delete from items where topic not in ({','.join('?' * len(topics))})", topics)
 
 
 def get(db, msg_id: int) -> sqlite3.Row | None:

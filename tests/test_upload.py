@@ -64,7 +64,7 @@ class UploadCase(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
-        config.save(123, 3, 2)
+        config.save(123, [{"topic": 3, "name": "Documents", "stream": False}, {"topic": 2, "name": "Movies", "stream": True}])
         self.cfg = config.load()
 
     def make(self, name, data=b"hello"):
@@ -194,6 +194,29 @@ class CatalogTest(UploadCase):
         self.assertEqual([i["name"] for i in a.docs({"folder": "Inbox"})["items"]], ["x.pdf"])
         self.assertEqual(a.folders()["folders"], ["Inbox"])
         self.assertEqual(os.listdir(self.pc), [], "both PC copies removed after confirmation")
+
+
+class FoldersTest(UploadCase):
+    def test_uploads_go_to_the_picked_folder_and_removed_folders_leave_the_catalog(self):
+        folders = [*self.cfg["folders"], {"topic": 4, "name": "Work", "stream": False}]
+        config.save(123, folders)
+        cfg = config.load()
+        pipeline.upload(cfg, app._job({"path": str(self.make("a.pdf")), "kind": "doc", "topic": 4}, False))
+        pipeline.upload(cfg, app._job({"path": str(self.make("b.pdf")), "kind": "doc"}, False))
+        self.assertEqual([(m["topic"], m["text"]) for m in self.remote()], [(4, "/a.pdf"), (3, "/b.pdf")],
+                         "the picked folder, else the first with Stream off")
+        for bad in (2, 9, "4", True):  # a Stream folder, not in the Library, not a number
+            with self.assertRaises(ValueError, msg=bad):
+                app._job({"path": str(self.make("c.pdf")), "kind": "doc", "topic": bad}, False)
+        with self.assertRaises(ValueError):
+            app._job({"path": str(self.make("Dune.mkv")), "kind": "movie", "topic": 4}, False)
+        db = index.connect(self.home / "osc.db")
+        pipeline.refresh(db, cfg)
+        self.assertEqual(sorted((r["topic"], r["name"]) for r in index.docs(db, "", "", 1)[0]), [(3, "b.pdf"), (4, "a.pdf")])
+        config.save(123, self.cfg["folders"])  # Work removed from the Library: its file stays on Telegram
+        pipeline.refresh(db, config.load())
+        self.assertEqual([r["name"] for r in index.docs(db, "", "", 1)[0]], ["b.pdf"])
+        self.assertEqual(len(self.remote()), 2)
 
 
 class DeleteTest(UploadCase):

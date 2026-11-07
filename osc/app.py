@@ -286,7 +286,7 @@ class App:
     def state(self, _body=None) -> dict:
         try:
             cfg = config.load()
-            conf = {"chat": cfg["tg_chat"], "docs_topic": cfg["docs_topic"], "movies_topic": cfg["movies_topic"]}
+            conf = {"chat": cfg["tg_chat"], "folders": cfg["folders"]}
         except config.ConfigError:
             conf = None
         db = self._db()
@@ -491,7 +491,9 @@ class App:
         ids = {t["id"] for t in group["topics"]} if group else set()
         if docs not in ids or movies not in ids or docs == movies:
             raise ValueError("Pick a group, then two different topics: one for documents, one for movies.")
-        config.save(chat, docs, movies)
+        title = {t["id"]: t["title"] for t in group["topics"]}
+        config.save(chat, [{"topic": docs, "name": title[docs], "stream": False},
+                           {"topic": movies, "name": title[movies], "stream": True}])
         return {"ok": True}
 
     def refresh(self, body=None) -> dict:
@@ -531,7 +533,7 @@ class App:
                          "bytes": r["size"] or 1, "size": pipeline.human(r["size"] or 0), "mtime_ns": None,
                          "remove_local": False, "state": "failed" if long else "waiting", "kept": None, "msg_id": None,
                          "error": "the folder and name are too long to encrypt. Move it to a shorter folder." if long
-                         else None, "enc": True, "replaces": r["msg_id"]})
+                         else None, "enc": True, "replaces": r["msg_id"], "topic": r["topic"]})
         self._enqueue(jobs, "replaces")
         return {"queued": len(jobs)}
 
@@ -1054,7 +1056,8 @@ def _job(f, remove_local: bool) -> dict:
         cap = pipeline.caption("series", p.name, title=show, season=season, episode=episode)
     else:
         raise ValueError("Choose Documents, Photos, Movies or Series for each file.")
-    return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap,
+    topic = config.topic_for(config.load(), kind, f.get("topic"))  # the folder picked, else the first that fits
+    return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap, "topic": topic,
             "bytes": st.st_size, "size": pipeline.human(st.st_size), "mtime_ns": st.st_mtime_ns,
             "remove_local": remove_local, "state": "waiting", "error": None, "kept": None, "msg_id": None, "enc": enc}
 
@@ -1133,7 +1136,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("Bad request.")  # noqa: TRY004 - ValueError is what maps to HTTP 400 here
             self._send(200, json.dumps(fn(self.server.app, body)).encode())
-        except ValueError as e:
+        except (ValueError, config.ConfigError) as e:
             self._send(400, json.dumps({"error": str(e)}).encode())
         except tools.ToolError as e:
             self._send(502, json.dumps({"error": str(e).splitlines()[-1].strip()}).encode())
