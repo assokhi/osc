@@ -552,20 +552,29 @@ function themeButton() {
   if (b) b.innerHTML = icon(isDark() ? "light_mode" : "dark_mode");
 }
 
+const narrow = matchMedia("(max-width: 1000px)");  // like ChatGPT: a narrow window shrinks the sidebar to icons by itself
+const savedMini = () => { try { return localStorage.getItem("osc-side") === "mini"; } catch (e) { return false; } };
+function setMini(m) {
+  const sh = document.querySelector(".shell");
+  if (!sh) return;
+  sh.classList.toggle("mini", m);
+  $("sidebtn").setAttribute("aria-expanded", !m);
+  $("sidebtn").setAttribute("aria-label", m ? "Expand sidebar" : "Collapse sidebar");
+}
+narrow.addEventListener("change", () => setMini(narrow.matches || savedMini()));  // wide again: back to the person's choice
 function shell() {
-  let mini = false;
-  try { mini = localStorage.getItem("osc-side") === "mini"; } catch (e) {}
+  const mini = narrow.matches || savedMini();
   $("root").innerHTML = `<div class="shell${mini ? " mini" : ""}"><aside aria-label="Library">
       <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
         <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg><span class="bn">osc</span>
-        <button class="btn icon small" id="sidebtn" aria-label="Collapse sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
+        <button class="btn icon small" id="sidebtn" aria-label="${mini ? "Expand" : "Collapse"} sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
       <div id="navlist"></div><div class="foot"><div id="conn" class="status">Checking connection…</div>
         <button class="btn icon small" id="themebtn" aria-label="Switch light or dark" title="Light or dark"></button></div>
     </aside><div class="main"><div class="toolbar" id="toolbar"></div><div id="banner"></div><div class="content" id="content"></div><div id="pager"></div></div></div>`;
   $("sidebtn").onclick = () => {
-    const m = document.querySelector(".shell").classList.toggle("mini");
-    $("sidebtn").setAttribute("aria-expanded", !m);
-    try { localStorage.setItem("osc-side", m ? "mini" : "full"); } catch (e) {}
+    const m = !document.querySelector(".shell").classList.contains("mini");
+    setMini(m);
+    if (!narrow.matches) try { localStorage.setItem("osc-side", m ? "mini" : "full"); } catch (e) {}  // only a wide window's choice is kept
   };
 }
 
