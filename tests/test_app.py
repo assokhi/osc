@@ -117,17 +117,73 @@ class UploadInputTest(HomeCase):
             self.assertEqual(a.pick({}), {"files": []})
         pick.assert_called_once_with(None)  # no Edge window known: unowned dialog
 
-    def test_save_group_needs_two_different_topics_of_that_group(self):
-        a = app.App()
-        groups = [{"id": 42, "name": "Files", "topics": [{"id": 2, "title": "Movies"}, {"id": 3, "title": "Documents"}]}]
-        with mock.patch.object(app.tools, "groups", return_value=groups):
-            for bad in ({"chat": 42, "docs_topic": 3, "movies_topic": 9}, {"chat": 7, "docs_topic": 3, "movies_topic": 2},
-                        {"chat": 42, "docs_topic": 3, "movies_topic": 3}):
-                with self.assertRaises(ValueError, msg=bad):
-                    a.save_group(bad)
-            a.save_group({"chat": 42, "docs_topic": 3, "movies_topic": 2})
-        self.assertEqual(config.load(), {"tg_chat": "42", "folders": [{"topic": 3, "name": "Documents", "stream": False},
-                                                                      {"topic": 2, "name": "Movies", "stream": True}]})
+
+class LibraryTest(HomeCase):
+    """The Library's folders are topics of the group: picked at setup, added and removed later, Stream on or off."""
+    def setUp(self):
+        super().setUp()
+        self.groups = [{"id": 42, "name": "Files", "topics": [{"id": 1, "title": "General"}, {"id": 2, "title": "Movies"},
+                                                              {"id": 3, "title": "Documents"}, {"id": 4, "title": "Series"}]}]
+        for patcher in (mock.patch.object(app.tools, "groups", side_effect=lambda *_: self.groups),
+                        mock.patch.object(app.App, "refresh", return_value={})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.a = app.App()
+
+    def names(self):
+        return [(f["name"], f["stream"]) for f in config.load()["folders"]]
+
+    def test_setup_takes_ticked_topics_of_that_group(self):
+        for bad in ({"chat": 42, "folders": []}, {"chat": 7, "folders": [{"topic": 3, "stream": False}]},
+                    {"chat": 42, "folders": [{"topic": 9, "stream": False}]},
+                    {"chat": 42, "folders": [{"topic": True, "stream": False}]},  # True == 1 (General): not a topic id
+                    {"chat": 42, "folders": [{"topic": 3, "stream": "no"}]},
+                    {"chat": 42, "folders": [{"topic": 3, "stream": False}, {"topic": 3, "stream": True}]}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.a.save_group(bad)
+        self.a.save_group({"chat": 42, "folders": [{"topic": 3, "stream": False}, {"topic": 2, "stream": True}]})
+        self.assertEqual(self.names(), [("Documents", False), ("Movies", True)])
+
+    def test_add_remove_and_names_follow_telegram(self):
+        self.a.save_group({"chat": 42, "folders": [{"topic": 3, "stream": False}]})
+        self.groups[0]["topics"][2]["title"] = "Papers"  # renamed in the Telegram app
+        self.assertEqual([t["title"] for t in self.a.library_topics()["topics"]], ["General", "Movies", "Series"])
+        self.assertEqual(self.names(), [("Papers", False)])
+        self.a.library_add({"topic": 4, "stream": True})
+        for bad in ({"topic": 4}, {"topic": 9}, {"topic": "2"}, {"topic": 2, "stream": 1}):
+            with self.assertRaises(ValueError, msg=bad):  # already there, not in the group, not a number, not a bool
+                self.a.library_add(bad)
+        self.assertEqual(self.names(), [("Papers", False), ("Series", True)])
+        db = index.connect(self.home / "osc.db")
+        index.replace_topic(db, 4, "movie", [{"msg_id": 7, "name": "Friends.S01E01.mkv"}])
+        self.a.library_remove({"topic": 4})
+        self.assertEqual((self.names(), index.get(db, 7)), ([("Papers", False)], None), "gone from osc, not Telegram")
+        with self.assertRaisesRegex(ValueError, "at least one folder"):
+            self.a.library_remove({"topic": 3})
+
+    def test_only_a_folder_of_videos_can_stream(self):
+        self.a.save_group({"chat": 42, "folders": [{"topic": 3, "stream": False}, {"topic": 4, "stream": False}]})
+        db = index.connect(self.home / "osc.db")
+        index.replace_topic(db, 3, "doc", [{"msg_id": 5, "name": "Clip.mp4"}, {"msg_id": 6, "name": "tax.pdf", "enc": 1}])
+        index.replace_topic(db, 4, "doc", [{"msg_id": 8, "name": "Friends.S01E01.mkv"}])  # sent from the Telegram app
+        with self.assertRaisesRegex(ValueError, "1 other file"):
+            self.a.library_stream({"topic": 3, "stream": True})
+        self.a.library_stream({"topic": 4, "stream": True})
+        self.assertEqual(self.names(), [("Documents", False), ("Series", True)])
+        self.a.library_stream({"topic": 4, "stream": False})  # back to files: always allowed
+        self.assertEqual(self.names()[1], ("Series", False))
+
+    def test_pages_show_one_folder(self):
+        self.a.save_group({"chat": 42, "folders": [{"topic": 3, "stream": False}, {"topic": 4, "stream": False},
+                                                   {"topic": 2, "stream": True}]})
+        db = index.connect(self.home / "osc.db")
+        index.replace_topic(db, 3, "doc", [{"msg_id": 5, "folder": "Tax", "name": "a.pdf"}])
+        index.replace_topic(db, 4, "doc", [{"msg_id": 6, "folder": "Tax", "name": "b.pdf"}])
+        self.assertEqual([i["name"] for i in self.a.docs({"folder": "Tax", "topic": "4"})["items"]], ["b.pdf"])
+        self.assertEqual(len(self.a.docs({"folder": "Tax"})["items"]), 2, "no topic: every documents folder")
+        for bad in ("2", "9", "x"):  # a Stream folder, not in the Library, not a number
+            with self.assertRaises(ValueError, msg=bad):
+                self.a.docs({"topic": bad})
 
 
 class ConfigTest(HomeCase):

@@ -72,43 +72,51 @@ def group(db, row: sqlite3.Row) -> list[sqlite3.Row]:
     return db.execute("select * from items where kind = ? and grp = ? order by part", (row["kind"], row["grp"])).fetchall()
 
 
-def docs(db, folder: str, search: str, page: int) -> tuple[list[sqlite3.Row], int]:
-    """One page of documents: in `folder` (not its subfolders), or matching `search` anywhere."""
+def _in(topic: int | None) -> tuple[str, tuple]:
+    """The extra condition that keeps a query to one Library folder (topic), or none for all of them."""
+    return ("", ()) if topic is None else (" and topic = ?", (topic,))
+
+
+def docs(db, folder: str, search: str, page: int, topic: int | None = None) -> tuple[list[sqlite3.Row], int]:
+    """One page of documents: in `folder` (not its subfolders), or matching `search` anywhere in the topic."""
+    t, ta = _in(topic)
     if search:
-        where, args = "kind = 'doc' and (name like ? or folder like ?)", (f"%{search}%", f"%{search}%")
+        where, args = "kind = 'doc' and (name like ? or folder like ?)" + t, (f"%{search}%", f"%{search}%", *ta)
     else:
-        where, args = "kind = 'doc' and folder = ?", (folder,)
+        where, args = "kind = 'doc' and folder = ?" + t, (folder, *ta)
     total = db.execute(f"select count(*) from items where {where}", args).fetchone()[0]
     rows = db.execute(f"select * from items where {where} order by lower(folder), lower(name) limit ? offset ?",
                       (*args, PAGE, (max(page, 1) - 1) * PAGE)).fetchall()
     return rows, total
 
 
-def subfolders(db, folder: str) -> list[str]:
+def subfolders(db, folder: str, topic: int | None = None) -> list[str]:
     """Direct subfolders of `folder` ('' = top level), from every document's folder path."""
     prefix = f"{folder}/" if folder else ""
     out = set()
-    for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder like ?", (f"{prefix}%",)):
+    t, ta = _in(topic)
+    for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder like ?" + t, (f"{prefix}%", *ta)):
         rest = f[len(prefix):]
         if rest and f.startswith(prefix):  # LIKE treats '_' as a wildcard; check the prefix exactly
             out.add(prefix + rest.split("/")[0])
     return sorted(out, key=str.lower)
 
 
-def folder_info(db, folder: str) -> dict:
+def folder_info(db, folder: str, topic: int | None = None) -> dict:
     """A folder row's summary, subfolders included: {'n': files, 'bytes': total size, 'date': newest}."""
-    rows = in_folder(db, folder)
+    rows = in_folder(db, folder, topic)
     return {"n": len(rows), "bytes": sum(r["size"] or 0 for r in rows), "date": max((r["date"] or 0 for r in rows), default=0)}
 
 
-def all_folders(db, _folder="") -> list[str]:
+def all_folders(db, _folder="", topic: int | None = None) -> list[str]:
     """Every documents folder path, parents included ('A/B' also gives 'A')."""
-    paths = {f[:i] for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder != ''")
+    t, ta = _in(topic)
+    paths = {f[:i] for (f,) in db.execute("select distinct folder from items where kind = 'doc' and folder != ''" + t, ta)
              for i in [*(i for i, c in enumerate(f) if c == "/"), len(f)]}
     return sorted(paths, key=str.lower)
 
 
-def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
+def movies(db, search: str, category: str | None = None, topic: int | None = None) -> list[sqlite3.Row]:
     """Newest first, one row per movie (a movie in parts is listed by its part 1). category: a name ('Anime'),
     '' for movies without one, None for all."""
     # ponytail: parts whose part 1 is gone don't list; only if part 1 is deleted outside osc
@@ -117,7 +125,8 @@ def movies(db, search: str, category: str | None = None) -> list[sqlite3.Row]:
         where += " and tags = ''"
     elif category is not None:
         where, args = where + " and instr(tags, ?) > 0", [*args, f"|{category}|"]
-    return db.execute(f"select * from items where {where} order by msg_id desc", args).fetchall()
+    t, ta = _in(topic)
+    return db.execute(f"select * from items where {where}{t} order by msg_id desc", [*args, *ta]).fetchall()
 
 
 def episodes(db, show: str | None = None, search: str = "") -> list[sqlite3.Row]:
@@ -128,19 +137,21 @@ def episodes(db, show: str | None = None, search: str = "") -> list[sqlite3.Row]
     return db.execute(f"select * from items where {where} order by lower(title), season, episode, msg_id", args).fetchall()
 
 
-def categories(db) -> list[dict]:
+def categories(db, topic: int | None = None) -> list[dict]:
     """Every movie category with how many movies have it, by name."""
     count: dict[str, int] = {}
-    for (tags,) in db.execute("select tags from items where kind = 'movie' and part < 2 and tags != ''"):
+    t, ta = _in(topic)
+    for (tags,) in db.execute("select tags from items where kind = 'movie' and part < 2 and tags != ''" + t, ta):
         for c in tags.strip("|").split("|"):
             count[c] = count.get(c, 0) + 1
     return [{"name": c, "count": n} for c, n in sorted(count.items(), key=lambda x: x[0].lower())]
 
 
-def in_folder(db, folder: str) -> list[sqlite3.Row]:
+def in_folder(db, folder: str, topic: int | None = None) -> list[sqlite3.Row]:
     """Every document in a folder and its subfolders."""
-    return [r for r in db.execute("select * from items where kind = 'doc' and (folder = ? or folder like ?)",
-                                  (folder, f"{folder}/%")) if r["folder"] == folder or r["folder"].startswith(f"{folder}/")]
+    t, ta = _in(topic)
+    return [r for r in db.execute("select * from items where kind = 'doc' and (folder = ? or folder like ?)" + t,
+                                  (folder, f"{folder}/%", *ta)) if r["folder"] == folder or r["folder"].startswith(f"{folder}/")]
 
 
 def forget(db, ids: list[int]) -> None:
@@ -156,6 +167,12 @@ def plain_docs(db) -> list[sqlite3.Row]:
 def photos(db) -> list[sqlite3.Row]:
     """Every photo, the newest upload first (by Telegram's date, not the file's)."""
     return db.execute("select * from items where kind = 'photo' order by date desc, msg_id desc").fetchall()
+
+
+def by_topic(db) -> dict:
+    """Each topic's files (a movie in parts counts once) and total size: {topic: {'n', 'bytes'}}."""
+    return {t: {"n": n, "bytes": b or 0} for t, n, b in
+            db.execute("select topic, sum(part < 2), sum(size) from items group by topic")}
 
 
 def counts(db) -> dict:

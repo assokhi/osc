@@ -312,6 +312,16 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cur
 .steps li.on { background: var(--accent); }
 .qrbox { background: #fff; color: #000; display: inline-block; padding: 12px; border-radius: 12px; margin: 10px 0; }
 .qrbox pre { margin: 0; font: 10px/1 Consolas, monospace; letter-spacing: 0; }
+.switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 6px; cursor: pointer;
+  color: var(--text); font: inherit; font-size: 13px; border-radius: 6px; flex: none; }
+.switch .knob { width: 36px; height: 20px; border-radius: 10px; background: var(--line); position: relative; transition: background .15s; flex: none; }
+.switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+.switch[aria-checked="true"] .knob { background: var(--accent); }
+.switch[aria-checked="true"] .knob::after { left: 18px; }
+.switch:focus-visible { outline: 2px solid var(--ring); }
+.switch:disabled { opacity: .5; cursor: default; }
+.howto { margin: 6px 0 0; padding-left: 20px; } .howto li { margin: 3px 0; }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--win); margin: 8px 0; cursor: pointer; }
 .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .note { border-radius: 10px; padding: 10px 13px; margin: 12px 0 0; font-size: 13px; background: var(--win); }
@@ -356,9 +366,17 @@ const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "nu
 let sel = new Map();  // selected ids -> names
 let selecting = false;  // Delete… pressed: tick boxes shown
 let topCats = [];  // movie categories: [{name, count}]
+const folderOf = t => ((S.config || {}).folders || []).find(f => f.topic === t);  // a Library folder (a Telegram topic)
+const rootName = () => (folderOf(V.topic) || {}).name || (V.name === "docs" ? "Documents" : "Movies");
+const fits = (f, kind) => f && f.stream === ["movie", "series"].includes(kind);  // Stream folders take videos only
+const STREAM_ON = "Stream on: its videos play right away, without downloading. Names like Friends S01E02 become series episodes.";
+const STREAM_OFF = "Stream off: a drive for documents and photos. They're encrypted on this PC before they go to Telegram.";
+const MAKE_TOPIC = `<ol class="howto"><li>Open your group in the <b>Telegram app</b>.</li>
+  <li>Tap the group's name (on a computer: the ⋮ menu), then <b>Create topic</b>. Name it, for example <i>Series</i> or <i>School</i>.</li>
+  <li>Come back to osc and press <b>Check again</b>. The new topic shows up under <b>Add from Telegram</b>.</li></ol>`;
 const KICON = {doc: "description", photo: "photo_library", movie: "movie", series: "video_library"};
 let allShows = [];
-let S = {}, V = {name: "home", folder: "", q: "", page: 1, cat: null, show: null, season: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
+let S = {}, V = {name: "home", topic: null, folder: "", q: "", page: 1, cat: null, show: null, season: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
@@ -454,28 +472,35 @@ async function stepGroup(groups) {
     setupPage(2, "Create a group for osc", `<p>osc keeps everything in a private Telegram group with <b>Topics</b> turned on. In Telegram on your phone:</p>
       <ol><li>Tap ✏️ → <b>New Group</b>, name it (for example “My files”) and create it.</li>
       <li>Open the group → tap its name → <b>Edit</b> → turn on <b>Topics</b>.</li>
-      <li>Create two topics: <b>Documents</b> and <b>Movies</b>.</li></ol>
+      <li>Tap <b>Create topic</b> for each folder you want, for example <b>Documents</b>, <b>Movies</b> and <b>Series</b>.</li></ol>
       <div class="actions"><button class="btn primary" id="again">Check again</button></div>`);
     $("again").onclick = () => stepGroup();
     return;
   }
-  setupPage(2, "Pick your group", `<p class="muted">The private group where osc keeps your documents and movies.</p>
+  setupPage(2, "Pick your group and folders", `<p class="muted">The private group where osc keeps your files. Each of its topics can be a folder in your Library.</p>
     <fieldset style="border:0;padding:0;margin:0"><legend class="sr">Group</legend>${groups.map((g, i) => `<label class="choice">
       <input type="radio" name="g" value="${i}" ${i === 0 ? "checked" : ""}><span><b>${esc(g.name)}</b><br>
-      <span class="muted">${g.topics.map(t => esc(t.title)).join(" · ")}</span></span></label>`).join("")}</fieldset>
-    <div class="group" style="background:var(--win)"><div class="row"><label for="dt" class="grow">Topic for documents</label><select class="f" id="dt"></select></div>
-    <div class="row"><label for="mt" class="grow">Topic for movies</label><select class="f" id="mt"></select></div></div>
-    <div class="actions"><button class="btn primary" id="save">Use this group</button></div><div id="msg"></div>`);
+      <span class="muted">${plural(g.topics.length, "topic")}</span></span></label>`).join("")}</fieldset>
+    <p class="caption" style="margin-top:14px">Folders for your Library</p>
+    <p class="muted" style="margin:4px 4px 0;font-size:13px">Tick the topics you want as folders. Turn <b>Stream</b> on for folders of movies or series:
+      they play without downloading. Leave it off for documents and photos: they're encrypted on this PC first. You can change all of this later in Library folders.</p>
+    <div class="group" style="background:var(--win)" id="tlist"></div>
+    ${noteH("", `<b>Missing a folder?</b> Topics are made in the Telegram app, not in osc:${MAKE_TOPIC.replace("Come back to osc and press <b>Check again</b>. The new topic shows up under <b>Add from Telegram</b>.", "Come back here and press <b>Check again</b>.")}`)}
+    <div class="actions"><button class="btn" id="again">Check again</button><button class="btn primary" id="save">Use these folders</button></div><div id="msg"></div>`);
   const chosen = () => groups[+document.querySelector("input[name=g]:checked").value];
   const fill = () => {
-    const g = chosen(), opt = re => { const p = g.topics.find(t => re.test(t.title)); return p ? p.id : null; };
-    const dPick = opt(/doc/i) ?? g.topics[0].id, mPick = opt(/movie|film/i) ?? (g.topics.find(t => t.id !== dPick) || g.topics[0]).id;
-    const opts = sel => g.topics.map(t => `<option value="${t.id}" ${t.id === sel ? "selected" : ""}>${esc(t.title)}</option>`).join("");
-    $("dt").innerHTML = opts(dPick); $("mt").innerHTML = opts(mPick);
+    $("tlist").innerHTML = chosen().topics.map(t => `<div class="row"><label class="chk grow"><input type="checkbox" data-t="${t.id}" ${t.title === "General" ? "" : "checked"}>
+      ${esc(t.title)}</label><button type="button" class="switch" role="switch" data-s="${t.id}" aria-label="Stream ${esc(t.title)}"
+      aria-checked="${/movie|film|series|show|tv|anime|video|cinema/i.test(t.title)}"><span class="knob"></span>Stream</button></div>`).join("");
+    $("tlist").querySelectorAll("[data-s]").forEach(b => b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"));
   };
   document.querySelectorAll("input[name=g]").forEach(r => r.onchange = fill); fill();
+  $("again").onclick = () => stepGroup();
   $("save").onclick = async () => {
-    try { await api("/api/group", {chat: chosen().id, docs_topic: +$("dt").value, movies_topic: +$("mt").value}); }
+    const folders = [...$("tlist").querySelectorAll("[data-t]:checked")].map(x => ({topic: +x.dataset.t,
+      stream: $("tlist").querySelector(`[data-s="${x.dataset.t}"]`).getAttribute("aria-checked") === "true"}));
+    if (!folders.length) return $("msg").innerHTML = noteH("bad", "Tick at least one topic.");
+    try { await api("/api/group", {chat: chosen().id, folders}); }
     catch (e) { return $("msg").innerHTML = noteH("bad", esc(e.message)); }
     boot();
   };
@@ -486,7 +511,7 @@ async function boot() {
   try { S = await api("/api/state"); } catch (e) { return fail(e, boot); }
   if (!S.config) return stepChecks();
   const [h, ...f] = decodeURIComponent(location.hash.slice(1)).split("/");  // #movies, #movies/Cartoon, #docs/Taxes/2025
-  if (["home", "docs", "photos", "movies", "series", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "",
+  if (["home", "docs", "photos", "movies", "series", "library", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "",
     cat: h === "movies" && f.length ? f.join("/") : null, show: h === "series" && f.length ? f.join("/") : null};
   shell(); go(V); refreshFromTelegram(); connection(); pollUploads();
   $("themebtn").onclick = () => { setTheme(isDark() ? "light" : "dark"); if (V.name === "settings") settingsView(); };
@@ -518,7 +543,7 @@ function shell() {
       <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
         <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg><span class="bn">osc</span>
         <button class="btn icon small" id="sidebtn" aria-label="Collapse sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
-      <div class="sect">Library</div><div id="navlist"></div><div class="foot"><div id="conn" class="status">Checking connection…</div>
+      <div id="navlist"></div><div class="foot"><div id="conn" class="status">Checking connection…</div>
         <button class="btn icon small" id="themebtn" aria-label="Switch light or dark" title="Light or dark"></button></div>
     </aside><div class="main"><div class="toolbar" id="toolbar"></div><div id="banner"></div><div class="content" id="content"></div><div id="pager"></div></div></div>`;
   $("sidebtn").onclick = () => {
@@ -532,23 +557,29 @@ function sidebar() {
   const cur = (n, f) => V.name === n && (f === undefined || (!V.q && V.folder === f)) ? ' aria-current="page"' : "";
   $("navlist").innerHTML = `
     <button class="nav" data-go="home|" title="Home"${V.name === "home" ? ' aria-current="page"' : ""}>${icon("home")}<span>Home</span></button>
-    <button class="nav" data-go="docs|" title="Documents"${V.name === "docs" ? ' aria-current="page"' : ""}>${icon("doc")}<span>Documents</span></button>
     <button class="nav" data-go="photos|" title="Photos"${V.name === "photos" ? ' aria-current="page"' : ""}>${icon("photo_library")}<span>Photos</span></button>
-    <button class="nav" data-go="movies|" title="Movies"${V.name === "movies" ? ' aria-current="page"' : ""}>${icon("film")}<span>Movies</span></button>
-    <button class="nav" data-go="series|" title="Series"${V.name === "series" ? ' aria-current="page"' : ""}>${icon("video_library")}<span>Series</span></button>
+    <div class="sect">Library</div>
+    ${S.config.folders.map(f => `<button class="nav" data-topic="${f.topic}" title="${esc(f.name)}${f.stream ? " (Stream on)" : ""}"${["docs", "movies"].includes(V.name) && V.topic === f.topic
+      ? ' aria-current="page"' : ""}>${icon(f.stream ? "video_library" : "folder")}<span>${esc(f.name)}</span></button>`).join("")}
+    <button class="nav" data-go="library|" title="Add or remove folders, and turn Stream on or off"${cur("library")}>${icon("add")}<span>Add or remove folders</span></button>
     <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
   $("navlist").querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
     const [name, folder] = b.dataset.go.split("|");
-    go({name, folder, q: "", page: 1, cat: null, show: null});
+    go({name, topic: null, folder, q: "", page: 1, cat: null, show: null});
+  });
+  $("navlist").querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
+    const f = folderOf(+b.dataset.topic);
+    go({name: f.stream ? "movies" : "docs", topic: f.topic, folder: "", q: "", page: 1, cat: null, show: null});
   });
 }
 
 function toolbar() {
-  const crumbs = V.name === "docs" && V.q ? [["Documents", ""], [`Results for “${V.q}”`, ""]]
-    : V.name === "docs" ? [["Documents", ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
-    : V.name === "movies" && V.cat != null ? [["Movies", "__movies"], [V.cat || "Other", ""]]
+  const crumbs = V.name === "docs" && V.q ? [[rootName(), ""], [`Results for “${V.q}”`, ""]]
+    : V.name === "docs" ? [[rootName(), ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
+    : V.name === "movies" && V.cat != null ? [[rootName(), "__movies"], [V.cat || "Other", ""]]
+    : V.name === "movies" ? [[rootName(), ""]]
     : V.name === "series" && V.show != null ? [["Series", "__series"], [V.show, ""]]
-    : [[{home: "Home", photos: "Photos", movies: "Movies", series: "Series", settings: "Settings"}[V.name], ""]];
+    : [[{home: "Home", photos: "Photos", series: "Series", library: "Library folders", settings: "Settings"}[V.name], ""]];
   const job = ups.jobs, active = job.filter(j => !["done", "failed", "cancelled"].includes(j.state)), finished = job.length - active.length;
   const overall = job.length ? Math.round(job.reduce((s, j) => s + (active.includes(j) ? j.pct : 100), 0) / job.length) : 0;
   $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
@@ -557,11 +588,11 @@ function toolbar() {
     ${updating ? '<span class="muted" style="font-size:12.5px"><span class="spin"></span>Updating from Telegram</span>' : ""}
     ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${overall}"></span>
       Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · ${overall}%` : `${icon("up")} Uploads done`}</button>` : ""}
-    ${!["settings", "home", "photos"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${{movies: "movies", series: "series"}[V.name] || "documents"}</span>
+    ${!["settings", "home", "photos", "library"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${{movies: "movies", series: "series"}[V.name] || "documents"}</span>
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>` : ""}
     ${V.name !== "settings" ? `<button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
-    ${V.name === "docs" && !selecting ? `<button class="btn" id="newf">${icon("folder")}New folder</button>` : ""}
-    ${!["settings", "home"].includes(V.name) && !(V.name === "series" && (V.show == null || V.q)) ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
+    ${V.name === "docs" && !selecting ? `<button class="btn" id="newf" title="A folder inside ${esc(rootName())}. For a new Library folder, make a topic in the Telegram app, then use Add or remove folders.">${icon("folder")}New folder</button>` : ""}
+    ${!["settings", "home", "library"].includes(V.name) && !(V.name === "series" && (V.show == null || V.q)) ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
     if (b.hasAttribute("aria-current")) return;  // already here
@@ -574,7 +605,7 @@ function toolbar() {
   if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
   $("upload").onclick = startUpload;
   if ($("newf")) $("newf").onclick = () => {
-    const name = (prompt(`New folder inside ${V.folder || "Documents"}:`) || "").replace(/[\\/]+/g, " ").trim();
+    const name = (prompt(`New folder inside ${V.folder || rootName()}:`) || "").replace(/[\\/]+/g, " ").trim();
     if (name) go({folder: V.folder ? `${V.folder}/${name}` : name, q: "", page: 1});
   };
   if ($("selmode")) $("selmode").onclick = () => { selecting = !selecting; sel.clear(); go(V); if (!selecting) $("selmode").focus(); };
@@ -582,15 +613,20 @@ function toolbar() {
 }
 
 async function go(v, keepFocus) {
-  if ((v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
+  if ((v.topic !== undefined && v.topic !== V.topic) || (v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
       || (v.cat !== undefined && v.cat !== V.cat) || (v.show !== undefined && v.show !== V.show)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
+  if (["docs", "movies"].includes(V.name) && !folderOf(V.topic)) {  // no folder picked (Home's tiles): the first of that kind
+    const f = S.config.folders.find(x => x.stream === (V.name === "movies"));
+    if (!f) V = {...V, name: "library", topic: null};  // none yet: the Library page says how to add one
+    else V.topic = f.topic;
+  }
   $("content").classList.toggle("cinema", ["home", "movies", "series"].includes(V.name));
   clearTimeout(movieTimer);
   sidebar(); toolbar();
   if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $("pager").innerHTML = "";
-  ({home: homeView, docs: docsView, photos: photosView, movies: moviesView, series: seriesView, settings: settingsView})[V.name]();
+  ({home: homeView, docs: docsView, photos: photosView, movies: moviesView, series: seriesView, library: libraryView, settings: settingsView})[V.name]();
 }
 
 async function refreshFromTelegram(force) {
@@ -601,7 +637,8 @@ async function refreshFromTelegram(force) {
   topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders;
   topCats = (await api("/api/movies").catch(() => ({categories: topCats}))).categories;
   S = await api("/api/state").catch(() => S);
-  if (V.name !== "settings") go(V); else { sidebar(); toolbar(); }
+  if (!folderOf(V.topic)) V.topic = null;  // removed from the Library meanwhile
+  if (!["settings", "library"].includes(V.name)) go(V); else { sidebar(); toolbar(); }
 }
 
 async function connection() {
@@ -618,11 +655,11 @@ async function connection() {
 async function docsView() {
   const c = $("content");
   let d;
-  try { d = await api("/api/docs?" + qs({folder: V.folder, q: V.q, page: V.page})); }
+  try { d = await api("/api/docs?" + qs({topic: V.topic, folder: V.folder, q: V.q, page: V.page})); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load the list</h2><p>${esc(e.message)}</p></div>`; }
   if (!d.items.length && !d.subfolders.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No documents match “${esc(V.q)}”</h2></div>`
-      : `<div class="empty">${icon("folder")}<h2>${V.folder ? "This folder is empty" : "No documents on Telegram yet"}</h2>
+      : `<div class="empty">${icon("folder")}<h2>${V.folder ? "This folder is empty" : `Nothing in ${esc(rootName())} yet`}</h2>
          <p>${V.folder ? "Upload files here to keep this folder. Telegram has no empty folders, so it goes away if you leave it empty."
            : "Upload files and they'll appear here, kept in your Telegram group."}</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
@@ -781,7 +818,7 @@ async function moviesView() {
   const c = $("content");
   let d;
   const inside = V.q || V.cat != null;  // a category's grid or search results; else the folders
-  try { d = await api("/api/movies?" + qs(inside ? {...(V.q ? {q: V.q} : {category: V.cat}), page: V.page} : {})); }
+  try { d = await api("/api/movies?" + qs(inside ? {topic: V.topic, ...(V.q ? {q: V.q} : {category: V.cat}), page: V.page} : {topic: V.topic})); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "movies") return;
   topCats = d.categories;
@@ -791,7 +828,7 @@ async function moviesView() {
   if (inside ? !d.items.length : !d.folders.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No movies match “${esc(V.q)}”</h2></div>`
       : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(V.cat || "Other")} yet</h2><p>Choose this category when you upload a movie, or use Select → Move to… in another category.</p></div>`
-      : `<div class="empty">${icon("film")}<h2>No movies yet</h2><p>Upload .mp4 or .mkv files and choose Movies.</p>
+      : `<div class="empty">${icon("film")}<h2>No movies in ${esc(rootName())} yet</h2><p>Upload .mp4 or .mkv files into this folder. Episodes (names like Friends S01E02) are listed under Series on Home for now.</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     $("pager").innerHTML = "";
@@ -940,7 +977,7 @@ async function playMovie(m) {
 // Like a TV's home screen: a big tile for each section, what was left midway, then the documents folders, movie
 // categories and shows, each a tile that goes straight in.
 function docFolderTile(f) {
-  return `<button class="card folder-tile" data-folder="${esc(f.name)}" aria-label="Open folder ${esc(f.name)}, ${plural(f.files, "file")}">
+  return `<button class="card folder-tile" data-folder="${esc(f.name)}" data-topic="${f.topic}" aria-label="Open folder ${esc(f.name)}, ${plural(f.files, "file")}">
     <div class="pic"><div class="ph" style="${art(f.name)}"></div><div class="fshade"></div><div class="fname">${icon("folder")}<span>${esc(f.name)}</span></div></div>
     <div class="t"><b>${plural(f.files, "file")}</b><span class="muted">${esc(f.size)}</span></div></button>`;
 }
@@ -971,8 +1008,8 @@ async function homeView() {
         <div class="fshade"></div><div class="lbl"><b>${icon(ic)}${title}</b><span>${esc(sub)}</span></div></button>`).join("")}</div></section>
     ${shelf.length ? row("Continue watching", shelf) : ""}
     ${rail("Documents", d.folders, docFolderTile, "docs")}${rail("Movie categories", d.categories, folderTile, "movies")}${rail("Shows", d.shows, showTile, "series")}</div>`;
-  c.querySelectorAll("[data-to]").forEach(b => b.onclick = () => go({name: b.dataset.to, folder: "", q: "", page: 1, cat: null, show: null}));
-  c.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => go({name: "docs", folder: b.dataset.folder, q: "", page: 1}));
+  c.querySelectorAll("[data-to]").forEach(b => b.onclick = () => go({name: b.dataset.to, topic: null, folder: "", q: "", page: 1, cat: null, show: null}));
+  c.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => go({name: "docs", topic: +b.dataset.topic, folder: b.dataset.folder, q: "", page: 1}));
   c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({name: "movies", cat: b.dataset.see, q: "", page: 1}));
   c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", show: b.dataset.show, season: null, q: ""}));
   c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => playMovie(shelf.find(x => x.id === +b.dataset.movie)));
@@ -1124,7 +1161,7 @@ function selbar() {
 
 async function moveSheet(ids, noun) {
   const movies = noun === "movie";
-  const opts = movies ? topCats.map(c => c.name) : (await api("/api/folders?all=1").catch(() => ({folders: topFolders}))).folders;
+  const opts = movies ? topCats.map(c => c.name) : (await api("/api/folders?" + qs({all: 1, topic: V.name === "docs" ? V.topic : null})).catch(() => ({folders: topFolders}))).folders;
   const scrim = document.createElement("div");
   scrim.className = "scrim";
   scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mt" style="width:min(460px,94vw)">
@@ -1146,7 +1183,7 @@ async function moveSheet(ids, noun) {
     try {
       const r = await api("/api/move", {ids, [movies ? "category" : "folder"]: to});
       close(); sel.clear(); selecting = false;
-      toast(`✓ Moved ${plural(r.moved, noun)} to ${to || (movies ? "Other" : "Documents")}`);
+      toast(`✓ Moved ${plural(r.moved, noun)} to ${to || (movies ? "Other" : V.name === "docs" ? rootName() : "the top level")}`);
     } catch (e) { close(); alert(`Couldn't move everything: ${e.message}`); }
     topFolders = (await api("/api/folders").catch(() => ({folders: topFolders}))).folders;
     topCats = (await api("/api/movies").catch(() => ({categories: topCats}))).categories;
@@ -1156,9 +1193,9 @@ async function moveSheet(ids, noun) {
 }
 
 async function deleteFolder(folder) {
-  const r = await api("/api/folder_count?" + qs({folder})).catch(e => ({error: e.message}));
+  const r = await api("/api/folder_count?" + qs({folder, topic: V.topic})).catch(e => ({error: e.message}));
   if (r.error) return alert(r.error);
-  confirmDelete({folder}, [folder.split("/").pop()], "folder", r.count);
+  confirmDelete({folder, topic: V.topic}, [folder.split("/").pop()], "folder", r.count);
 }
 
 function confirmDelete(what, names, noun, count) {
@@ -1192,6 +1229,74 @@ function confirmDelete(what, names, noun, count) {
   $("dno").focus();
 }
 
+// ----------------------------------------------------------------- library --
+async function libraryView() {
+  const c = $("content");
+  let d;
+  try { d = await api("/api/library"); }
+  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load the Library</h2><p>${esc(e.message)}</p></div>`; }
+  if (V.name !== "library") return;
+  c.innerHTML = `<div class="pad" style="max-width:780px"><h1 tabindex="-1">Library folders</h1>
+    <p class="muted">Each folder is a topic in your Telegram group${connected ? ` <b>${esc(connected.group)}</b>` : ""}. Folders and their Stream switch are saved on this PC only.</p>
+    <p class="caption">In your Library</p><div class="group">${d.folders.map(f => `<div class="row">${icon(f.stream ? "video_library" : "folder")}
+      <span class="grow"><b>${esc(f.name)}</b> <span class="muted">· ${plural(f.files, "file")}, ${esc(f.size)}</span><br>
+        <span class="muted" id="sd${f.topic}">${f.stream ? STREAM_ON : STREAM_OFF}</span></span>
+      <button class="switch" role="switch" aria-checked="${f.stream}" data-stream="${f.topic}" aria-label="Stream ${esc(f.name)}" aria-describedby="sd${f.topic}"><span class="knob"></span>Stream</button>
+      <button class="btn small quiet-danger" data-remove="${f.topic}" title="Hide this folder in osc. Its topic and files stay in Telegram."
+        ${d.folders.length === 1 ? "disabled" : ""}>Remove…</button></div>`).join("")}</div>
+    <p class="caption">Add from Telegram</p><div class="group" id="addlist"></div>
+    ${noteH("", `<b>Want a new folder?</b> osc can't make topics. Make them in the Telegram app:${MAKE_TOPIC}`)}
+    <p class="muted" style="font-size:12.5px;margin-top:14px">Remove only hides a folder in osc on this PC. Nothing is deleted from Telegram, and you can add the folder back here any time.</p></div>`;
+  const after = async (r, msg) => {
+    S = await api("/api/state").catch(() => S);
+    if (!folderOf(V.topic)) V.topic = null;
+    sidebar(); libraryView();
+    toast(r && r.later ? `${msg} The files show up once Telegram answers.` : msg);
+  };
+  c.querySelectorAll("[data-stream]").forEach(b => b.onclick = async () => {
+    const f = d.folders.find(x => x.topic === +b.dataset.stream), on = !f.stream;
+    b.disabled = true;
+    try { await after(await api("/api/library/stream", {topic: f.topic, stream: on}), `✓ Stream is ${on ? "on" : "off"} for ${f.name}.`); }
+    catch (e) { b.disabled = false; alert(e.message); }
+  });
+  c.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
+    const f = d.folders.find(x => x.topic === +b.dataset.remove);
+    if (!confirm(`Remove “${f.name}” from the Library?\n\nosc stops showing it on this PC. The topic and all its files stay in Telegram, and you can add it back here any time.`)) return;
+    try { await after(await api("/api/library/remove", {topic: f.topic}), `✓ ${f.name} removed from the Library. Its files are still in Telegram.`); }
+    catch (e) { alert(e.message); }
+  });
+  topicsToAdd();
+}
+
+async function topicsToAdd() {
+  const box = $("addlist");
+  if (!box) return;
+  box.innerHTML = `<div class="row"><span class="spin"></span><span class="grow muted">Looking for topics in your group…</span></div>`;
+  const t = await api("/api/library/topics").catch(e => ({error: e.message}));
+  if (V.name !== "library" || !$("addlist")) return;
+  const again = `<button class="btn small" id="tagain">${icon("refresh")}Check again</button>`;
+  box.innerHTML = t.error ? `<div class="row"><span class="grow">Couldn't ask Telegram: ${esc(t.error)}</span>${again}</div>`
+    : !t.topics.length ? `<div class="row"><span class="grow">Every topic of your group is already in the Library.<br>
+        <span class="muted">Make a new topic in the Telegram app (see below), then press Check again.</span></span>${again}</div>`
+    : `${t.topics.map(x => `<div class="row">${icon("folder")}<span class="grow">${esc(x.title)}</span>
+        <button type="button" class="switch" role="switch" aria-checked="${/movie|film|series|show|tv|anime|video|cinema/i.test(x.title)}" data-s="${x.id}"
+          aria-label="Stream ${esc(x.title)}" title="On: for movies and series. Off: for documents and photos.">${'<span class="knob"></span>'}Stream</button>
+        <button class="btn small primary" data-add="${x.id}">${icon("add")}Add to Library</button></div>`).join("")}
+      <div class="row"><span class="grow muted">Turn Stream on before adding a topic of videos. Don't see your new topic?</span>${again}</div>`;
+  $("tagain").onclick = topicsToAdd;
+  box.querySelectorAll("[data-s]").forEach(b => b.onclick = () => b.setAttribute("aria-checked", b.getAttribute("aria-checked") !== "true"));
+  box.querySelectorAll("[data-add]").forEach(b => b.onclick = async () => {
+    const x = t.topics.find(y => y.id === +b.dataset.add), stream = box.querySelector(`[data-s="${x.id}"]`).getAttribute("aria-checked") === "true";
+    b.disabled = true; b.innerHTML = '<span class="spin"></span>Adding';
+    try {
+      const r = await api("/api/library/add", {topic: x.id, stream});
+      S = await api("/api/state").catch(() => S);
+      sidebar(); libraryView();
+      toast(`✓ ${x.title} is in your Library${stream ? " with Stream on" : ""}.${r.later ? " Its files show up once Telegram answers." : ""}`);
+    } catch (e) { b.disabled = false; b.innerHTML = `${icon("add")}Add to Library`; alert(e.message); }
+  });
+}
+
 // ---------------------------------------------------------------- settings --
 function settingsView() {
   const cfg = S.config;
@@ -1200,6 +1305,8 @@ function settingsView() {
       <div class="row"><span class="grow">Group</span><span class="muted">${esc(connected ? connected.group : "group " + cfg.chat)}</span></div>
       ${cfg.folders.map(f => `<div class="row"><span class="grow">${esc(f.name)}<br><span class="muted">Telegram topic · ${f.stream
         ? "Stream on: movies and series, played without downloading" : "Stream off: documents and photos, encrypted on this PC"}</span></span></div>`).join("")}
+      <div class="row"><span class="grow">Add or remove folders, or turn Stream on or off<br><span class="muted">New folders are topics you make in the Telegram app.</span></span>
+        <button class="btn small" id="golib">Library folders…</button></div>
       <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
     </div>
     <p class="caption">Encryption</p><div class="group">${{
@@ -1224,6 +1331,7 @@ function settingsView() {
   $("content").querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); settingsView(); });
   if ($("knew")) $("knew").onclick = () => keySheet(true);
   if ($("krestore")) $("krestore").onclick = () => keySheet(false);
+  $("golib").onclick = () => go({name: "library", topic: null});
   if ($("kmigrate")) $("kmigrate").onclick = async () => {
     if (!confirm(`Encrypt ${plural(S.plain_docs, "document")}?\n\nFor each one, osc downloads it, encrypts it, uploads the encrypted copy, `
       + "downloads that back to check it opens, and only then deletes the readable copy from Telegram.\n\nKeep osc open until it finishes.")) return;
@@ -1293,7 +1401,8 @@ async function startUpload() {
   if (!r.files.length) return;
   allFolders = (await api("/api/folders?all=1").catch(() => ({folders: topFolders}))).folders;
   allShows = ((await api("/api/series").catch(() => ({shows: []}))).shows || []).map(x => x.name);
-  uploadSheet(r.files.map(f => ({...f, folder: V.name === "docs" ? V.folder : "", ...(V.name === "series" && V.show && f.kind !== "doc" ? {kind: "series", show: V.show} : {})})));
+  uploadSheet(r.files.map(f => ({...f, folder: V.name === "docs" ? V.folder : "", ...(V.name === "series" && V.show && f.kind !== "doc" ? {kind: "series", show: V.show} : {})}))
+    .map(f => ({...f, topic: fits(folderOf(V.topic), f.kind) ? V.topic : null})));
 }
 
 function uploadSheet(files) {
@@ -1302,7 +1411,7 @@ function uploadSheet(files) {
   const ok = files.filter(f => !f.problem);
   scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
     <header><span class="hi">${icon("cloud_upload")}</span><div><h2 id="st">Upload ${plural(files.length, "file")} to Telegram</h2>
-      <p>Pictures go to Photos, videos to Movies (or Series, when the name looks like S01E02), everything else to Documents. You can change it for each file.</p></div>
+      <p>Pictures go to Photos, videos to a folder with Stream on (as a series episode when the name looks like S01E02), everything else to a documents folder. You can change it for each file.</p></div>
       <button class="btn icon x" id="sx" aria-label="Close">${icon("close")}</button></header>
     <div class="body">${files.map((f, i) => `<div class="up" data-i="${i}">
       <div class="fn">${icon(KICON[f.kind])}<b title="${esc(f.path)}">${esc(f.name)}</b><span class="muted">${esc(f.size)}</span></div>
@@ -1312,7 +1421,7 @@ function uploadSheet(files) {
           <button type="button" data-k="photo" aria-pressed="${f.kind === "photo"}">${icon("photo_library")}Photos</button>
           <button type="button" data-k="movie" aria-pressed="${f.kind === "movie"}">${icon("movie")}Movies</button>
           <button type="button" data-k="series" aria-pressed="${f.kind === "series"}">${icon("video_library")}Series</button></div></div>
-        <span class="dest" style="display:contents"></span></div>
+        <span class="dest" style="display:contents"></span><span class="lib" style="display:contents"></span></div>
         ${f.sensitive && S.encryption !== "on" ? `<div class="note2">${icon("warning")}<span>This looks personal (ID, bank or password). Telegram can read it: turn on encryption in Settings first.</span></div>` : ""}
         <div class="pnote"></div>`}</div>`).join("")}
       <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
@@ -1320,8 +1429,20 @@ function uploadSheet(files) {
     <footer><label class="chk"><input type="checkbox" id="rm" checked> Remove from this PC after upload</label><div class="spacer"></div>
       <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>${icon("upload")}Upload ${plural(ok.length, "file")}</button></footer></div>`;
   document.body.appendChild(scrim);
+  const lib = (row, f) => {  // which Library folder (Telegram topic) the file goes to
+    const ok = S.config.folders.filter(x => fits(x, f.kind));
+    if (!ok.some(x => x.topic === f.topic)) f.topic = ok.length ? ok[0].topic : null;
+    row.querySelector(".lib").innerHTML = !ok.length
+      ? `<div class="note2 bad" style="flex-basis:100%">${icon("error")}<span>No folder in your Library takes ${f.kind === "doc" ? "documents" : f.kind === "photo" ? "photos" : "videos"} yet.
+          Make a topic in the Telegram app, then add it in Add or remove folders with Stream ${fits({stream: true}, f.kind) ? "on" : "off"}.</span></div>`
+      : ok.length === 1 ? "" : `<label class="fld" style="width:180px"><span>Library folder</span><select class="f" data-lib="${row.dataset.i}"
+          title="The Telegram topic this file goes to">${ok.map(x => `<option value="${x.topic}" ${x.topic === f.topic ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>`;
+    const s = row.querySelector("[data-lib]");
+    if (s) s.onchange = () => { f.topic = +s.value; };
+  };
   const dest = (row, f) => {
     const i = row.dataset.i;
+    lib(row, f);
     const docLike = ["doc", "photo"].includes(f.kind);
     row.querySelector(".pnote").innerHTML = f.parts < 2 ? (docLike && S.encryption === "on"
       ? `<div class="note2 ok">${icon("lock")}<span>Encrypted on this PC before upload, with its name${f.kind === "doc" ? " and folder" : ""}. Telegram can't read it.</span></div>` : "") : !docLike
@@ -1340,12 +1461,12 @@ function uploadSheet(files) {
            <option value="">No category</option>${topCats.map(c => `<option ${c.name === f.category ? "selected" : ""}>${esc(c.name)}</option>`).join("")}
            ${f.category && !topCats.some(c => c.name === f.category) ? `<option selected>${esc(f.category)}</option>` : ""}
            <option value="__new">New category…</option></select></label>`;
-    const ca = row.querySelector("select");
+    const ca = row.querySelector("select[id^=ca]");
     if (ca) ca.onchange = () => {
       if (ca.value !== "__new") return f.category = ca.value;
       f.category = ((prompt("Name of the new category (for example Anime, Hollywood, Documentaries):") || "").trim()).slice(0, 30);
       dest(row, f);
-      row.querySelector("select").focus();
+      row.querySelector("select[id^=ca]").focus();
     };
     row.querySelectorAll("input").forEach(x => x.oninput = () => {
       if (x.id.startsWith("fo")) f.folder = x.value;
@@ -1376,7 +1497,7 @@ function uploadSheet(files) {
     const send = scrim.querySelector("#send"); send.disabled = true;
     try {
       await api("/api/upload", {remove_local: scrim.querySelector("#rm").checked, files: ok.map(f => ({path: f.path, kind: f.kind,
-        folder: f.folder, ...(f.kind === "movie" ? {title: f.title, year: f.year, category: f.category || ""} : {}),
+        folder: f.folder, ...(f.topic != null ? {topic: f.topic} : {}), ...(f.kind === "movie" ? {title: f.title, year: f.year, category: f.category || ""} : {}),
         ...(f.kind === "series" ? {show: f.show, season: f.season, episode: f.episode} : {})}))});
     } catch (e) { send.disabled = false; return alert(e.message); }
     close(); say(`Uploading ${plural(ok.length, "file")}.`); pollUploads(true);

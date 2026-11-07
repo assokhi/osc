@@ -332,10 +332,10 @@ class App:
         folder = pipeline.clean_folder(str(q.get("folder", "")))
         search = str(q.get("q", "")).strip()[:100]
         page = _int(q.get("page"), 1)
-        db = self._db()
-        rows, total = index.docs(db, folder, search, page)
-        subs = [] if search else index.subfolders(db, folder)
-        info = {f: index.folder_info(db, f) for f in subs}
+        db, topic = self._db(), _topic_q(q, stream=False)
+        rows, total = index.docs(db, folder, search, page, topic)
+        subs = [] if search else index.subfolders(db, folder, topic)
+        info = {f: index.folder_info(db, f, topic) for f in subs}
         keyless = crypt.status() != "on"
         return {"folder": folder, "search": search, "page": page, "pages": max(1, -(-total // index.PAGE)),
                 "total": total, "subfolders": subs,
@@ -346,7 +346,8 @@ class App:
     def home(self, _q=None) -> dict:
         """The start page, like a TV's: a cover for each section (the newest photo or poster), movies and episodes
         left midway (last stopped first), and the documents folders, movie categories and shows to go into."""
-        db, chat, watched = self._db(), config.load()["tg_chat"], self._watched()
+        cfg = config.load()
+        db, chat, watched = self._db(), cfg["tg_chat"], self._watched()
         everything = index.movies(db, "")
         started = [(res[1], r) for r in everything + index.episodes(db)
                    if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
@@ -358,8 +359,9 @@ class App:
                            "movie": next((r["msg_id"] for r in everything
                                           if (self.posters / f"{r['msg_id']}.jpg").is_file()), None),
                            "series": next((s["cover"] for s in shows if s["cover"]), None)},
-                "folders": [{"name": f, "files": i["n"], "size": pipeline.human(i["bytes"])}
-                            for f in index.subfolders(db, "") for i in [index.folder_info(db, f)]],
+                "folders": [{"name": f, "topic": fo["topic"], "files": i["n"], "size": pipeline.human(i["bytes"])}
+                            for fo in cfg["folders"] if not fo["stream"]
+                            for f in index.subfolders(db, "", fo["topic"]) for i in [index.folder_info(db, f, fo["topic"])]],
                 "categories": self._categories(db, everything), "shows": shows}
 
     def photos(self, _q=None) -> dict:
@@ -373,11 +375,15 @@ class App:
 
     def folder_count(self, q) -> dict:
         folder = pipeline.clean_folder(str(q.get("folder", "")))
-        return {"folder": folder, "count": len(index.in_folder(self._db(), folder)) if folder else 0}
+        return {"folder": folder, "count": len(index.in_folder(self._db(), folder, _topic_q(q, stream=False)))
+                if folder else 0}
 
     def folders(self, q=None) -> dict:
-        """Top-level documents folders; with all=1, every folder path (the upload dialog's suggestions)."""
-        return {"folders": (index.all_folders if (q or {}).get("all") else index.subfolders)(self._db(), "")}
+        """Top-level documents folders; with all=1, every folder path (the upload dialog's suggestions). topic: only
+        that Library folder's."""
+        q = q or {}
+        return {"folders": (index.all_folders if q.get("all") else index.subfolders)(self._db(), "",
+                                                                                   topic=_topic_q(q, stream=False))}
 
     def movies(self, q) -> dict:
         """One page of movies (a category, '' = Other, or a search; all of them when neither), each with its poster,
@@ -385,23 +391,23 @@ class App:
         db, chat = self._db(), config.load()["tg_chat"]
         cat = q.get("category")
         cat = None if cat is None else pipeline.clean_category(cat)
-        page = _int(q.get("page"), 1)
-        rows = index.movies(db, str(q.get("q", "")).strip()[:100], cat)
+        page, topic = _int(q.get("page"), 1), _topic_q(q, stream=True)
+        rows = index.movies(db, str(q.get("q", "")).strip()[:100], cat, topic)
         pages = max(1, -(-len(rows) // MOVIE_PAGE))
         page = min(max(page, 1), pages)
-        everything = index.movies(db, "")
+        everything = index.movies(db, "", topic=topic)
         resumed = [(res, r) for r in everything if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
         return {"items": [self._movie(db, chat, r) for r in rows[(page - 1) * MOVIE_PAGE:page * MOVIE_PAGE]],
-                "page": page, "pages": pages, "total": len(rows), "folders": self._categories(db, everything),
+                "page": page, "pages": pages, "total": len(rows), "folders": self._categories(db, everything, topic),
                 "continue": [self._movie(db, chat, r) for _, r in sorted(resumed, key=lambda x: -x[0][1])],
-                "categories": index.categories(db),
+                "categories": index.categories(db, topic),
                 "posters_missing": any(not (self.posters / f"{r['msg_id']}.jpg").is_file() for r in everything),
                 "posters_running": self._poster_worker is not None, "poster_error": self.poster_error}
 
-    def _categories(self, db, everything: list) -> list[dict]:
+    def _categories(self, db, everything: list, topic: int | None = None) -> list[dict]:
         """A tile for each movie category ('' = movies without one), with a poster from it as its cover."""
         folders = []
-        for name in [c["name"] for c in index.categories(db)] + [""]:
+        for name in [c["name"] for c in index.categories(db, topic)] + [""]:
             inside = [r for r in everything if (f"|{name}|" in r["tags"] if name else not r["tags"])]
             if inside:
                 cover = next((r for r in inside if (self.posters / f"{r['msg_id']}.jpg").is_file()), None)
@@ -486,14 +492,95 @@ class App:
         return {"ok": True}
 
     def save_group(self, body) -> dict:
-        chat, docs, movies = body.get("chat"), body.get("docs_topic"), body.get("movies_topic")
+        """First setup: the group, and which of its topics go in the Library, each with Stream on or off."""
+        chat, picked = body.get("chat"), body.get("folders")
         group = next((g for g in tools.groups() if g["id"] == chat), None)
-        ids = {t["id"] for t in group["topics"]} if group else set()
-        if docs not in ids or movies not in ids or docs == movies:
-            raise ValueError("Pick a group, then two different topics: one for documents, one for movies.")
-        title = {t["id"]: t["title"] for t in group["topics"]}
-        config.save(chat, [{"topic": docs, "name": title[docs], "stream": False},
-                           {"topic": movies, "name": title[movies], "stream": True}])
+        title = {t["id"]: t["title"] for t in group["topics"]} if group else {}
+        if (not isinstance(picked, list) or not picked or len(picked) > 100
+                or not all(isinstance(f, dict) and _tid(f.get("topic")) and f["topic"] in title
+                           and isinstance(f.get("stream"), bool) for f in picked)
+                or len({f["topic"] for f in picked}) != len(picked)):
+            raise ValueError("Pick your group, then tick at least one of its topics.")
+        config.save(chat, [{"topic": f["topic"], "name": title[f["topic"]], "stream": f["stream"]} for f in picked])
+        return {"ok": True}
+
+    # --- the Library: each folder is a topic of the group, made in the Telegram app ----------------
+
+    def library(self, _q=None) -> dict:
+        """The Library's folders and what's in each, from this PC's catalog (no wait for Telegram)."""
+        sizes = index.by_topic(self._db())
+        return {"folders": [{**f, "files": n["n"], "size": pipeline.human(n["bytes"])} for f in config.load()["folders"]
+                            for n in [sizes.get(f["topic"], {"n": 0, "bytes": 0})]]}
+
+    def _group(self, cfg: dict) -> dict:
+        """The group as Telegram has it now. A folder renamed in the Telegram app gets its new name here too."""
+        group = next((g for g in tools.groups() if str(g["id"]) == cfg["tg_chat"]), None)
+        if group is None:
+            raise ValueError("osc can't see your group. Check in the Telegram app that you're still in it.")
+        title = {t["id"]: config.clean_name(t["title"], t["id"]) for t in group["topics"]}
+        renamed = [{**f, "name": title.get(f["topic"], f["name"])} for f in cfg["folders"]]
+        if renamed != cfg["folders"]:
+            config.save(cfg["tg_chat"], renamed)
+        return group
+
+    def library_topics(self, _q=None) -> dict:
+        """The group's topics that aren't in the Library yet, for 'Add to Library'."""
+        cfg = config.load()
+        group = self._group(cfg)
+        have = {f["topic"] for f in cfg["folders"]}
+        return {"group": group["name"], "topics": [{"id": t["id"], "title": t["title"]} for t in group["topics"]
+                                                   if t["id"] not in have]}
+
+    def library_add(self, body) -> dict:
+        topic, stream = body.get("topic"), body.get("stream", False)
+        if not _tid(topic) or not isinstance(stream, bool):
+            raise ValueError("Bad request.")
+        t = next((t for t in self._group(config.load())["topics"] if t["id"] == topic), None)
+        if t is None:
+            raise ValueError("That topic isn't in your group any more. Press Check again.")
+        cfg = config.load()  # after _group, which may have renamed folders
+        if config.folder(cfg, topic):
+            raise ValueError(f"{t['title']} is already in the Library.")
+        config.save(cfg["tg_chat"], [*cfg["folders"], {"topic": topic, "name": t["title"], "stream": stream}])
+        return self._caught_up()
+
+    def library_remove(self, body) -> dict:
+        """Out of the Library on this PC only: the topic and its files stay in Telegram, and it can be added back."""
+        cfg = config.load()
+        f = config.folder(cfg, body.get("topic")) if _tid(body.get("topic")) else None
+        if f is None:
+            raise ValueError("That folder isn't in the Library any more.")
+        if len(cfg["folders"]) == 1:
+            raise ValueError("The Library needs at least one folder. Add another one first.")
+        left = [x for x in cfg["folders"] if x is not f]
+        config.save(cfg["tg_chat"], left)
+        index.keep_topics(self._db(), [x["topic"] for x in left])
+        return {"ok": True}
+
+    def library_stream(self, body) -> dict:
+        """Stream on: the folder's videos play without downloading, as movies and series. Only videos can stream,
+        so a folder that holds documents, photos or encrypted files keeps Stream off (osc can't move files between
+        topics: each one stays in the topic it was uploaded to)."""
+        cfg, on = config.load(), body.get("stream")
+        f = config.folder(cfg, body.get("topic")) if _tid(body.get("topic")) else None
+        if f is None or not isinstance(on, bool):
+            raise ValueError("That folder isn't in the Library any more.")
+        if on and not f["stream"]:
+            stuck = [r for r in self._db().execute("select * from items where topic = ?", (f["topic"],))
+                     if r["kind"] == "photo" or r["enc"] or Path(r["name"]).suffix.lower() not in pipeline.VIDEO]
+            if stuck:
+                raise ValueError(f"Only videos can stream, and {f['name']} has {len(stuck)} other "
+                                 f"{'file' if len(stuck) == 1 else 'files'} (documents, photos or encrypted files). "
+                                 "Keep this folder for files, and make a new topic in the Telegram app for videos.")
+        config.save(cfg["tg_chat"], [{**x, "stream": on} if x is f else x for x in cfg["folders"]])
+        return self._caught_up()
+
+    def _caught_up(self) -> dict:
+        """After a Library change: read the folders again, so the pages show the change right away."""
+        try:
+            self.refresh({"force": 1})
+        except tools.ToolError:
+            return {"ok": True, "later": True}  # saved; the list catches up on the next refresh
         return {"ok": True}
 
     def refresh(self, body=None) -> dict:
@@ -609,7 +696,7 @@ class App:
             folder = pipeline.clean_folder(str(body["folder"]))
             if not folder:  # '' or something like '..' would mean every top-level document
                 raise ValueError("Choose a folder to delete.")
-            rows = index.in_folder(db, folder)
+            rows = index.in_folder(db, folder, _topic_q(body, stream=False))
         else:
             ids = body.get("ids")
             if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
@@ -955,6 +1042,21 @@ class App:
             worker.join()
 
 
+def _tid(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _topic_q(q: dict, stream: bool) -> int | None:
+    """Trust boundary: the Library folder a page asks about (a topic id), or None for every folder of that kind."""
+    t = q.get("topic")
+    if t is None or t == "":
+        return None
+    f = config.folder(config.load(), int(t)) if _tid(t) or (isinstance(t, str) and t.isdigit()) else None
+    if f is None or f["stream"] != stream:
+        raise ValueError("That folder isn't in the Library any more. Press Refresh.")
+    return f["topic"]
+
+
 def _int(v, default: int) -> int:
     try:
         return max(1, int(v))
@@ -1063,7 +1165,8 @@ def _job(f, remove_local: bool) -> dict:
 
 
 GET = {"/api/state": App.state, "/api/home": App.home, "/api/checks": App.checks, "/api/account": App.account, "/api/login": App.login_poll,
-       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/series": App.series, "/api/photos": App.photos, "/api/uploads": App.uploads_poll}
+       "/api/docs": App.docs, "/api/folders": App.folders, "/api/folder_count": App.folder_count, "/api/movies": App.movies, "/api/series": App.series, "/api/photos": App.photos, "/api/uploads": App.uploads_poll,
+       "/api/library": App.library, "/api/library/topics": App.library_topics}
 POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.login_console,
         "/api/group": App.save_group, "/api/account": App.account, "/api/refresh": App.refresh, "/api/pick": App.pick,
         "/api/upload": App.upload, "/api/uploads/clear": App.clear_uploads, "/api/download": App.download,
@@ -1071,7 +1174,9 @@ POST = {"/api/fix": App.fix, "/api/login": App.login, "/api/login_console": App.
         "/api/open": App.open_copy, "/api/play": App.play, "/api/posters": App.posters_start, "/api/thumbs": App.thumbs_start,
         "/api/reveal": App.reveal,
         "/api/key/new": App.key_new, "/api/key/confirm": App.key_confirm, "/api/key/restore": App.key_restore,
-        "/api/encrypt_existing": App.encrypt_existing}
+        "/api/encrypt_existing": App.encrypt_existing,
+        "/api/library/add": App.library_add, "/api/library/remove": App.library_remove,
+        "/api/library/stream": App.library_stream}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
