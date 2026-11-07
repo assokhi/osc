@@ -69,9 +69,10 @@ aside { background: none; display: flex; flex-direction: column; padding: 14px 1
 .brand .bn { flex: 1; } #sidebtn .i { transform: rotate(180deg); }
 /* the icon rail; hovering it (or Tab into it) opens the full sidebar on top of the page, like ChatGPT */
 .shell.mini { grid-template-columns: 60px 1fr; }
-.mini aside { position: relative; z-index: 15; width: 60px; padding: 14px 8px; }
-.mini aside:hover, .mini aside:has(:focus-visible) { width: 230px; padding: 14px 10px; background: var(--side); box-shadow: var(--shadow);
-  border-radius: 0 var(--r3) var(--r3) 0; }
+.mini aside { position: relative; z-index: 15; width: 60px; margin: 8px 0; padding: 6px 8px; border: 1px solid transparent; border-left: 0;
+  border-radius: 0 var(--r3) var(--r3) 0; }  /* lines up with the panel's 8 px margins, so opening it doesn't move the icons */
+.mini aside:hover, .mini aside:has(:focus-visible) { width: 230px; padding: 6px 10px; background: var(--side); border-color: var(--line);
+  box-shadow: 0 12px 40px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.18); }  /* a floating drawer with a clear edge, over the page */
 .mini #sidebtn .i { transform: none; }
 .mini aside:not(:hover):not(:has(:focus-visible)) .brand { flex-direction: column; padding: 4px 0 12px; }
 .mini aside:not(:hover):not(:has(:focus-visible)) :is(.brand .bn, .sect, .nav span, #conn) { display: none; }
