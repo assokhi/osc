@@ -1,6 +1,5 @@
 """Series (docs/plan 09, after D3): episodes in the movies topic, shows, Continue, watched and 'play next?'."""
 import hashlib
-import os
 import subprocess
 import sys
 import time
