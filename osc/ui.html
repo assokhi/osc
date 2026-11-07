@@ -67,9 +67,15 @@ aside { background: none; display: flex; flex-direction: column; padding: 14px 1
 .nav .i { color: var(--accent); }
 .nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand .bn { flex: 1; } #sidebtn .i { transform: rotate(180deg); }
-.shell.mini { grid-template-columns: 60px 1fr; } .mini aside { padding: 14px 8px; }
-.mini .brand { flex-direction: column; padding: 4px 0 12px; } .mini #sidebtn .i { transform: none; }
-.mini .brand .bn, .mini .sect, .mini .nav span, .mini #conn { display: none; } .mini .nav { justify-content: center; } .mini .foot { justify-content: center; }
+/* the icon rail; hovering it (or Tab into it) opens the full sidebar on top of the page, like ChatGPT */
+.shell.mini { grid-template-columns: 60px 1fr; }
+.mini aside { position: relative; z-index: 15; width: 60px; padding: 14px 8px; }
+.mini aside:hover, .mini aside:has(:focus-visible) { width: 230px; padding: 14px 10px; background: var(--side); box-shadow: var(--shadow);
+  border-radius: 0 var(--r3) var(--r3) 0; }
+.mini #sidebtn .i { transform: none; }
+.mini aside:not(:hover):not(:has(:focus-visible)) .brand { flex-direction: column; padding: 4px 0 12px; }
+.mini aside:not(:hover):not(:has(:focus-visible)) :is(.brand .bn, .sect, .nav span, #conn) { display: none; }
+.mini aside:not(:hover):not(:has(:focus-visible)) :is(.nav, .foot) { justify-content: center; }
 .foot { margin-top: auto; display: flex; align-items: center; gap: 6px; }
 .foot .status { flex: 1; min-width: 0; }
 .status { padding: 10px 8px 2px; font-size: 12.5px; color: var(--text2); display: flex; gap: 7px; align-items: center; }
@@ -347,8 +353,7 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 13.5px; cur
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 @media (max-width: 720px) {
-  .shell { grid-template-columns: 60px 1fr; } aside { padding: 14px 8px; } .main { margin: 6px 6px 6px 0; } .brand { flex-direction: column; padding: 4px 0 12px; }
-  .brand .bn, .sect, .nav span, #conn, #sidebtn { display: none; } .nav, .foot { justify-content: center; }
+  .main { margin: 6px 6px 6px 0; }  /* the sidebar is already the icon rail here (narrow, in shell()) */
   .search { width: 150px; } .pad { padding: 18px 16px 32px; }
   .list .hide-s { display: none; }
 }
