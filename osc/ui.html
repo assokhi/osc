@@ -559,7 +559,7 @@ function sidebar() {
     <button class="nav" data-go="home|" title="Home"${V.name === "home" ? ' aria-current="page"' : ""}>${icon("home")}<span>Home</span></button>
     <button class="nav" data-go="photos|" title="Photos"${V.name === "photos" ? ' aria-current="page"' : ""}>${icon("photo_library")}<span>Photos</span></button>
     <div class="sect">Library</div>
-    ${S.config.folders.map(f => `<button class="nav" data-topic="${f.topic}" title="${esc(f.name)}${f.stream ? " (Stream on)" : ""}"${["docs", "movies"].includes(V.name) && V.topic === f.topic
+    ${S.config.folders.map(f => `<button class="nav" data-topic="${f.topic}" title="${esc(f.name)}${f.stream ? " (Stream on)" : ""}"${["docs", "movies", "series"].includes(V.name) && V.topic === f.topic
       ? ' aria-current="page"' : ""}>${icon(f.stream ? "video_library" : "folder")}<span>${esc(f.name)}</span></button>`).join("")}
     <button class="nav" data-go="library|" title="Add or remove folders, and turn Stream on or off"${cur("library")}>${icon("add")}<span>Add or remove folders</span></button>
     <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
@@ -578,7 +578,7 @@ function toolbar() {
     : V.name === "docs" ? [[rootName(), ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
     : V.name === "movies" && V.cat != null ? [[rootName(), "__movies"], [V.cat || "Other", ""]]
     : V.name === "movies" ? [[rootName(), ""]]
-    : V.name === "series" && V.show != null ? [["Series", "__series"], [V.show, ""]]
+    : V.name === "series" ? [[rootName(), "__movies"], [V.show || "", ""]]
     : [[{home: "Home", photos: "Photos", series: "Series", library: "Library folders", settings: "Settings"}[V.name], ""]];
   const job = ups.jobs, active = job.filter(j => !["done", "failed", "cancelled"].includes(j.state)), finished = job.length - active.length;
   const overall = job.length ? Math.round(job.reduce((s, j) => s + (active.includes(j) ? j.pct : 100), 0) / job.length) : 0;
@@ -588,7 +588,7 @@ function toolbar() {
     ${updating ? '<span class="muted" style="font-size:12.5px"><span class="spin"></span>Updating from Telegram</span>' : ""}
     ${job.length ? `<button class="pill" id="uppill" aria-haspopup="true">${active.length ? `<span class="ring" style="--p:${overall}"></span>
       Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · ${overall}%` : `${icon("up")} Uploads done`}</button>` : ""}
-    ${!["settings", "home", "photos", "library"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${{movies: "movies", series: "series"}[V.name] || "documents"}</span>
+    ${!["settings", "home", "photos", "library"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${["movies", "series"].includes(V.name) ? "movies and shows" : "documents"}</span>
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>` : ""}
     ${V.name !== "settings" ? `<button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
     ${V.name === "docs" && !selecting ? `<button class="btn" id="newf" title="A folder inside ${esc(rootName())}. For a new Library folder, make a topic in the Telegram app, then use Add or remove folders.">${icon("folder")}New folder</button>` : ""}
@@ -596,8 +596,7 @@ function toolbar() {
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
     if (b.hasAttribute("aria-current")) return;  // already here
-    if (b.dataset.f === "__movies") return go({name: "movies", cat: null, q: ""});
-    if (b.dataset.f === "__series") return go({name: "series", show: null, q: ""});
+    if (b.dataset.f === "__movies") return go({name: "movies", cat: null, show: null, q: ""});
     if (V.name === "docs") go({...V, folder: b.dataset.f, q: "", page: 1});
   });
   const q = $("q");
@@ -616,8 +615,8 @@ async function go(v, keepFocus) {
   if ((v.topic !== undefined && v.topic !== V.topic) || (v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
       || (v.cat !== undefined && v.cat !== V.cat) || (v.show !== undefined && v.show !== V.show)) { sel.clear(); selecting = false; }
   V = {...V, ...v};
-  if (["docs", "movies"].includes(V.name) && !folderOf(V.topic)) {  // no folder picked (Home's tiles): the first of that kind
-    const f = S.config.folders.find(x => x.stream === (V.name === "movies"));
+  if (["docs", "movies", "series"].includes(V.name) && !folderOf(V.topic)) {  // no folder picked: the first of that kind
+    const f = S.config.folders.find(x => x.stream === (V.name !== "docs"));
     if (!f) V = {...V, name: "library", topic: null};  // none yet: the Library page says how to add one
     else V.topic = f.topic;
   }
@@ -818,17 +817,25 @@ async function moviesView() {
   const c = $("content");
   let d;
   const inside = V.q || V.cat != null;  // a category's grid or search results; else the folders
-  try { d = await api("/api/movies?" + qs(inside ? {topic: V.topic, ...(V.q ? {q: V.q} : {category: V.cat}), page: V.page} : {topic: V.topic})); }
-  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load movies</h2><p>${esc(e.message)}</p></div>`; }
+  let tv = {shows: []};  // the folder's shows: on its front page, and in search results
+  try {
+    [d, tv] = await Promise.all([api("/api/movies?" + qs(inside ? {topic: V.topic, ...(V.q ? {q: V.q} : {category: V.cat}), page: V.page} : {topic: V.topic})),
+      V.cat != null && !V.q ? tv : api("/api/series?" + qs({topic: V.topic, q: V.q}))]);
+  } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load ${esc(rootName())}</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "movies") return;
+  const showsH = tv.shows.length ? `<section class="shelf"><header><h2>Shows</h2><span class="count">${tv.shows.length}</span></header>
+    <div class="grid">${tv.shows.map(showTile).join("")}</div></section>` : "";
+  upNext(tv.up_next);
+  if (tv.posters_missing && !tv.posters_running) api("/api/posters", {}).catch(() => 0);
   topCats = d.categories;
   sidebar();
   shelf = [...d.items, ...d.continue];
   if (d.posters_missing && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
-  if (inside ? !d.items.length : !d.folders.length) {
-    c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No movies match “${esc(V.q)}”</h2></div>`
+  if ((inside ? !d.items.length : !d.folders.length) && !tv.shows.length) {
+    c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>Nothing matches “${esc(V.q)}”</h2></div>`
       : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(V.cat || "Other")} yet</h2><p>Choose this category when you upload a movie, or use Select → Move to… in another category.</p></div>`
-      : `<div class="empty">${icon("film")}<h2>No movies in ${esc(rootName())} yet</h2><p>Upload .mp4 or .mkv files into this folder. Episodes (names like Friends S01E02) are listed under Series on Home for now.</p>
+      : `<div class="empty">${icon("video_library")}<h2>Nothing in ${esc(rootName())} yet</h2><p>Upload videos into this folder. Names like Friends S01E02 become episodes of a show; other videos become movies.
+         Videos sent to this topic from the Telegram app show up here too.</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     $("pager").innerHTML = "";
@@ -837,11 +844,12 @@ async function moviesView() {
   const key = JSON.stringify([V.cat, V.q, V.page]), y = key === movieKey ? c.scrollTop : 0;  // same page: stay put
   movieKey = key;
   c.innerHTML = inside
-    ? `<section class="shelf cinema-top"><header><h2>${V.q ? `Results for “${esc(V.q)}”` : esc(V.cat || "Other")}</h2>
-        <span class="count">${plural(d.total, "movie")}</span></header><div class="grid">${d.items.map(card).join("")}</div></section>`
-    : `<div class="cinema-top">${d.continue.length ? row("Continue watching", d.continue) : ""}
-        <section class="shelf"><header><h2>Categories</h2><span class="count">${d.folders.length}</span></header>
-        <div class="grid">${d.folders.map(folderTile).join("")}</div></section></div>`;
+    ? `<div class="cinema-top">${V.q ? showsH : ""}${d.items.length ? `<section class="shelf"><header><h2>${V.q ? "Movies" : esc(V.cat || "Other")}</h2>
+        <span class="count">${plural(d.total, "movie")}</span></header><div class="grid">${d.items.map(card).join("")}</div></section>` : ""}</div>`
+    : `<div class="cinema-top">${d.continue.length ? row("Continue watching", d.continue) : ""}${showsH}
+        ${d.folders.length ? `<section class="shelf"><header><h2>Movies</h2><span class="count">${plural(d.folders.reduce((n, f) => n + f.count, 0), "movie")}</span></header>
+        <div class="grid">${d.folders.map(folderTile).join("")}</div></section>` : ""}</div>`;
+  c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", topic: +b.dataset.topic, show: b.dataset.show, season: null, q: ""}));
   c.scrollTop = y;
   c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see, q: "", page: 1}));
   c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
@@ -858,7 +866,7 @@ async function moviesView() {
     <button class="btn small" id="next" ${d.page >= d.pages ? "disabled" : ""} aria-label="Next page">${icon("chevron_right")}</button></div>` : "");
   if ($("prev")) { $("prev").onclick = () => go({page: d.page - 1}); $("next").onclick = () => go({page: d.page + 1}); }
   selbar();
-  if (d.posters_running || shelf.some(m => m.playing)) movieTimer = setTimeout(() => { if (V.name === "movies") moviesView(); }, 3000);
+  if (d.posters_running || shelf.some(m => m.playing) || tv.shows.some(x => x.playing)) movieTimer = setTimeout(() => { if (V.name === "movies") moviesView(); }, 3000);
 }
 
 // ------------------------------------------------------------------ photos --
@@ -996,29 +1004,29 @@ async function homeView() {
   }
   shelf = d.continue.map(m => m.label ? {...m, title: `${m.title} · ${m.label}`, year: null} : m);  // an episode: show and number
   const lock = S.encryption !== "on" ? "Telegram can read them" : S.plain_docs ? `${S.plain_docs} readable by Telegram` : "Encrypted";
-  const tiles = [
-    ["docs", "Documents", "description", null, `${plural(n("doc").n, "file")} · ${lock}`],
-    ["photos", "Photos", "photo_library", d.covers.photo && thumbSrc({id: d.covers.photo}), `${plural(n("photo").n, "photo")} · ${n("photo").size}`],
-    ["movies", "Movies", "movie", d.covers.movie && posterSrc({id: d.covers.movie}), `${plural(n("movie").n, "movie")} · ${n("movie").size}`],
-    ["series", "Series", "video_library", d.covers.series && posterSrc({id: d.covers.series}), `${plural(d.shows.length, "show")} · ${plural(n("series").n, "episode")}`]];
-  const rail = (title, items, tile, to) => items.length ? `<section class="shelf"><header><h2>${esc(title)}</h2><span class="count">${items.length}</span>
-    <button class="seeall" data-to="${to}">See all ›</button></header><div class="rail">${items.map(tile).join("")}</div></section>` : "";
+  const tiles = [["", "Photos", "photo_library", d.photo_cover && thumbSrc({id: d.photo_cover}), `${plural(n("photo").n, "photo")} · ${n("photo").size}`],
+    ...d.library.map(f => [f.topic, f.name, f.stream ? "video_library" : "folder", f.cover && posterSrc({id: f.cover}),
+      f.stream ? `${plural(f.files, "video")} · ${f.size}` : `${plural(f.files, "file")} · ${lock}`])];
+  const rail = (title, items, tile) => items.length ? `<section class="shelf"><header><h2>${esc(title)}</h2><span class="count">${items.length}</span>
+    </header><div class="rail">${items.map(tile).join("")}</div></section>` : "";
   c.innerHTML = `<div class="cinema-top"><section class="shelf"><div class="tvrow">${tiles.map(([to, title, ic, cover, sub]) =>
-      `<button class="tv" data-to="${to}" aria-label="${title}: ${esc(sub)}">${cover ? `<img src="${cover}" alt="">` : `<div class="ph" style="${art(title)}"></div>${icon(ic, "big")}`}
-        <div class="fshade"></div><div class="lbl"><b>${icon(ic)}${title}</b><span>${esc(sub)}</span></div></button>`).join("")}</div></section>
+      `<button class="tv" data-to="${to}" aria-label="${esc(title)}: ${esc(sub)}">${cover ? `<img src="${cover}" alt="">` : `<div class="ph" style="${art(title)}"></div>${icon(ic, "big")}`}
+        <div class="fshade"></div><div class="lbl"><b>${icon(ic)}${esc(title)}</b><span>${esc(sub)}</span></div></button>`).join("")}</div></section>
     ${shelf.length ? row("Continue watching", shelf) : ""}
-    ${rail("Documents", d.folders, docFolderTile, "docs")}${rail("Movie categories", d.categories, folderTile, "movies")}${rail("Shows", d.shows, showTile, "series")}</div>`;
-  c.querySelectorAll("[data-to]").forEach(b => b.onclick = () => go({name: b.dataset.to, topic: null, folder: "", q: "", page: 1, cat: null, show: null}));
+    ${rail("Shows", d.shows, showTile)}${rail("Folders", d.folders, docFolderTile)}</div>`;
+  c.querySelectorAll("[data-to]").forEach(b => b.onclick = () => {
+    const f = folderOf(+b.dataset.to);
+    go({name: !f ? "photos" : f.stream ? "movies" : "docs", topic: f ? f.topic : null, folder: "", q: "", page: 1, cat: null, show: null});
+  });
   c.querySelectorAll("[data-folder]").forEach(b => b.onclick = () => go({name: "docs", topic: +b.dataset.topic, folder: b.dataset.folder, q: "", page: 1}));
-  c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({name: "movies", cat: b.dataset.see, q: "", page: 1}));
-  c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", show: b.dataset.show, season: null, q: ""}));
+  c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", topic: +b.dataset.topic, show: b.dataset.show, season: null, q: ""}));
   c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => playMovie(shelf.find(x => x.id === +b.dataset.movie)));
   if (shelf.some(m => m.playing) || d.shows.some(s => s.playing)) movieTimer = setTimeout(() => { if (V.name === "home") homeView(); }, 3000);
 }
 
 // ------------------------------------------------------------------ series --
 function showTile(s) {
-  return `<button class="card folder-tile" data-show="${esc(s.name)}" aria-label="Open ${esc(s.name)}, ${plural(s.count, "episode")}">
+  return `<button class="card folder-tile" data-show="${esc(s.name)}" data-topic="${s.topic}" aria-label="Open ${esc(s.name)}, ${plural(s.count, "episode")}">
     <div class="pic">${s.cover ? `<img src="${posterSrc({id: s.cover})}" alt="" loading="lazy">` : `<div class="ph" style="${art(s.name)}"></div>`}
       ${s.playing ? '<span class="badge">NOW PLAYING</span>' : ""}
       <div class="fshade"></div><div class="fname">${icon("video_library")}<span>${esc(s.name)}</span></div></div>
@@ -1039,9 +1047,9 @@ function epRow(e) {
 
 async function seriesView() {
   const c = $("content");
-  const inShow = V.show != null && !V.q;  // one show's page; else the shows (or search results)
+  if (V.show == null || V.q) return go({name: "movies", show: null, cat: null}, !!V.q);  // shows are on the folder's page
   let d;
-  try { d = await api("/api/series?" + qs(inShow ? {show: V.show} : V.q ? {q: V.q} : {})); }
+  try { d = await api("/api/series?" + qs({topic: V.topic, show: V.show})); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load series</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "series") return;
   if (d.posters_missing && !d.posters_running) api("/api/posters", {}).catch(() => 0);
@@ -1049,20 +1057,8 @@ async function seriesView() {
   const key = JSON.stringify(["series", V.show, V.q, V.season]), y = key === movieKey ? c.scrollTop : 0;
   movieKey = key;
   $("pager").innerHTML = "";
-  if (!inShow) {
-    c.innerHTML = !d.shows.length ? (V.q ? `<div class="empty">${icon("search")}<h2>No shows match “${esc(V.q)}”</h2></div>`
-        : `<div class="empty">${icon("video_library")}<h2>No series yet</h2><p>Upload episodes and choose Series. Names like Show.S01E02.mkv fill in the show, season and episode.</p>
-           <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`)
-      : `<section class="shelf cinema-top"><header><h2>${V.q ? `Results for “${esc(V.q)}”` : "Shows"}</h2><span class="count">${d.shows.length}</span></header>
-         <div class="grid">${d.shows.map(showTile).join("")}</div></section>`;
-    if ($("emptyup")) $("emptyup").onclick = startUpload;
-    c.scrollTop = y;
-    c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({show: b.dataset.show, season: null, q: ""}));
-    if (d.shows.some(s => s.playing) || d.posters_running) movieTimer = setTimeout(() => { if (V.name === "series") seriesView(); }, 3000);
-    return;
-  }
   if (!d.episodes.length) {
-    c.innerHTML = `<div class="empty">${icon("video_library")}<h2>No episodes of ${esc(V.show)}</h2><p>They may have been deleted or renamed. Go back to Series.</p></div>`;
+    c.innerHTML = `<div class="empty">${icon("video_library")}<h2>No episodes of ${esc(V.show)}</h2><p>They may have been deleted or renamed. Go back to ${esc(rootName())}.</p></div>`;
     return;
   }
   shelf = d.episodes;

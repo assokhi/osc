@@ -344,25 +344,29 @@ class App:
                                 for f, i in info.items()}}
 
     def home(self, _q=None) -> dict:
-        """The start page, like a TV's: a cover for each section (the newest photo or poster), movies and episodes
-        left midway (last stopped first), and the documents folders, movie categories and shows to go into."""
+        """The start page, like a TV's: Photos and a tile for each Library folder (a Stream folder's cover is its
+        newest poster), movies and episodes left midway (last stopped first), then the shows and the documents
+        folders to go into."""
         cfg = config.load()
         db, chat, watched = self._db(), cfg["tg_chat"], self._watched()
         everything = index.movies(db, "")
         started = [(res[1], r) for r in everything + index.episodes(db)
                    if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
         shows = self.series({})["shows"]
+        sizes = index.by_topic(db)
         return {"continue": [self._episode(db, chat, r, watched) if r["kind"] == "series" else self._movie(db, chat, r)
                              for _, r in sorted(started, key=lambda x: -x[0])[:8]],
-                "covers": {"photo": next((r["msg_id"] for r in index.photos(db)
-                                          if (self.thumbs / f"{r['msg_id']}.jpg").is_file()), None),
-                           "movie": next((r["msg_id"] for r in everything
-                                          if (self.posters / f"{r['msg_id']}.jpg").is_file()), None),
-                           "series": next((s["cover"] for s in shows if s["cover"]), None)},
+                "photo_cover": next((r["msg_id"] for r in index.photos(db)
+                                     if (self.thumbs / f"{r['msg_id']}.jpg").is_file()), None),
+                "library": [{**f, "files": n["n"], "size": pipeline.human(n["bytes"]), "cover": next(
+                    (mid for (mid,) in db.execute("select msg_id from items where topic = ? and kind in ('movie', 'series') "
+                                                  "and part < 2 order by msg_id desc", (f["topic"],))
+                     if (self.posters / f"{mid}.jpg").is_file()), None) if f["stream"] else None}
+                            for f in cfg["folders"] for n in [sizes.get(f["topic"], {"n": 0, "bytes": 0})]],
                 "folders": [{"name": f, "topic": fo["topic"], "files": i["n"], "size": pipeline.human(i["bytes"])}
                             for fo in cfg["folders"] if not fo["stream"]
                             for f in index.subfolders(db, "", fo["topic"]) for i in [index.folder_info(db, f, fo["topic"])]],
-                "categories": self._categories(db, everything), "shows": shows}
+                "shows": shows}
 
     def photos(self, _q=None) -> dict:
         """Every photo, the newest upload first, and whether its thumbnail is made yet. Also the pictures still in
@@ -977,24 +981,26 @@ class App:
         """Without show: one entry per show (episode count, seasons, size, cover, what's next). With show: its
         episodes in order with resume points and watched marks, and the episode 'Continue' should play."""
         db, chat = self._db(), config.load()["tg_chat"]
-        watched, show = self._watched(), q.get("show")
+        watched, show, topic = self._watched(), q.get("show"), _topic_q(q, stream=True)
         base = {"up_next": self.up_next, "posters_running": self._poster_worker is not None,
-                "posters_missing": any(not (self.posters / f"{r['msg_id']}.jpg").is_file() for r in index.episodes(db))}
+                "posters_missing": any(not (self.posters / f"{r['msg_id']}.jpg").is_file()
+                                       for r in index.episodes(db, topic=topic))}
         if show is None:
-            shows: dict[str, list] = {}
-            for r in index.episodes(db, None, str(q.get("q", "")).strip()[:100]):
-                shows.setdefault(r["title"], []).append(r)
+            shows: dict[tuple, list] = {}
+            for r in index.episodes(db, None, str(q.get("q", "")).strip()[:100], topic):
+                shows.setdefault((r["topic"], r["title"]), []).append(r)
             out = []
-            for name, rows in shows.items():
+            for (folder, name), rows in sorted(shows.items(), key=lambda x: x[0][1].lower()):
                 eps = [self._episode(db, chat, r, watched) for r in rows]
                 cover = next((e["id"] for e in eps if e["poster"]), None)
-                out.append({"name": name, "count": len(eps), "seasons": len({e["season"] for e in eps}), "cover": cover,
+                out.append({"name": name, "topic": folder, "count": len(eps), "seasons": len({e["season"] for e in eps}), "cover": cover,
                             "size": pipeline.human(sum(r["total"] or r["size"] or 0 for r in rows)),
                             "next": _continue(eps), "playing": any(e["playing"] for e in eps)})
             return {**base, "shows": out}
-        eps = [self._episode(db, chat, r, watched) for r in index.episodes(db, str(show))]
+        eps = [self._episode(db, chat, r, watched) for r in index.episodes(db, str(show), topic=topic)]
         return {**base, "show": str(show), "episodes": eps, "seasons": sorted({e["season"] for e in eps}),
-                "continue": _continue(eps), "shows": sorted({r["title"] for r in index.episodes(db)}, key=str.lower)}
+                "continue": _continue(eps),
+                "shows": sorted({r["title"] for r in index.episodes(db, topic=topic)}, key=str.lower)}
 
     def _episode(self, db, chat: str, r, watched: set[int]) -> dict:
         return {**self._movie(db, chat, r), "season": r["season"], "episode": r["episode"], "label": _se(r),

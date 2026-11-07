@@ -165,6 +165,11 @@ def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
         return {"title": m2[1] if m2 else first.strip(), "year": int(m2[2]) if m2 else None, "name": name.strip(),
                 "tags": tags}
     name = TDL_CAPTION.sub("", first).strip() or fallback
+    ep = next((c for c in (m["name"] or "", name) if _sxe(re.sub(r"[._]+", " ", Path(c).stem))), None)
+    if ep:  # sent from the Telegram app, named like an episode (Friends.S01E02.mkv): sorted into its show
+        show, season, episode = parse_episode(ep)
+        return {"kind": "series", "title": show, "year": None, "name": name, "tags": [], "season": season,
+                "episode": episode}
     title, year = parse_title(name)
     return {"title": title, "year": year, "name": name, "tags": []}
 

@@ -85,9 +85,23 @@ class SeriesTest(UploadCase):
         h = self.a.home()
         self.assertEqual([(c["id"], c.get("label"), c["resume"]) for c in h["continue"]],
                          [(self.eps["S1 E2"]["id"], "S1 E2", 61.0), (dune, None, 61.0)])
-        self.assertEqual(([c["name"] for c in h["categories"]], [x["name"] for x in h["shows"]], h["folders"]),
-                         ([""], [x["name"] for x in self.a.series({})["shows"]], []), "the rows to go into")
-        self.assertEqual(h["covers"], {"photo": None, "movie": None, "series": None}, "no posters made in tests")
+        self.assertEqual(([x["name"] for x in h["shows"]], h["folders"]),
+                         ([x["name"] for x in self.a.series({})["shows"]], []), "the rows to go into")
+        self.assertEqual([(f["name"], f["files"], f["cover"]) for f in h["library"]], [("Documents", 0, None), ("Movies", 5, None)],
+                         "a tile per Library folder (no posters made in tests)")
+
+    def test_episodes_sent_from_the_telegram_app_join_their_show_in_their_folder(self):
+        from osc import config
+        st = self.state.read_text(encoding="utf-8")
+        st = st.replace('"messages": [', '"messages": [{"id": 90, "topic": 4, "file": "Friends.S03E01.mkv", "size": 5, "text": ""}, '
+                                         '{"id": 91, "topic": 2, "file": "Friends.S03E02.mkv", "size": 5, "text": "Friends.S03E02.mkv - video/x-matroska"}, ', 1)
+        self.state.write_text(st, encoding="utf-8")  # no osc caption: the file name says it's an episode
+        config.save(123, [*self.cfg["folders"], {"topic": 4, "name": "Series", "stream": True}])
+        self.a.refresh({"force": 1})
+        self.assertEqual([(s["name"], s["topic"], s["count"]) for s in self.a.series({})["shows"]],
+                         [("Friends", 2, 4), ("Friends", 4, 1), ("Office", 2, 1)], "a show per Stream folder")
+        self.assertEqual([e["label"] for e in self.a.series({"show": "Friends", "topic": "4"})["episodes"]], ["S3 E1"])
+        self.assertEqual([s["name"] for s in self.a.series({"topic": "4"})["shows"]], ["Friends"])
 
     def test_played_to_the_end_marks_watched_and_offers_the_next(self):
         self.finish("S1 E2", 1500)

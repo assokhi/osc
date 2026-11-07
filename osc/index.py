@@ -129,11 +129,13 @@ def movies(db, search: str, category: str | None = None, topic: int | None = Non
     return db.execute(f"select * from items where {where}{t} order by msg_id desc", [*args, *ta]).fetchall()
 
 
-def episodes(db, show: str | None = None, search: str = "") -> list[sqlite3.Row]:
+def episodes(db, show: str | None = None, search: str = "", topic: int | None = None) -> list[sqlite3.Row]:
     """Series episodes (one row each, by part 1), by show, season, episode. show: exactly one show, or None."""
     where, args = "kind = 'series' and part < 2 and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
     if show is not None:
         where, args = where + " and title = ?", [*args, show]
+    t, ta = _in(topic)
+    where, args = where + t, [*args, *ta]
     return db.execute(f"select * from items where {where} order by lower(title), season, episode, msg_id", args).fetchall()
 
 
