@@ -220,10 +220,12 @@ def _send_span(h: http.server.BaseHTTPRequestHandler, stream: Stream, size: int,
     if partial:
         h.send_header("Content-Range", f"bytes {first}-{last}/{size}")
     h.end_headers()
-    with contextlib.suppress(ConnectionError, OSError, crypt.CryptError):  # the player seeks or closes mid-transfer
+    try:
         h.wfile.write(head)
         for chunk in chunks:
             h.wfile.write(chunk)
+    except (OSError, crypt.CryptError):  # the player seeks or closes mid-transfer, or Telegram's stream stopped
+        h.close_connection = True  # the promised length can't be kept: hang up, or the player waits for the rest
 
 
 class JoinRelay(http.server.BaseHTTPRequestHandler):
@@ -277,6 +279,7 @@ class App:
             tools.stop_orphan_streams(self.stream.login.name)
             tools.remove_own(self.stream.login)
         tools.remove_own(LOCAL / "temp")  # copies opened last time
+        index.connect(config.home() / "osc.db", check=True).close()
 
     def _db(self):
         return index.connect(config.home() / "osc.db")
@@ -674,7 +677,6 @@ class App:
         return {"ok": True}
 
     def _work(self):
-        cfg = config.load()
         while True:
             with self._queue:
                 job = next((j for j in self.uploads if j["state"] == "waiting"), None)
@@ -683,18 +685,24 @@ class App:
             if job is None:
                 try:  # refresh before saying "finished", so the lists already show the new files
                     self.refresh({"force": 1})
-                except (tools.ToolError, config.ConfigError):
-                    pass  # the list catches up on the next refresh
+                except Exception:  # noqa: BLE001 - the list catches up on the next refresh; this thread must go on
+                    _log_error()
                 with self._queue:
                     if not any(j["state"] == "waiting" for j in self.uploads):
                         self._worker = None
                         return
                 continue
             try:
+                cfg = config.load()  # for each file: the Library may have changed since the last one
                 self._reencrypt(cfg, job) if job.get("replaces") else pipeline.upload(cfg, job)
                 job["state"] = "done"
-            except (pipeline.UploadError, tools.ToolError, OSError, crypt.CryptError) as e:
-                job["state"], job["error"] = "failed", str(e).splitlines()[-1].strip()
+            except Exception as e:  # noqa: BLE001 - one file's trouble must not leave the rest waiting forever
+                known = isinstance(e, (pipeline.UploadError, tools.ToolError, config.ConfigError, OSError, ValueError))
+                if not known:
+                    _log_error()
+                lines = str(e).strip().splitlines() if known else []
+                job["error"] = lines[-1].strip() if lines else WENT_WRONG
+                job["state"] = "failed"
 
     def delete(self, body) -> dict:
         """Delete from Telegram: listed files (ids), or a documents folder with its subfolders. Only messages that
@@ -944,7 +952,11 @@ class App:
         title = (f"{row['title']} {_se(row)}" if row["kind"] == "series" else
                  f"{row['title']} ({row['year']})" if row["year"] else (row["title"] or row["name"]))
         url = self._url(chat, mid)
-        self.player, self.player_msg = tools.play(url, title, self.watch_later), mid
+        try:
+            self.player, self.player_msg = tools.play(url, title, self.watch_later), mid
+        except (tools.ToolError, OSError):
+            self.stream.stop()  # nobody is watching
+            raise
         threading.Thread(target=self._after_play, args=(self.player, row, url, time.time()), daemon=True).start()
         return {"ok": True}
 
@@ -1045,7 +1057,6 @@ class App:
         if self._playing():
             self.player.wait()
         self.stream.close()
-        tools.remove_own(LOCAL / "temp")  # a copy still open in Word stays; the next start removes it
         with self._queue:
             for j in self.uploads:
                 if j["state"] == "waiting":
@@ -1053,6 +1064,18 @@ class App:
             worker = self._worker
         if worker:
             worker.join()
+        tools.remove_own(LOCAL / "temp")  # last: the job above works there. A copy still open in Word stays; the
+        # next start removes it
+
+
+WENT_WRONG = r"Something went wrong. Details: %LOCALAPPDATA%\osc\app-error.log"
+
+
+def _log_error() -> None:
+    """The exception being handled, for a report. Only the last one is kept."""
+    with contextlib.suppress(OSError):
+        LOCAL.mkdir(parents=True, exist_ok=True)
+        (LOCAL / "app-error.log").write_text(traceback.format_exc(), encoding="utf-8")
 
 
 def _tid(v) -> bool:
@@ -1264,8 +1287,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except tools.ToolError as e:
             self._send(502, json.dumps({"error": str(e).splitlines()[-1].strip()}).encode())
         except Exception:  # noqa: BLE001 - one bad request must not take the window down
-            (LOCAL / "app-error.log").write_text(traceback.format_exc(), encoding="utf-8")
-            self._send(500, b'{"error": "Something went wrong. Details: %LOCALAPPDATA%\\\\osc\\\\app-error.log"}')
+            _log_error()
+            self._send(500, json.dumps({"error": WENT_WRONG}).encode())
 
     def _relay(self, mid: str):
         """Pass tdl's stream through, marked inline with a type osc chose (tdl sends 'Content-Disposition:

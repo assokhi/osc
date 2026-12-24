@@ -128,6 +128,29 @@ class PlayTest(MovieCase):
             self.a.play({"id": self.ids["Dune"]})
         self.assertIn("install line", str(e.exception))
 
+    def test_a_broken_stream_ends_the_connection(self):
+        """The relay keeps connections open (HTTP/1.1): without a hang-up the player would wait for the rest."""
+        s = self.a.stream
+        s.chat, s.parts = "123", ((1, 100),)
+
+        def breaks(_first, _last):
+            yield b"x" * 10
+            raise ConnectionError("Telegram's stream stopped.")
+        s._relay_up()
+        with mock.patch.object(s, "read", breaks):
+            c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=4)
+            self.addCleanup(c.close)
+            c.request("GET", "/123/1")
+            with self.assertRaises(http.client.IncompleteRead):  # not TimeoutError: the end is known at once
+                c.getresponse().read()
+
+    def test_the_stream_stops_when_the_player_cannot_start(self):
+        with mock.patch.object(app.tools, "mpv_exe", return_value=None), self.assertRaises(app.tools.ToolError):
+            self.a.play({"id": self.ids["Dune"]})
+        self.assertIsNone(self.a.stream.proc)
+
+
+
 
 class PosterRouteTest(MovieCase):
     def test_poster_route(self):

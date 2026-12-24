@@ -4,7 +4,6 @@ success", which fails the run: then delete the decorator and move the test next 
 import http.client
 import json
 import os
-import threading
 import unittest
 from unittest import mock
 
@@ -16,70 +15,7 @@ from tests.test_upload import UploadCase
 from tests.test_view import free_port
 
 
-class QueueTest(UploadCase):
-    def finish(self, a):
-        worker = a._worker
-        with mock.patch.object(threading, "excepthook"):  # a dying worker's traceback is the bug, not test output
-            if worker:
-                worker.join(120)
-        return [(j["name"], j["state"]) for j in a.uploads_poll()["jobs"]]
-
-    @unittest.expectedFailure
-    def test_a_folder_added_while_uploading_can_be_uploaded_to(self):
-        """_work reads the settings once; a topic it doesn't know raises ValueError, which kills the worker."""
-        a, real = app.App(), pipeline.upload
-
-        def upload(cfg, job):
-            if job["name"] == "a.pdf":  # while this one uploads, a folder is added and used
-                config.save(123, [*self.cfg["folders"], {"topic": 4, "name": "Work", "stream": False}])
-                a.upload({"files": [{"path": str(self.make("b.pdf")), "kind": "doc", "topic": 4}]})
-            real(cfg, job)
-        with mock.patch.object(pipeline, "upload", upload):
-            a.upload({"files": [{"path": str(self.make("a.pdf")), "kind": "doc"}]})
-            self.assertEqual(self.finish(a), [("a.pdf", "done"), ("b.pdf", "done")])
-
-    @unittest.expectedFailure
-    def test_one_unexpected_error_does_not_stop_the_queue(self):
-        a, real = app.App(), pipeline.upload
-
-        def upload(cfg, job):
-            if job["name"] == "a.pdf":
-                raise RuntimeError("anything")
-            real(cfg, job)
-        with mock.patch.object(pipeline, "upload", upload):
-            a.upload({"files": [{"path": str(self.make(n)), "kind": "doc"} for n in ("a.pdf", "b.pdf")]})
-            self.assertEqual(self.finish(a), [("a.pdf", "failed"), ("b.pdf", "done")])
-        self.assertFalse(a.uploads_poll()["running"])
-
-    @unittest.expectedFailure
-    def test_closing_osc_lets_the_current_re_encryption_finish(self):
-        """App.stop empties %LOCALAPPDATA%\\osc\\temp before it waits for the job that works there."""
-        a, started, go, seen = app.App(), threading.Event(), threading.Event(), []
-
-        def reencrypt(_cfg, job):
-            f = app.LOCAL / "temp" / "reencrypt-1" / "plain"
-            f.parent.mkdir(parents=True)
-            f.write_bytes(b"x")
-            started.set()
-            go.wait(10)
-            seen.append(f.exists())
-        with mock.patch.object(a, "_reencrypt", side_effect=reencrypt):
-            a._enqueue([{"id": "1", "replaces": 1, "name": "a", "state": "waiting", "error": None}], "replaces")
-            self.assertTrue(started.wait(10))
-            threading.Timer(1, go.set).start()
-            a.stop()
-        self.assertEqual(seen, [True])
-
-
 class TelegramSideTest(UploadCase):
-    @unittest.expectedFailure
-    def test_downloading_a_file_deleted_in_the_telegram_app_says_so(self):
-        """tdl skips a deleted message and exits 0 without a file (tdl 0.20.4, app/dl/iter.go)."""
-        pipeline.upload(self.cfg, self.job(self.make("a.pdf"), remove=False))
-        self.state.write_text('{"next_id": 2, "messages": []}', encoding="utf-8")
-        with self.assertRaises(tools.ToolError):
-            tools.download("123", 1, "a.pdf", self.pc / "out")
-
     @unittest.expectedFailure
     def test_deleting_thousands_of_files(self):
         """Windows takes at most 32,767 characters of command line; more ids than that must go in several calls."""
@@ -139,29 +75,6 @@ class NamesTest(UploadCase):
 
 class PlayingTest(MovieCase):
     @unittest.expectedFailure
-    def test_a_broken_stream_ends_the_connection(self):
-        """The relay keeps connections open (HTTP/1.1): after a failure midway the player would wait for the rest."""
-        s = self.a.stream
-        s.chat, s.parts = "123", ((1, 100),)
-
-        def breaks(_first, _last):
-            yield b"x" * 10
-            raise ConnectionError("Telegram's stream stopped.")
-        s._relay_up()
-        with mock.patch.object(s, "read", breaks):
-            c = http.client.HTTPConnection("127.0.0.1", s.port, timeout=4)
-            self.addCleanup(c.close)
-            c.request("GET", "/123/1")
-            with self.assertRaises(http.client.IncompleteRead):  # not TimeoutError: the end is known at once
-                c.getresponse().read()
-
-    @unittest.expectedFailure
-    def test_the_stream_stops_when_the_player_cannot_start(self):
-        with mock.patch.object(tools, "mpv_exe", return_value=None), self.assertRaises(tools.ToolError):
-            self.a.play({"id": self.ids["Dune"]})
-        self.assertIsNone(self.a.stream.proc)
-
-    @unittest.expectedFailure
     def test_the_next_episode_is_from_the_same_folder(self):
         db = self.a._db()
         for topic, first in ((2, 50), (4, 60)):  # the same show in two Stream folders, listed as two shows
@@ -214,12 +127,6 @@ class StartTest(HomeCase):
         (self.home / "osc.toml").write_bytes('tg_chat = "42"\n[[folders]]\ntopic = 3\nname = "Caf\xe9"\n'.encode("cp1252"))
         with self.assertRaises(config.ConfigError):
             config.load()
-
-    @unittest.expectedFailure
-    def test_a_damaged_catalog_is_rebuilt(self):
-        """The catalog is disposable (index.py), but a damaged osc.db makes every page fail until it's deleted by hand."""
-        (self.home / "osc.db").write_bytes(b"not a database, just noise " * 200)
-        self.assertEqual(index.counts(index.connect(self.home / "osc.db")), {})
 
     @unittest.expectedFailure
     def test_an_absurd_id_is_not_found(self):

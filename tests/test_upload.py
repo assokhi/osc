@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -214,6 +215,14 @@ class UploadTest(UploadCase):
         self.assertEqual(pipeline.free_local(str(a), st.st_size, st.st_mtime_ns, good, "/a.pdf"),
                          "it was already gone from this PC")
 
+    def test_downloading_a_file_deleted_in_the_telegram_app_says_so(self):
+        """tdl skips a deleted message and exits 0 without a file (tdl 0.20.4, app/dl/iter.go)."""
+        pipeline.upload(self.cfg, self.job(self.make("a.pdf"), remove=False))
+        self.state.write_text('{"next_id": 2, "messages": []}', encoding="utf-8")
+        with self.assertRaisesRegex(tools.ToolError, "any more"):
+            tools.download("123", 1, "a.pdf", self.pc / "out")
+
+
 
 class CatalogTest(UploadCase):
     def test_refresh_builds_and_replaces_the_catalog(self):
@@ -253,6 +262,60 @@ class CatalogTest(UploadCase):
         self.assertEqual([i["name"] for i in a.docs({"folder": "Inbox"})["items"]], ["x.pdf"])
         self.assertEqual(a.folders()["folders"], ["Inbox"])
         self.assertEqual(os.listdir(self.pc), [], "both PC copies removed after confirmation")
+
+
+class QueueTest(UploadCase):
+    def finish(self, a):
+        worker = a._worker
+        if worker:
+            worker.join(120)
+        return [(j["name"], j["state"]) for j in a.uploads_poll()["jobs"]]
+
+    def test_a_folder_added_while_uploading_can_be_uploaded_to(self):
+        """The worker reads the settings for each file."""
+        a, real = app.App(), pipeline.upload
+
+        def upload(cfg, job):
+            if job["name"] == "a.pdf":  # while this one uploads, a folder is added and used
+                config.save(123, [*self.cfg["folders"], {"topic": 4, "name": "Work", "stream": False}])
+                a.upload({"files": [{"path": str(self.make("b.pdf")), "kind": "doc", "topic": 4}]})
+            real(cfg, job)
+        with mock.patch.object(pipeline, "upload", upload):
+            a.upload({"files": [{"path": str(self.make("a.pdf")), "kind": "doc"}]})
+            self.assertEqual(self.finish(a), [("a.pdf", "done"), ("b.pdf", "done")])
+
+    def test_one_unexpected_error_does_not_stop_the_queue(self):
+        a, real = app.App(), pipeline.upload
+
+        def upload(cfg, job):
+            if job["name"] == "a.pdf":
+                raise RuntimeError("anything")
+            real(cfg, job)
+        with mock.patch.object(pipeline, "upload", upload):
+            a.upload({"files": [{"path": str(self.make(n)), "kind": "doc"} for n in ("a.pdf", "b.pdf")]})
+            self.assertEqual(self.finish(a), [("a.pdf", "failed"), ("b.pdf", "done")])
+        self.assertIn("app-error.log", a.uploads_poll()["jobs"][0]["error"])
+        self.assertIn("RuntimeError: anything", (app.LOCAL / "app-error.log").read_text(encoding="utf-8"))
+        self.assertFalse(a.uploads_poll()["running"])
+
+    def test_closing_osc_lets_the_current_re_encryption_finish(self):
+        """App.stop empties %LOCALAPPDATA%\\osc\\temp before it waits for the job that works there."""
+        a, started, go, seen = app.App(), threading.Event(), threading.Event(), []
+
+        def reencrypt(_cfg, job):
+            f = app.LOCAL / "temp" / "reencrypt-1" / "plain"
+            f.parent.mkdir(parents=True)
+            f.write_bytes(b"x")
+            started.set()
+            go.wait(10)
+            seen.append(f.exists())
+        with mock.patch.object(a, "_reencrypt", side_effect=reencrypt):
+            a._enqueue([{"id": "1", "replaces": 1, "name": "a", "state": "waiting", "error": None}], "replaces")
+            self.assertTrue(started.wait(10))
+            threading.Timer(1, go.set).start()
+            a.stop()
+        self.assertEqual(seen, [True])
+        self.assertFalse((app.LOCAL / "temp").exists())
 
 
 class FoldersTest(UploadCase):

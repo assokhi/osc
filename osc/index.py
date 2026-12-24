@@ -30,9 +30,25 @@ create index if not exists items_by_folder on items (kind, folder, name);
 PAGE = 50
 
 
-def connect(path: Path) -> sqlite3.Connection:
+def connect(path: Path, check: bool = False) -> sqlite3.Connection:
+    """The catalog. A damaged one is set aside (osc.db.damaged) and starts empty: the next refresh fills it from
+    Telegram. check: also read through the whole file for damage (osc does once, when it starts)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path)
+    try:
+        if check and db.execute("pragma quick_check(1)").fetchone()[0] != "ok":
+            raise sqlite3.DatabaseError("damaged")
+        return _prepare(db)
+    except sqlite3.OperationalError:  # locked, or the disk is full: not damage
+        db.close()
+        raise
+    except sqlite3.DatabaseError:
+        db.close()
+        path.replace(path.with_name(path.name + ".damaged"))
+        return _prepare(sqlite3.connect(path))
+
+
+def _prepare(db: sqlite3.Connection) -> sqlite3.Connection:
     db.row_factory = sqlite3.Row
     cols = {r[1] for r in db.execute("pragma table_info(items)")}
     if cols and "taken" not in cols:  # catalog from before photos (or older): it's rebuilt from Telegram anyway

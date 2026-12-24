@@ -318,6 +318,38 @@ class ConfigTest(HomeCase):
             config.topic_for(cfg, "photo")
 
 
+class CatalogFileTest(HomeCase):
+    def test_a_damaged_catalog_is_set_aside_and_starts_empty(self):
+        db = self.home / "osc.db"
+        noise = b"not a database, just noise " * 200
+        db.write_bytes(noise)
+        app.App()
+        self.assertEqual(index.counts(index.connect(db)), {})
+        self.assertEqual((self.home / "osc.db.damaged").read_bytes(), noise)
+
+    def test_damage_deep_in_the_file_is_found_at_start(self):
+        path = self.home / "osc.db"
+        db = index.connect(path)
+        index.replace_topic(db, 3, "doc", [{"msg_id": i, "name": f"file {i}.pdf"} for i in range(2000)])
+        db.close()
+        data = bytearray(path.read_bytes())
+        data[len(data) // 2:len(data) // 2 + 8192] = b"\xff" * 8192  # the header still looks fine
+        path.write_bytes(data)
+        app.App()
+        self.assertEqual(index.counts(index.connect(path)), {})
+
+    def test_a_good_or_a_busy_catalog_is_left_alone(self):
+        path = self.home / "osc.db"
+        db = index.connect(path)
+        index.replace_topic(db, 3, "doc", [{"msg_id": 1, "name": "a.pdf"}])
+        app.App()
+        self.assertEqual(index.counts(index.connect(path))["doc"]["n"], 1)
+        with mock.patch.object(index, "_prepare", side_effect=index.sqlite3.OperationalError("database is locked")), \
+                self.assertRaises(index.sqlite3.OperationalError):
+            index.connect(path)
+        self.assertEqual([p.name for p in self.home.glob("osc.db*")], ["osc.db"])
+
+
 class DownloadTest(HomeCase):
     def test_download_and_reveal_only_what_they_should(self):
         a = app.App()
