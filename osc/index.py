@@ -1,4 +1,5 @@
 """SQLite catalog of what's on Telegram. Disposable: rebuilt from the topic exports (docs/plan 09, G-4)."""
+import re
 import sqlite3
 from pathlib import Path
 
@@ -106,11 +107,16 @@ def _in(topic: int | None) -> tuple[str, tuple]:
     return ("", ()) if topic is None else (" and topic = ?", (topic,))
 
 
+def _like(search: str) -> str:
+    """The pattern for `like ? escape '\\'`: what was typed, with % and _ meaning just themselves."""
+    return "%" + re.sub(r"([\\%_])", r"\\\1", search) + "%"
+
+
 def docs(db, folder: str, search: str, page: int, topic: int | None = None) -> tuple[list[sqlite3.Row], int]:
     """One page of documents: in `folder` (not its subfolders), or matching `search` anywhere in the topic."""
     t, ta = _in(topic)
     if search:
-        where, args = "kind = 'doc' and (name like ? or folder like ?)" + t, (f"%{search}%", f"%{search}%", *ta)
+        where, args = "kind = 'doc' and (name like ? escape '\\' or folder like ? escape '\\')" + t, (*[_like(search)] * 2, *ta)
     else:
         where, args = "kind = 'doc' and folder = ?" + t, (folder, *ta)
     total = db.execute(f"select count(*) from items where {where}", args).fetchone()[0]
@@ -149,7 +155,7 @@ def movies(db, search: str, category: str | None = None, topic: int | None = Non
     """Newest first, one row per movie (a movie in parts is listed by its part 1). category: a name ('Anime'),
     '' for movies without one, None for all."""
     # ponytail: parts whose part 1 is gone don't list; only if part 1 is deleted outside osc
-    where, args = "kind = 'movie' and part < 2 and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
+    where, args = "kind = 'movie' and part < 2 and (title like ? escape '\\' or name like ? escape '\\')", [_like(search)] * 2
     if category == "":
         where += " and tags = ''"
     elif category is not None:
@@ -160,7 +166,7 @@ def movies(db, search: str, category: str | None = None, topic: int | None = Non
 
 def episodes(db, show: str | None = None, search: str = "", topic: int | None = None) -> list[sqlite3.Row]:
     """Series episodes (one row each, by part 1), by show, season, episode. show: exactly one show, or None."""
-    where, args = "kind = 'series' and part < 2 and (title like ? or name like ?)", [f"%{search}%", f"%{search}%"]
+    where, args = "kind = 'series' and part < 2 and (title like ? escape '\\' or name like ? escape '\\')", [_like(search)] * 2
     if show is not None:
         where, args = where + " and title = ?", [*args, show]
     t, ta = _in(topic)
@@ -211,7 +217,7 @@ def recent(db, search: str = "", limit: int = 50) -> list[sqlite3.Row]:
     Home's search uses it."""
     where, args = "part < 2", []
     if search:
-        where, args = where + " and (name like ? or title like ? or folder like ?)", [f"%{search}%"] * 3
+        where, args = where + " and (name like ? escape '\\' or title like ? escape '\\' or folder like ? escape '\\')", [_like(search)] * 3
     return db.execute(f"select * from items where {where} order by date desc, msg_id desc limit ?", [*args, limit]).fetchall()
 
 

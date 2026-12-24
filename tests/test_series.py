@@ -4,7 +4,7 @@ import subprocess
 import sys
 import time
 
-from osc import app, pipeline
+from osc import app, index, pipeline
 from tests.test_upload import UploadCase
 
 
@@ -127,3 +127,10 @@ class SeriesTest(UploadCase):
     def test_deleting_a_season(self):
         self.a.delete({"ids": [self.eps["S1 E1"]["id"], self.eps["S1 E2"]["id"]]})
         self.assertEqual([e["label"] for e in self.a.series({"show": "Friends"})["episodes"]], ["S2 E1"])
+
+    def test_the_next_episode_is_from_the_same_folder(self):
+        db = self.a._db()
+        for topic, first in ((2, 50), (4, 60)):  # the same show in two Stream folders, listed as two shows
+            index.replace_topic(db, topic, "series", [{"msg_id": first + n, "name": f"{n}.mkv", "title": "Friends", "season": 1,
+                                                       "episode": n} for n in (1, 2)])
+        self.assertEqual(self.a._next_episode(index.get(db, 51))["msg_id"], 52)

@@ -14,12 +14,13 @@ TG_LIMIT = 2000 * 1024 * 1024  # Telegram's per-file limit on a free account
 # A bigger movie goes up as byte-for-byte parts; each caption ends with this line, so the catalog can join them.
 PART = re.compile(r"\nosc-part (\d+)/(\d+) ([0-9a-f]{8}) (\d+)$")
 EP = re.compile(r"\nosc-ep (\d{1,3}) (\d{1,4})$")  # a series episode, in a Stream folder's topic
-PHOTO = re.compile(r"\nosc-photo (\d{1,12})$")  # a photo (in a documents folder's topic) and when it was taken
+PHOTO = re.compile(r"\nosc-photo (-?\d{1,12})$")  # a photo (in a documents folder's topic) and when it was taken
 IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".avif", ".tif", ".tiff"}
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
 TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
-YEAR = re.compile(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)")
+# A year right before another one belongs to the title: 'Blade Runner 2049 2017'
+YEAR = re.compile(r"(?<!\d)(19[2-9]\d|20[0-4]\d)(?!\d)(?![\s(\[]+(?:19[2-9]\d|20[0-4]\d)(?!\d))")
 RELEASE_JUNK = re.compile(r"\b(2160p|1080p|720p|480p|4k|web[- ]?dl|webrip|bluray|brrip|bdrip|hdrip|dvdrip|x26[45]|"
                           r"h\.?26[45]|hevc|hdr|aac|ddp?5\.1|hindi|english|dual audio|esubs?)\b", re.IGNORECASE)
 
@@ -60,7 +61,9 @@ def kind_for(path: str) -> str:
 
 
 def _sxe(s: str):
-    return re.search(r"(?i)\bs(\d{1,2})[ -]?e(\d{1,3})", s) or re.search(r"(?i)\b(\d{1,2})x(\d{2,3})\b", s)
+    return re.search(r"(?i)\bs(\d{1,2})[ -]?e(\d{1,3})", s) or re.search(
+        r"(?i)\b(\d{1,2})x(?!26[45]\b)(\d{2,3})\b", s)  # not 'DDP5.1x264'
+
 
 
 def parse_episode(filename: str) -> tuple[str, int, int]:
@@ -146,7 +149,7 @@ def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
             text = crypt.reveal(key, text) if key else ""
         except crypt.CryptError:
             text = ""
-        return {**(describe(kind, msg_id, {**m, "text": text}) if text else
+        return {**(describe(kind, msg_id, {**m, "text": text, "name": text.rpartition("/")[2]}) if text else
                    {"folder": "", "name": locked_name(msg_id)}), "enc": 1}
     fallback = m["name"] or f"telegram-{msg_id}"
     p = PART.search(text) if kind == "movie" else None
@@ -163,9 +166,13 @@ def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
     if ph:
         return {"kind": "photo", "folder": "", "name": text[:ph.start()].strip() or fallback, "taken": int(ph[1])}
     if kind == "doc":
-        if "/" in text and "\n" not in text and not TDL_CAPTION.search(text):
-            folder, _, name = text.rpartition("/")
-            return {"folder": folder.strip("/"), "name": name or fallback}
+        folder, slash, name = text.rpartition("/")
+        # osc's caption ends with the file's own name. A caption typed in Telegram ("Bill due 12/2025") or tdl's
+        # default ("Scan - application/pdf") doesn't; the same extension is enough if the name isn't exactly equal.
+        ext = Path(name).suffix.lower()
+        if slash and "\n" not in text and (name == m["name"] or (
+                ext and ext == Path(m["name"] or "").suffix.lower() and not TDL_CAPTION.search(text))):
+            return {"folder": folder.strip("/"), "name": name}
         return {"folder": "", "name": fallback}
     first, _, rest = text.partition("\n")
     if rest:

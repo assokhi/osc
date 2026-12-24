@@ -91,6 +91,13 @@ class PhotoUploadTest(UploadCase):
         self.assertEqual(crypt.reveal(K, m["text"]), "IMG_0001.png\nosc-photo 1767225600")
         self.assertEqual([r["enc"] for r in index.photos(self.a._db())], [1])
 
+    def test_a_picture_dated_before_1970_is_still_a_photo(self):
+        f = self.make("scan.png")
+        os.utime(f, (-86400, -86400))
+        cap = app._job({"path": str(f), "kind": "photo"}, False)["caption"]
+        self.assertEqual(pipeline.describe("doc", 7, {"text": crypt.reveal(K, cap), "name": "scan.png"}).get("kind"), "photo")
+
+
 
     def test_pictures_in_documents_move_to_photos_and_back(self):
         pdf = self.make("scan.pdf", b"%PDF")

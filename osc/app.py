@@ -991,7 +991,7 @@ class App:
         (LOCAL / "watched.json").write_text(json.dumps(sorted(self._watched() | {mid})), encoding="utf-8")
 
     def _next_episode(self, row):
-        eps = index.episodes(self._db(), row["title"])
+        eps = index.episodes(self._db(), row["title"], topic=row["topic"])
         at = next((i for i, r in enumerate(eps) if r["msg_id"] == row["msg_id"]), None)
         return eps[at + 1] if at is not None and at + 1 < len(eps) else None
 

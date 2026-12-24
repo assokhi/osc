@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from osc import app, config, index, pipeline, tools
+from osc import app, config, crypt, index, pipeline, tools
 
 FAKE = str(Path(__file__).parent / "fakes" / "tdl_fake.py")
 
@@ -49,7 +49,28 @@ class ParseTest(unittest.TestCase):
             ("movie", "Sholay (1975)\nSholay.mkv\n#हिंदी_फ़िल्में",
              {"title": "Sholay", "year": 1975, "name": "Sholay.mkv", "tags": ["हिंदी फ़िल्में"]}),
         ):
-            self.assertEqual(pipeline.describe(kind, 7, {"text": cap, "name": "file.bin"}), want, cap)
+            sent_as = "file.pdf" if cap.startswith("Taxes") else "top.pdf" if cap == "/top.pdf" else "file.bin"
+            self.assertEqual(pipeline.describe(kind, 7, {"text": cap, "name": sent_as}), want, cap)
+
+    def test_a_folder_name_with_a_dash_is_kept(self):
+        self.assertEqual(pipeline.describe("doc", 7, {"text": "Bank - 2025/a.pdf", "name": "a.pdf"}),
+                         {"folder": "Bank - 2025", "name": "a.pdf"})
+        m = {"text": crypt.hide(bytes(32), "Bank - 2025/a.pdf"), "name": "0123456789abcdef.osc"}
+        self.assertEqual(pipeline.describe("doc", 7, m, bytes(32)), {"folder": "Bank - 2025", "name": "a.pdf", "enc": 1})
+
+    def test_a_caption_typed_in_telegram_is_not_a_folder(self):
+        self.assertEqual(pipeline.describe("doc", 7, {"text": "Bill due 12/2025", "name": "bill.pdf"}),
+                         {"folder": "", "name": "bill.pdf"})
+
+    def test_a_year_in_the_title(self):
+        self.assertEqual(pipeline.parse_title("Blade.Runner.2049.2017.1080p.mkv"), ("Blade Runner 2049", 2017))
+        self.assertEqual(pipeline.parse_title("Wonder Woman 1984 (2020) [1080p].mkv"), ("Wonder Woman 1984", 2020))
+        self.assertEqual(pipeline.parse_title("Heat.1995.Remastered.2017.mkv"), ("Heat", 1995), "only years side by side")
+
+    def test_audio_tags_are_not_an_episode(self):
+        self.assertEqual(pipeline.kind_for("Heat.1995.1080p.DDP5.1x264.mkv"), "movie")
+        self.assertEqual(pipeline.parse_episode("the office 3x07.mp4"), ("the office", 3, 7))
+
 
 
     def test_captions_read_back_as_written(self):
@@ -269,6 +290,16 @@ class CatalogTest(UploadCase):
         self.assertEqual([i["name"] for i in a.docs({"folder": "Inbox"})["items"]], ["x.pdf"])
         self.assertEqual(a.folders()["folders"], ["Inbox"])
         self.assertEqual(os.listdir(self.pc), [], "both PC copies removed after confirmation")
+
+    def test_searching_for_an_underscore(self):
+        db = index.connect(self.home / "osc.db")
+        index.replace_topic(db, 3, "doc", [{"msg_id": 1, "name": "a_b.pdf"}, {"msg_id": 2, "name": "axb.pdf"}])
+        self.assertEqual([r["name"] for r in index.docs(db, "", "a_b", 1)[0]], ["a_b.pdf"])
+        for wild in ("%", "\\"):
+            self.assertEqual((index.docs(db, "", wild, 1)[1], index.recent(db, wild), index.movies(db, wild), index.episodes(db, None, wild)),
+                             (0, [], [], []), wild)
+        self.assertEqual([r["name"] for r in index.recent(db, "B.PDF")], ["axb.pdf", "a_b.pdf"], "any case")
+
 
 
 class QueueTest(UploadCase):
