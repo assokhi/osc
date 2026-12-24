@@ -626,7 +626,7 @@ class App:
         key, jobs = self._key(), []
         for r in index.plain_docs(self._db()):
             cap = crypt.hide(key, pipeline.caption(r["kind"], r["name"], r["folder"], taken=r["taken"] or 0))
-            long = len(cap) > 1024  # Telegram's caption limit
+            long = pipeline.too_long(cap)
             jobs.append({"id": secrets.token_hex(4), "path": None, "name": r["name"], "kind": r["kind"], "caption": cap,
                          "bytes": r["size"] or 1, "size": pipeline.human(r["size"] or 0), "mtime_ns": None,
                          "remove_local": False, "state": "failed" if long else "waiting", "kept": None, "msg_id": None,
@@ -777,6 +777,9 @@ class App:
                                      + (pipeline.part_line(r["part"], r["parts"], r["grp"], r["total"]) if r["grp"] else ""))
         else:
             raise ValueError("Choose where to move them.")
+        long = next((r["name"] for r in rows if pipeline.too_long(caps[r["msg_id"]])), None)
+        if long:  # before the first edit, so nothing is half moved
+            raise ValueError(f"{long}: the folder and name are too long for Telegram. Nothing was moved.")
         chat, moved = config.load()["tg_chat"], 0
         try:
             for mid, cap in caps.items():
@@ -1095,7 +1098,7 @@ def _topic_q(q: dict, stream: bool) -> int | None:
 
 def _int(v, default: int) -> int:
     try:
-        return max(1, int(v))
+        return min(max(1, int(v)), 10**9)  # more than SQLite can count would be an error
     except (TypeError, ValueError):
         return default
 
@@ -1185,8 +1188,6 @@ def _job(f, remove_local: bool) -> dict:
         key = crypt.load_key()  # raises if this PC's key can't be opened: never a plain upload by mistake
         if key:
             cap, enc = crypt.hide(key, cap), True
-            if len(cap) > 1024:  # Telegram's caption limit
-                raise ValueError(f"{p.name}: the folder and name are too long to encrypt. Use a shorter folder.")
     elif kind == "movie":
         parsed_title, parsed_year = pipeline.parse_title(p.name)
         title = " ".join(str(f.get("title", "")).split())[:200] or parsed_title
@@ -1199,6 +1200,8 @@ def _job(f, remove_local: bool) -> dict:
         cap = pipeline.caption("series", p.name, title=show, season=season, episode=episode)
     else:
         raise ValueError("Choose Documents, Photos, Movies or Series for each file.")
+    if pipeline.too_long(cap):
+        raise ValueError(f"{p.name}: the folder and name are too long for Telegram. Use a shorter folder.")
     topic = config.topic_for(config.load(), kind, f.get("topic"))  # the folder picked, else the first that fits
     return {"id": secrets.token_hex(4), "path": str(p), "name": p.name, "kind": kind, "caption": cap, "topic": topic,
             "bytes": st.st_size, "size": pipeline.human(st.st_size), "mtime_ns": st.st_mtime_ns,
@@ -1275,7 +1278,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(404, b'{"error": "not found"}')
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 65536:
+            if n > (4 << 20 if url.path == "/api/upload" else 65536):  # 500 files with long paths are ~200 KB
                 raise ValueError("Request too large.")
             body = (json.loads(self.rfile.read(n) or b"{}") if self.command == "POST" else
                     {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items() if k != "t"})

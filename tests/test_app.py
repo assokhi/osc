@@ -85,6 +85,26 @@ class ServerTest(HomeCase):
         top = json.loads(self.req("GET", "/api/docs", {"X-Token": self.srv.token})[1])
         self.assertEqual(([i["name"] for i in top["items"]], top["subfolders"]), (["top.pdf"], ["Taxes"]))
 
+    def test_the_500_files_an_upload_allows_fit_in_a_request(self):
+        config.save(42, [{"topic": 3, "name": "Documents", "stream": False}])
+        folder = self.home / ("Pictures from the family trip to the mountains " + "x" * 40)
+        folder.mkdir()
+        files = []
+        for i in range(500):
+            f = folder / f"IMG_20251224_{i:06}.jpg"
+            f.write_bytes(b"x")
+            files.append({"path": str(f), "kind": "photo", "folder": ""})
+        with mock.patch.object(app.App, "_enqueue"):
+            code, answer = self.req("POST", "/api/upload", {"X-Token": self.srv.token}, {"remove_local": False, "files": files})
+        self.assertEqual((code, json.loads(answer)), (200, {"ok": True}))
+
+    def test_absurd_numbers_are_not_found_rather_than_an_error(self):
+        h, huge = {"X-Token": self.srv.token}, "9" * 30
+        for path, want in ((f"/photo/{huge}", 404), (f"/view/{huge}", 404), (f"/api/docs?page={huge}", 200)):
+            self.assertEqual(self.req("GET", path, h)[0], want, path)
+        self.assertEqual(self.req("POST", "/api/download", h, {"id": int(huge)})[0], 400)
+
+
 
     def test_errors_reach_the_page_as_a_message(self):
         h = {"X-Token": self.srv.token}
@@ -92,7 +112,8 @@ class ServerTest(HomeCase):
         self.assertEqual(self.req("GET", "/api/nothing", h)[0], 404)
         self.assertEqual(self.req("GET", "/api/delete", h)[0], 404, "a change needs POST")
         self.assertEqual(self.req("POST", "/api/upload", h, ["not", "an", "object"])[0], 400)
-        self.assertEqual(self.req("POST", "/api/upload", {**h, "Content-Length": "70000"})[0], 400, "too large")
+        self.assertEqual(self.req("POST", "/api/move", {**h, "Content-Length": "70000"})[0], 400, "too large")
+        self.assertEqual(self.req("POST", "/api/upload", {**h, "Content-Length": str(5 << 20)})[0], 400, "even for uploads")
         code, body = self.req("GET", "/api/movies", h)
         self.assertEqual((code, "finish setup" in json.loads(body)["error"]), (400, True), "no settings yet")
         for error, want, text in ((app.tools.ToolError("tdl failed:\nlogged out"), 502, "logged out"),
@@ -316,6 +337,12 @@ class ConfigTest(HomeCase):
         self.assertEqual(config.topic_for(cfg, "series"), 5)
         with self.assertRaisesRegex(ValueError, "Telegram app"):  # no documents folder yet: say where to make one
             config.topic_for(cfg, "photo")
+
+    def test_a_settings_file_in_the_wrong_encoding_is_a_config_error(self):
+        (self.home / "osc.toml").write_bytes('tg_chat = "42"\n[[folders]]\ntopic = 3\nname = "Caf\xe9"\n'.encode("cp1252"))
+        with self.assertRaisesRegex(config.ConfigError, "UTF-8"):
+            config.load()
+
 
 
 class CatalogFileTest(HomeCase):

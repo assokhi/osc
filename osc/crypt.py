@@ -184,6 +184,8 @@ def _file_reader(path: Path):
 def plain_range(key: bytes, read, sealed: int, first: int, last: int):
     """Plain bytes first..last of an encrypted file, from read(a, b): its sealed bytes a..b in pieces (Telegram's
     stream, or a local file). Only the chunks that hold the range are fetched and checked."""
+    if sealed < HEAD + TAG:  # no whole chunk: it would read as an empty file
+        raise CryptError("This file was cut short on Telegram.")
     fk, n = _keys(key)[2], -(-(sealed - HEAD) // SEALED)
     head = b"".join(read(0, HEAD - 1))
     if len(head) != HEAD or head[:4] != MAGIC:

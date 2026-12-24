@@ -423,8 +423,8 @@ def stop_orphan_streams(marker: str) -> None:
 def delete_messages(chat: str, ids: list[int]) -> None:
     """Delete messages from the group with the tdl login, via osc's tdl extension (tdl has no delete).
     The ONLY place osc deletes anything on Telegram; the app passes only ids from its own catalog."""
-    if ids:
-        _run_tdl(["osc", "delete", str(chat), *map(str, ids)], 60)
+    for i in range(0, len(ids), 2000):  # Windows takes at most 32,767 characters of command line
+        _run_tdl(["osc", "delete", str(chat), *map(str, ids[i:i + 2000])], 60)
 
 
 def edit_caption(chat: str, msg_id: int, caption: str) -> None:

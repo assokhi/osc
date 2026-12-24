@@ -117,6 +117,11 @@ def caption(kind: str, name: str, folder: str = "", title: str = "", year: int |
     return head + ("\n" + " ".join("#" + t.replace(" ", "_") for t in tags) if tags else "")
 
 
+def too_long(cap: str) -> bool:
+    """Telegram takes captions of at most 1024 UTF-16 units (an emoji counts as two)."""
+    return len(cap.encode("utf-16-le")) // 2 > 1024
+
+
 def part_line(part: int, parts: int, grp: str, total: int) -> str:
     return f"\nosc-part {part}/{parts} {grp} {total}"
 

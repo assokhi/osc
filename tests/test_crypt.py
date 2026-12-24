@@ -66,6 +66,12 @@ class FileTest(HomeCase):
                 with self.assertRaises(crypt.CryptError, msg=what):
                     crypt.decrypt_file(K, bad, self.home / "out")
 
+    def test_an_encrypted_file_cut_to_its_header_is_damaged(self):
+        """osc never uploads an empty file, yet this 'decrypts' to one without an error."""
+        (self.home / "cut").write_bytes(crypt.MAGIC + bytes(8))
+        with self.assertRaises(crypt.CryptError):
+            crypt.decrypt_file(K, self.home / "cut", self.home / "out")
+
 
 class KeyTest(HomeCase):
     def test_recovery_code(self):

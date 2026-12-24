@@ -222,6 +222,13 @@ class UploadTest(UploadCase):
         with self.assertRaisesRegex(tools.ToolError, "any more"):
             tools.download("123", 1, "a.pdf", self.pc / "out")
 
+    def test_a_caption_too_long_for_telegram_is_refused_before_the_upload(self):
+        with self.assertRaises(ValueError):
+            self.job(self.make("a.pdf"), folder="/".join(["f" * 60] * 20))
+        self.assertFalse(pipeline.too_long("x" * 1024))
+        self.assertTrue(pipeline.too_long("x" * 1023 + "📄"), "Telegram counts an emoji as two")
+
+
 
 
 class CatalogTest(UploadCase):
@@ -390,3 +397,17 @@ class DeleteTest(UploadCase):
         self.assertEqual(len(self.remote()), 4, "nothing deleted by bad requests")
         self.assertEqual(self.a.delete({"ids": self.ids({"top.pdf"})}), {"deleted": 1})
         self.assertEqual(len(self.remote()), 3)
+
+    def test_deleting_thousands_of_files(self):
+        """Windows takes at most 32,767 characters of command line; more ids than that must go in several calls."""
+        ids = list(range(1_000_000, 1_006_000))
+        keep = [{"id": 7, "topic": 3, "file": "keep.pdf", "size": 1, "text": "/keep.pdf"}]
+        self.state.write_text(json.dumps({"next_id": 1, "messages": keep + [{**keep[0], "id": i} for i in ids]}), encoding="utf-8")
+        tools.delete_messages("123", ids)
+        self.assertEqual([m["id"] for m in self.remote()], [7])
+
+    def test_a_move_too_long_for_telegram_moves_nothing(self):
+        before = self.remote()
+        with self.assertRaisesRegex(ValueError, "Nothing was moved"):
+            self.a.move({"ids": self.ids(["a.pdf", "top.pdf"]), "folder": "/".join(["f" * 60] * 20)})
+        self.assertEqual(self.remote(), before)

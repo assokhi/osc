@@ -38,6 +38,8 @@ def load() -> dict:
         raise ConfigError(f"no config file at {path}. Open osc and finish setup.") from None
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path} is not valid TOML: {e}") from None
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path} isn't saved as UTF-8. Open it in Notepad and save it with the encoding UTF-8.") from None
 
     chat = str(raw.get("tg_chat", "")).strip()
     if not chat.lstrip("-").isdigit():

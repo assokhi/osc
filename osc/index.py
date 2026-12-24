@@ -78,7 +78,10 @@ def keep_topics(db, topics: list[int]) -> None:
 
 
 def get(db, msg_id: int) -> sqlite3.Row | None:
-    return db.execute("select * from items where msg_id = ?", (msg_id,)).fetchone()
+    try:
+        return db.execute("select * from items where msg_id = ?", (msg_id,)).fetchone()
+    except OverflowError:  # a number too big to be any message
+        return None
 
 
 def group(db, row: sqlite3.Row) -> list[sqlite3.Row]:
