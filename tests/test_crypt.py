@@ -162,6 +162,7 @@ class EncryptedDocsTest(UploadCase):
 
     def test_retry_does_not_upload_twice(self):
         again = self.make("passport scan.pdf", self.data)
+        os.utime(again, (1_700_000_000, 1_700_000_000))  # not changed since
         app.pipeline.upload(self.cfg, app._job({"path": str(again), "kind": "doc", "folder": "Bank/2026"}, False))
         self.assertEqual(len(self.remote()), 1, "same hidden caption and size: already there")
 
@@ -205,6 +206,16 @@ class EncryptedDocsTest(UploadCase):
         self.a.key_restore({"code": crypt.code_of(K)})
         self.a.refresh({"force": 1})
         self.assertEqual(self.a.docs({"folder": "Bank/2026"})["items"][0]["name"], "passport scan.pdf")
+
+    def test_moving_a_document_locked_with_another_key_keeps_its_name(self):
+        crypt.key_path().unlink()
+        crypt.save_key(bytes(32))  # a second PC where encryption was turned on anew, not with the first PC's code
+        self.a.refresh({"force": 1})
+        (item,) = self.a.docs({})["items"]
+        self.assertTrue(item["locked"])
+        with self.assertRaisesRegex(ValueError, "lose the name"):
+            self.a.move({"ids": [item["id"]], "folder": "X"})  # would write "Locked document N" as its name
+        self.assertEqual(crypt.reveal(K, self.remote()[0]["text"]), "Bank/2026/passport scan.pdf")
 
     def test_unreadable_key_never_uploads_in_the_clear(self):
         crypt.key_path().write_bytes(b"not a DPAPI blob")

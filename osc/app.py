@@ -740,6 +740,9 @@ class App:
                 raise ValueError("Only documents and photos go into folders.")
             if photos and any(Path(r["name"]).suffix.lower() not in pipeline.IMAGE for r in rows):
                 raise ValueError("Only pictures go to Photos.")
+            if any(_unread(r) for r in rows):
+                raise ValueError("osc can't read this document's name, and moving it would lose the name for good. Press "
+                                 "Refresh; if it's still locked, it was encrypted with another recovery code.")
             folder = pipeline.clean_folder(str(body.get("folder", "")))
             key = self._key() if any(r["enc"] for r in rows) else None  # an encrypted name stays encrypted
             caps = {r["msg_id"]: crypt.hide(key, c) if r["enc"] else c for r in rows
@@ -1081,9 +1084,14 @@ def _item(r) -> dict:
             "tags": [c for c in r["tags"].split("|") if c]}
 
 
+def _unread(r) -> bool:
+    """An encrypted document whose name this PC's key couldn't read (no key, or another one) at the last refresh."""
+    return bool(r["enc"]) and r["name"] == pipeline.locked_name(r["msg_id"])
+
+
 def _listed(r, keyless: bool) -> dict:
     """A file in a list (Documents, Home): its kind, and whether it's encrypted, or locked (keyless: no key here)."""
-    return {**_item(r), "kind": r["kind"], "enc": bool(r["enc"]), "locked": bool(r["enc"]) and keyless,
+    return {**_item(r), "kind": r["kind"], "enc": bool(r["enc"]), "locked": bool(r["enc"]) and (keyless or _unread(r)),
             "label": _se(r) if r["kind"] == "series" else None}
 
 

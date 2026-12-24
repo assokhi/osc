@@ -759,7 +759,7 @@ function toast(msg, ms = 4500) {
 }
 
 function openItem(i) {
-  if (i.locked) return toast("This document is encrypted and this PC has no key. Settings → Encryption → enter your recovery code.", 7000);
+  if (i.locked) return toast("This document is encrypted and this PC doesn't have its key. Settings → Encryption → enter the recovery code it was encrypted with.", 7000);
   return i.view ? viewer(i) : openCopy(i);
 }
 
@@ -1565,7 +1565,7 @@ function drawUploads() {
   const p = $("uppop");
   p.innerHTML = `${ups.jobs.map(j => `<div class="job ${j.state}">${icon(j.state === "done" ? "check_circle" : j.state === "failed" ? "error"
       : ["waiting", "cancelled"].includes(j.state) ? "hourglass_top" : "cloud_upload")}<div class="grow"><div>${esc(j.name)}</div>
-      <div class="s">${esc(STATE[j.state] || j.state)}${["uploading", "preparing"].includes(j.state) ? ` ${j.pct}%${j.part ? ` · part ${j.part}` : ""}` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && j.remove_local
+      <div class="s">${esc(STATE[j.state] || j.state)}${["uploading", "preparing"].includes(j.state) ? ` ${j.pct}%${j.part ? ` · part ${j.part}` : ""}` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && (j.kept || j.remove_local)
         ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div>
       ${["preparing", "uploading", "confirming"].includes(j.state) ? `<div class="bar" role="progressbar" aria-label="${esc(j.name)}" aria-valuenow="${j.pct}"><i style="width:${j.pct}%"></i></div>` : ""}</div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
     <div style="display:flex;justify-content:flex-end;padding:6px 14px 4px"><button class="btn small" id="clr" ${ups.running ? "disabled" : ""}>Clear finished</button></div>`;

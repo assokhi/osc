@@ -217,6 +217,25 @@ class PartsTest(MovieCase):
         self.a.delete({"ids": [self.big["id"]]})
         self.assertEqual(self.parts(), [])
 
+    def test_two_copies_of_one_file_stay_apart(self):
+        """Parts are joined by a hash of the PC file, so both copies share it."""
+        path = self.make("Again.2021.mkv", self.data)
+        for cat in ("Anime", "Cartoon"):
+            app.pipeline.upload(self.cfg, app._job({"path": str(path), "kind": "movie", "category": cat}, False))
+        self.a.refresh({"force": 1})
+        copies = [m for m in self.a.movies({})["items"] if m["title"] == "Again"]
+        self.assertEqual([m["missing"] for m in copies], [False, False])
+        for move_first in (True, False):  # the same caption on both, then different ones
+            groups = [app.index.group(self.a._db(), app.index.get(self.a._db(), m["id"])) for m in copies]
+            self.assertEqual([[r["part"] for r in g] for g in groups], [[1, 2, 3], [1, 2, 3]])
+            self.assertEqual(len({r["msg_id"] for g in groups for r in g}), 6)
+            if move_first:
+                self.a.move({"ids": [m["id"] for m in copies], "category": "Same"})
+        self.a.delete({"ids": [copies[0]["id"]]})
+        left = [m for m in self.parts() if "Again" in m["text"]]
+        self.assertEqual(len(left), 3, "the other copy's three parts")
+        self.assertEqual(self.a._parts(app.index.get(self.a._db(), copies[1]["id"])), [(m["id"], m["size"]) for m in left])
+
     def test_a_missing_part_shows_and_does_not_play(self):
         state = json.loads(self.state.read_text(encoding="utf-8"))
         state["messages"] = [m for m in state["messages"] if "osc-part 2/3" not in m["text"]]

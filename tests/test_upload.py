@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -149,7 +150,30 @@ class UploadTest(UploadCase):
         j = self.job(a)
         pipeline.upload(self.cfg, j)  # e.g. osc died after the upload, before recording it
         self.assertEqual(len(self.remote()), 1)
-        self.assertEqual((j["msg_id"], a.exists()), (1, False))
+        self.assertEqual((j["msg_id"], a.exists()), (1, True), "same name and size isn't proof of the same content: kept")
+        self.assertIn("nothing was sent", j["kept"])
+
+    def test_an_edited_file_of_the_same_size_goes_up_as_a_new_version(self):
+        a = self.make("budget.csv", b"total,100")
+        os.utime(a, (1_700_000_000, 1_700_000_000))
+        pipeline.upload(self.cfg, self.job(a, remove=False))
+        a.write_bytes(b"total,999")
+        later = time.time() + 60  # edited after Telegram got the first version
+        os.utime(a, (later, later))
+        j = self.job(a)
+        pipeline.upload(self.cfg, j)
+        self.assertEqual(Path(f"{self.state}.2").read_bytes(), b"total,999")
+        self.assertEqual((j["msg_id"], j["kept"], a.exists()), (2, None, False), "sent, confirmed, then removed")
+        self.assertEqual(len(self.remote()), 2, "the first version stays")
+
+    def test_an_older_message_never_confirms_a_new_version(self):
+        a = self.make("a.pdf")
+        pipeline.upload(self.cfg, self.job(a, remove=False))
+        later = time.time() + 60
+        os.utime(a, (later, later))
+        with mock.patch.object(pipeline.tools, "upload"), self.assertRaises(pipeline.UploadError):
+            pipeline.upload(self.cfg, self.job(a))  # nothing arrived: the first version must not stand in for it
+        self.assertTrue(a.exists())
 
     def test_changed_after_picking_is_refused(self):
         a = self.make("a.pdf")

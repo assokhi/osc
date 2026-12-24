@@ -6,7 +6,6 @@ import json
 import os
 import threading
 import unittest
-from pathlib import Path
 from unittest import mock
 
 from osc import app, config, crypt, index, pipeline, tools
@@ -15,46 +14,6 @@ from tests.test_crypt import K
 from tests.test_movies import MovieCase
 from tests.test_upload import UploadCase
 from tests.test_view import free_port
-
-
-class LosesDataTest(UploadCase):
-    @unittest.expectedFailure
-    def test_an_edited_file_of_the_same_size_is_not_mistaken_for_the_old_one(self):
-        """pipeline.upload finds 'already there' by caption + size only, then removes the PC copy."""
-        pipeline.upload(self.cfg, self.job(self.make("budget.csv", b"total,100"), remove=False))
-        edited = self.make("budget.csv", b"total,999")
-        pipeline.upload(self.cfg, self.job(edited))
-        sent = [Path(f"{self.state}.{m['id']}").read_bytes() for m in self.remote()]
-        self.assertTrue(edited.exists() or b"total,999" in sent, "the edited version is nowhere: not on Telegram, not here")
-
-    @unittest.expectedFailure
-    def test_moving_a_locked_document_keeps_its_name(self):
-        """A document encrypted with another key is listed as 'Locked document N'; a move writes that as its name."""
-        crypt.save_key(K)
-        pipeline.upload(self.cfg, self.job(self.make("will.pdf"), folder="Legal", remove=False))
-        crypt.key_path().unlink()
-        crypt.save_key(bytes(32))  # a second PC where encryption was turned on anew, not with the first PC's code
-        a = app.App()
-        a.refresh({"force": 1})
-        (item,) = a.docs({})["items"]
-        with self.assertRaises(ValueError):
-            a.move({"ids": [item["id"]], "folder": "X"})
-        self.assertEqual(crypt.reveal(K, self.remote()[0]["text"]), "Legal/will.pdf")
-
-
-class TwoCopiesOfABigMovieTest(MovieCase):
-    @unittest.expectedFailure
-    def test_deleting_one_copy_leaves_the_other(self):
-        """Parts are joined by a hash of the PC file, so two uploads of one file share it: index.group mixes them."""
-        path = self.make("Big.Movie.2020.mkv", bytes(range(256)) * 4)
-        with mock.patch.object(pipeline, "TG_LIMIT", 400):
-            for cat in ("Anime", "Cartoon"):
-                pipeline.upload(self.cfg, app._job({"path": str(path), "kind": "movie", "category": cat}, False))
-        self.a.refresh({"force": 1})
-        copies = [m for m in self.a.movies({})["items"] if m["title"] == "Big Movie"]
-        self.assertEqual(len(copies), 2)
-        self.a.delete({"ids": [copies[0]["id"]]})
-        self.assertEqual(len([m for m in self.remote() if "osc-part" in m["text"]]), 3, "the other copy's three parts")
 
 
 class QueueTest(UploadCase):

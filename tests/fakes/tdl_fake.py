@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 state_path = os.environ["FAKE_TDL_STATE"]
@@ -45,6 +46,7 @@ if args[:1] == ["up"]:
     state["messages"].append({
         "id": state["next_id"], "topic": a.topic, "file": os.path.basename(path),
         "size": os.path.getsize(path), "text": html.unescape(json.loads(a.caption)),
+        "date": int(time.time()),
     })
     state["next_id"] += 1
     save(state)
@@ -60,7 +62,7 @@ elif args[:2] == ["chat", "export"]:
     a = p.parse_args(args[2:])
     msgs = [m for m in reversed(load()["messages"]) if m["topic"] == a.topic][:int(a.i)]  # newest first, like tdl
     out = {"id": 1234567890, "messages": [
-        {"id": m["id"], "type": "message", "file": m["file"], "date": 1790000000 + m["id"], "text": m["text"],
+        {"id": m["id"], "type": "message", "file": m["file"], "date": m.get("date", 1790000000 + m["id"]), "text": m["text"],
          "raw": {"ID": m["id"], "Media": {"Document": {"Size": m["size"]}}}} for m in msgs]}
     with open(a.o, "w", encoding="utf-8") as f:
         json.dump(out, f)

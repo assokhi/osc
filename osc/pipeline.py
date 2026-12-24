@@ -127,6 +127,11 @@ def split(size: int) -> list[int]:
     return [size // n + (1 if i < size % n else 0) for i in range(n)]
 
 
+def locked_name(msg_id: int) -> str:
+    """How an encrypted document is listed when this PC's key can't read its name."""
+    return f"Locked document {msg_id}"
+
+
 def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
     """Read osc's caption back; anything uploaded another way still gets a sensible name and title. An encrypted
     document's caption is decrypted with this PC's key; without it the document is listed as locked."""
@@ -137,7 +142,7 @@ def describe(kind: str, msg_id: int, m: dict, key: bytes | None = None) -> dict:
         except crypt.CryptError:
             text = ""
         return {**(describe(kind, msg_id, {**m, "text": text}) if text else
-                   {"folder": "", "name": f"Locked document {msg_id}"}), "enc": 1}
+                   {"folder": "", "name": locked_name(msg_id)}), "enc": 1}
     fallback = m["name"] or f"telegram-{msg_id}"
     p = PART.search(text) if kind == "movie" else None
     if p:  # one part of a big movie: the rest of the caption reads like any movie's
@@ -203,8 +208,9 @@ def plan(path: str) -> dict:
             "sensitive": bool(SENSITIVE.search(p.name)), "problem": problem, "parts": len(split(size)) if size else 1}
 
 
-def _find(remote: dict[int, dict], text: str, size: int) -> int | None:
-    hits = [mid for mid, m in remote.items() if m["text"] == text and m["size"] == size]
+def _find(remote: dict[int, dict], text: str, size: int, after: int = 0) -> int | None:
+    """The newest message with this caption and size (and an id above `after`)."""
+    hits = [mid for mid, m in remote.items() if m["text"] == text and m["size"] == size and mid > after]
     return max(hits) if hits else None
 
 
@@ -223,8 +229,14 @@ def upload(cfg: dict, job: dict) -> None:
         return _upload_parts(chat, topic, job, sizes)
     sent = crypt.sealed_size(size) if job.get("enc") else size  # what Telegram holds
     # ponytail: the last 50 messages cover a retry after a crash or a busy group; export all if that ever misses
-    mid = _find(tools.export(chat, topic, last=50), cap, sent)  # already there (a retry): no duplicate
-    if mid is None:
+    before = tools.export(chat, topic, last=50)
+    mid, old = _find(before, cap, sent), 0  # already there (a retry): no duplicate
+    # Same name and size doesn't mean same content: a file changed since Telegram got its copy is a new version.
+    # (_reencrypt's downloaded copy always looks new, but it compares the content itself.)
+    if mid and not job.get("replaces") and mtime // 10**9 > (before[mid]["date"] or 0):
+        mid, old = None, mid
+    retry = mid is not None
+    if not retry:
         tmp = tools.LOCAL / "sealed" / job["id"]
         try:
             if job.get("enc"):  # encrypted on this PC first, under a random name: Telegram sees neither
@@ -242,14 +254,17 @@ def upload(cfg: dict, job: dict) -> None:
             tools.remove_own(tmp)
         job["state"] = "confirming"
     remote = tools.export(chat, topic, last=50)
-    mid = _find(remote, cap, sent)
+    mid = _find(remote, cap, sent, after=old)
     if mid is None:
         raise UploadError("Telegram didn't confirm the upload. Try again.")
     job["msg_id"] = mid
     if job["kind"] == "photo":  # its thumbnail, while the file is still here (else made later from Telegram)
         with contextlib.suppress(tools.ToolError):
             tools.to_jpeg(job["path"], tools.LOCAL / "thumbs" / f"{mid}.jpg", THUMB)
-    if job["remove_local"]:
+    if retry and not job.get("replaces"):  # never compared byte for byte, so never a reason to delete the PC copy
+        job["kept"] = ("Telegram already had a file with this name and size, so nothing was sent. If yours is "
+                       "different, rename it and upload it again")
+    elif job["remove_local"]:
         job["state"] = "removing"
         there = remote[mid] if not job.get("enc") else {**remote[mid], "size": crypt.plain_size(remote[mid]["size"])}
         job["kept"] = free_local(job["path"], size, mtime, there, cap)

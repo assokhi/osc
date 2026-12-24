@@ -66,10 +66,20 @@ def get(db, msg_id: int) -> sqlite3.Row | None:
 
 
 def group(db, row: sqlite3.Row) -> list[sqlite3.Row]:
-    """Every message of the item `row` is: its parts in order for a big movie, else just itself."""
+    """Every message of the item `row` is: its parts in order for a big movie, else just itself. The same file
+    uploaded twice has the same grp: then this copy's parts are those with its folder and caption, and if even those
+    are equal, the first part 1 goes with the first part 2 (and so on: the copies are the same bytes)."""
     if not row["grp"]:
         return [row]
-    return db.execute("select * from items where kind = ? and grp = ? order by part", (row["kind"], row["grp"])).fetchall()
+    rows = db.execute("select * from items where kind = ? and grp = ? order by part, msg_id", (row["kind"], row["grp"])).fetchall()
+    if len({r["part"] for r in rows}) == len(rows):
+        return rows
+    by_part: dict[int, list[sqlite3.Row]] = {}
+    for r in rows:
+        if all(r[c] == row[c] for c in ("topic", "name", "title", "year", "tags", "season", "episode")):
+            by_part.setdefault(r["part"], []).append(r)
+    copy = [r["msg_id"] for r in by_part[row["part"]]].index(row["msg_id"])
+    return [same[copy] for same in by_part.values() if copy < len(same)]
 
 
 def _in(topic: int | None) -> tuple[str, tuple]:
