@@ -4,7 +4,12 @@ import http.client
 import io
 import json
 import os
+import re
+import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -79,6 +84,96 @@ class ServerTest(HomeCase):
         self.assertEqual(page["items"][0]["name"], "f101.pdf")
         top = json.loads(self.req("GET", "/api/docs", {"X-Token": self.srv.token})[1])
         self.assertEqual(([i["name"] for i in top["items"]], top["subfolders"]), (["top.pdf"], ["Taxes"]))
+
+
+    def test_errors_reach_the_page_as_a_message(self):
+        h = {"X-Token": self.srv.token}
+        app.LOCAL.mkdir(parents=True)
+        self.assertEqual(self.req("GET", "/api/nothing", h)[0], 404)
+        self.assertEqual(self.req("GET", "/api/delete", h)[0], 404, "a change needs POST")
+        self.assertEqual(self.req("POST", "/api/upload", h, ["not", "an", "object"])[0], 400)
+        self.assertEqual(self.req("POST", "/api/upload", {**h, "Content-Length": "70000"})[0], 400, "too large")
+        code, body = self.req("GET", "/api/movies", h)
+        self.assertEqual((code, "finish setup" in json.loads(body)["error"]), (400, True), "no settings yet")
+        for error, want, text in ((app.tools.ToolError("tdl failed:\nlogged out"), 502, "logged out"),
+                                  (RuntimeError("secret detail"), 500, "Something went wrong")):
+            with mock.patch.dict(app.GET, {"/api/state": mock.Mock(side_effect=error)}):
+                code, body = self.req("GET", "/api/state", h)
+            self.assertEqual((code, text in json.loads(body)["error"]), (want, True))
+        self.assertNotIn(b"secret detail", body)
+        self.assertIn("secret detail", (app.LOCAL / "app-error.log").read_text(encoding="utf-8"))
+
+
+class PageTest(unittest.TestCase):
+    """ui.html has no build step, so nothing else would notice a typo in it before the window opens."""
+    html = app.UI.read_text(encoding="utf-8")
+
+    def test_every_call_the_page_makes_exists(self):
+        calls = re.findall(r'\bapi\("(/api/[a-z_/]+)[^"]*"(,?)', self.html)
+        self.assertGreater(len(calls), 40, "the pattern is not seeing the calls, check it")
+        for path, body in calls:
+            self.assertIn(path, app.POST if body else app.GET)
+        self.assertEqual({p for p in {*app.GET, *app.POST} if f'"{p}' not in self.html}, set(), "a route nothing calls")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_scripts_parse(self):
+        scripts = re.findall(r"<script>(.*?)</script>", self.html, re.DOTALL)
+        self.assertEqual(len(scripts), 2)
+        for js in scripts:
+            r = subprocess.run(["node", "--check", "-"], input=js, capture_output=True, text=True, encoding="utf-8", check=False)
+            self.assertEqual(r.returncode, 0, r.stderr)
+
+
+class SignInTest(HomeCase):
+    def child(self, code):
+        return subprocess.Popen([sys.executable, "-X", "utf8", "-c", code], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+    def finish(self, code, last):
+        """Sign in with a tdl that runs `code`; the poll once `last` (the end of its output) was read."""
+        a = app.App()
+        self.assertEqual(a.login_poll(), {"running": False}, "nothing started yet")
+        with mock.patch.object(app.tools, "login_qr", side_effect=lambda: self.child(code)) as started:
+            a.login({})
+        started.assert_called_once_with()
+        job, deadline = a.login_job, time.monotonic() + 30
+        while (job.running or last not in job.text) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.addCleanup(job.p.stdout.close)
+        return a.login_poll()
+
+    def test_qr_then_signed_in(self):
+        r = self.finish(f"print({chr(10).join(QR1)!r}); print('Login successfully! ID: 1')", "ID: 1")
+        self.assertEqual((r["qr"], r["done"], r["needs_password"], r["error"]), ("\n".join(QR1), True, False, None))
+
+    def test_two_step_password_and_failure(self):
+        r = self.finish("print('? Enter 2FA Password:')", "Password:")
+        self.assertEqual((r["done"], r["needs_password"], r["error"]), (False, True, None))
+        r = self.finish("print('\\x1b[31mError: timed out\\x1b[0m')", "\x1b[0m")
+        self.assertEqual((r["done"], r["error"]), (False, "Error: timed out"), "without the colour codes")
+
+
+class ChecksTest(HomeCase):
+    def checks(self, tdl="tdl.exe", skew=0.0, blocked=True):
+        with mock.patch.object(app.tools, "tdl_exe", return_value=tdl), mock.patch.object(app, "clock_skew", return_value=skew), \
+                mock.patch.object(app.tools, "firewall_blocks", return_value=blocked):
+            return {c["id"]: (c["ok"], c["fix"]) for c in app.App().checks()}
+
+    def test_what_is_wrong_and_what_osc_can_fix(self):
+        good = (True, False)
+        self.assertEqual(self.checks(), {"tdl": good, "clock": good, "firewall": good})
+        self.assertEqual(self.checks(skew=-90, blocked=False), {"tdl": good, "clock": (False, True), "firewall": (False, True)})
+        self.assertEqual(self.checks(tdl=None, skew=None), {"tdl": (False, False), "clock": (False, False)}, "offline, no tdl")
+
+    def test_clock_skew_is_the_median_of_the_sites_that_answer(self):
+        def answer(req, timeout):
+            if "microsoft" in req.full_url:
+                raise OSError("offline")
+            return mock.Mock(headers={"Date": app.email.utils.formatdate(1_790_000_000 - 100, usegmt=True)})
+        with mock.patch.object(app.time, "time", return_value=1_790_000_000), \
+                mock.patch.object(app.urllib.request, "urlopen", side_effect=answer):
+            self.assertEqual(app.clock_skew(), 100)
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=OSError):
+            self.assertIsNone(app.clock_skew())
 
 
 class UploadInputTest(HomeCase):

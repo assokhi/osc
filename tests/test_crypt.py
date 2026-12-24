@@ -35,6 +35,38 @@ class GcmTest(unittest.TestCase):
                 crypt.unseal(k, iv, s, a)
 
 
+class FileTest(HomeCase):
+    def test_every_size_and_range_around_a_chunk_edge(self):
+        src, sealed, back = (self.home / n for n in ("src", "sealed", "back"))
+        with mock.patch.object(crypt, "CHUNK", 64), mock.patch.object(crypt, "SEALED", 64 + crypt.TAG):
+            for size in (1, 63, 64, 65, 127, 128, 129, 200):
+                data = os.urandom(size)
+                src.write_bytes(data)
+                crypt.encrypt_file(K, src, sealed)
+                self.assertEqual(sealed.stat().st_size, crypt.sealed_size(size))
+                self.assertEqual(crypt.plain_size(sealed.stat().st_size), size)
+                crypt.decrypt_file(K, sealed, back)
+                self.assertEqual(back.read_bytes(), data, size)
+                edges = sorted({n for n in (0, 1, 62, 63, 64, 65, 127, 128, size - 1) if n < size})
+                for first in edges:
+                    for last in (n for n in edges if n >= first):
+                        got = b"".join(crypt.plain_range(K, crypt._file_reader(sealed), sealed.stat().st_size, first, last))
+                        self.assertEqual(got, data[first:last + 1], (size, first, last))
+
+    def test_chunks_cannot_be_dropped_swapped_or_added(self):
+        src, sealed, bad = (self.home / n for n in ("src", "sealed", "bad"))
+        with mock.patch.object(crypt, "CHUNK", 64), mock.patch.object(crypt, "SEALED", 80):
+            src.write_bytes(os.urandom(192))
+            crypt.encrypt_file(K, src, sealed)
+            s = sealed.read_bytes()
+            head, a, b, c = s[:12], s[12:92], s[92:172], s[172:]
+            for what, data in (("last dropped", head + a + b), ("swapped", head + b + a + c), ("repeated", s + c),
+                               ("cut", s[:-1]), ("not osc's", b"PK" + s[2:]), ("empty", b"")):
+                bad.write_bytes(data)
+                with self.assertRaises(crypt.CryptError, msg=what):
+                    crypt.decrypt_file(K, bad, self.home / "out")
+
+
 class KeyTest(HomeCase):
     def test_recovery_code(self):
         code = crypt.code_of(K)

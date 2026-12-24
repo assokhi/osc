@@ -50,6 +50,41 @@ class ParseTest(unittest.TestCase):
             self.assertEqual(pipeline.describe(kind, 7, {"text": cap, "name": "file.bin"}), want, cap)
 
 
+    def test_captions_read_back_as_written(self):
+        """What osc writes on Telegram is the only record of a file's folder, name and title."""
+        names = ("a.pdf", "R&D, 📄 ünï.pdf", "#tag.txt", "no extension", "a - b.txt", "100% (final) [v2].mkv", "हिंदी.mkv")
+        for name in names:
+            for folder in ("", "Taxes", "A/B/C", "R&D #1", "(2024)"):
+                got = pipeline.describe("doc", 7, {"text": pipeline.caption("doc", name, folder), "name": name})
+                self.assertEqual(got, {"folder": folder, "name": name})
+            for title, year, tags in (("Dune", 2021, ()), ("1917", None, ("Web Series",)), ("What? (Part 2)", 1999, ("Anime",))):
+                cap = pipeline.caption("movie", name, title=title, year=year, tags=tags)
+                want = {"title": title, "year": year, "name": name, "tags": list(tags)}
+                self.assertEqual(pipeline.describe("movie", 7, {"text": cap, "name": name}), want)
+                part = pipeline.describe("movie", 7, {"text": cap + pipeline.part_line(2, 3, "0123abcd", 99), "name": name})
+                self.assertEqual(part, {**want, "part": 2, "parts": 3, "grp": "0123abcd", "total": 99})
+
+    def test_big_files_split_into_parts_that_fit(self):
+        for size in (1, pipeline.TG_LIMIT, pipeline.TG_LIMIT + 1, 5 * pipeline.TG_LIMIT - 1):
+            sizes = pipeline.split(size)
+            self.assertEqual((sum(sizes), len(sizes)), (size, -(-size // pipeline.TG_LIMIT)))
+            self.assertLessEqual(max(sizes), pipeline.TG_LIMIT)
+
+    def test_what_the_upload_sheet_shows(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, data, want in (("Friends.S02E05.mkv", b"v", ("series", "Friends", 2, 5, None, False)),
+                                     ("bank statement.pdf", b"x", ("doc", "bank statement", 1, 1, None, True)),
+                                     ("empty.txt", b"", ("doc", "empty", 1, 1, "It's empty.", False))):
+                (Path(d) / name).write_bytes(data)
+                p = pipeline.plan(str(Path(d) / name))
+                self.assertEqual(tuple(p[k] for k in ("kind", "show", "season", "episode", "problem", "sensitive")), want)
+            with mock.patch.object(pipeline, "TG_LIMIT", 3):
+                for name, parts, problem in (("big.pdf", 2, True), ("big.mkv", 2, False)):
+                    (Path(d) / name).write_bytes(b"12345")
+                    p = pipeline.plan(str(Path(d) / name))
+                    self.assertEqual((p["parts"], bool(p["problem"])), (parts, problem), "only a movie can go in parts")
+
+
 class UploadCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

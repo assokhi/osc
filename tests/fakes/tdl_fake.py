@@ -75,6 +75,8 @@ elif args[:1] == ["dl"]:
     a = p.parse_args(args[1:])
     msg = int(a.u[0].rsplit("/", 1)[1])
     if not a.serve:
+        if not any(m["id"] == msg for m in load()["messages"]):  # real tdl 0.20.4: a deleted message is skipped, exit 0
+            sys.exit(0)
         shutil.copy(f"{state_path}.{msg}", os.path.join(a.d, str(msg)))  # --template "{{ .MessageID }}"
         sys.exit(0)
     if a.storage and not os.path.isdir(a.storage.split("path=", 1)[1]):
