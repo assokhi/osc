@@ -169,7 +169,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .vbody audio { width: min(520px, 90%); }
 .vload { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--text2); padding: 20px; }
 .toast .tick { vertical-align: -4px; margin-right: 8px; }
-#toasts { position: fixed; inset: auto 0 24px; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+#toasts { position: fixed; inset: auto 0 24px; width: auto; margin: 0; border: 0; padding: 0; background: none; overflow: visible; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .toast { background: var(--text); color: var(--win); padding: 10px 16px;
   border-radius: 12px; font-size: 13px; box-shadow: var(--shadow); max-width: 90vw; }
 .empty { text-align: center; padding: 70px 20px; color: var(--text2); }
@@ -186,21 +186,23 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .seeall { margin-left: auto; border: 0; background: none; color: var(--text2); cursor: pointer; font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; }
 .seeall:hover { color: var(--text); background: var(--hover); }
 .cinema-top { padding-top: 24px; }
-.rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 280px); gap: 16px; overflow-x: auto; margin: 0 -4px; padding: 4px 4px 12px; }
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 280px); gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 4px; margin: 0 -4px; padding: 4px 4px 12px; } .rail .card { scroll-snap-align: start; }
 .shelf .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 24px 16px; padding: 4px 0; }
-.card { align-self: start; display: block; position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 8px; }
-.card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--tile);
+.card { align-self: start; display: block; position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 12px; }
+.card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--tile);
   transition: scale var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 .card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card .ph { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 12px; font: 600 16px/1.2 var(--display); color: #fff; }
-.card:hover .pic, .card:focus-visible .pic { box-shadow: 0 0 0 2px var(--accent); }  /* inside the row's padding: never clipped */
-.card:hover .pic img { filter: brightness(1.06); }
+.card:focus-visible .pic { box-shadow: 0 0 0 2px var(--win), 0 0 0 4px var(--accent); }  /* inside the row's padding: never clipped */
+.card .pic::after, .ep .pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
+.card .pic img, .ep .pic img { transition: filter var(--med) var(--ease); } :is(.card, .ep):hover .pic img { filter: brightness(.8); }  /* the play button stands out */
 .card:focus-visible { outline: none; }
 .card .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--fast) var(--ease); }
 .card:hover .playicon, .card:focus-visible .playicon { opacity: 1; }
-.playicon span { width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid #fff; display: flex; align-items: center; justify-content: center; }
-.playicon svg { width: 28px; height: 28px; fill: #fff; }
-.bar2 { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.25); }
+.playicon span { width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #1d1d1f; display: flex; align-items: center; justify-content: center; scale: .9; transition: scale var(--med) var(--ease); }
+:is(.card, .ep):is(:hover, :focus-visible) .playicon span { scale: 1; }
+.playicon svg { width: 28px; height: 28px; }
+.bar2 { position: absolute; left: 10px; right: 10px; bottom: 10px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.35); }
 .bar2 > i { display: block; height: 100%; background: #3d94ff; }  /* on a picture in both themes, so a fixed blue */
 .badge { background: var(--fill); color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; padding: 2px 8px; border-radius: 6px; } .badge.off { background: rgba(0,0,0,.72); }
 .pic .badge { position: absolute; top: 8px; left: 8px; }
@@ -252,18 +254,19 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .pt .pick { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .pt.picked { outline: 3px solid var(--accent); outline-offset: -3px; } .pt.picked img { opacity: .8; }
 .banner.row2 { display: flex; align-items: center; gap: 10px; } .banner.row2 .grow { flex: 1; }
-.lightbox { position: fixed; inset: 0; z-index: 20; background: rgba(8,8,10,.94); display: flex; flex-direction: column; color: #fff; }
+.lightbox { position: fixed; inset: 0; z-index: 20; padding: 0; background: #0b0b0d; display: flex; flex-direction: column; color: #fff; }
 .lbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px 10px 20px; min-width: 0; }
 .lbar b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lbar .facts { color: rgba(255,255,255,.65); font-size: 13px; white-space: nowrap; }
 .lightbox .btn { background: rgba(255,255,255,.12); border-color: transparent; color: #fff; }
 .lightbox .btn:hover { background: rgba(255,255,255,.22); }
 .stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 0 68px 24px; }
-.stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; } .stage img.thumb { width: 100%; height: 100%; border-radius: 0; filter: blur(6px); }
 .stage .go2 { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; padding: 0; justify-content: center; }
 .stage .go2.prev { left: 12px; } .stage .go2.next { right: 12px; } .stage .go2 .i { width: 26px; height: 26px; }
 .lmsg { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); padding: 7px 13px; border-radius: 8px; font-size: 13px; }
 .lmsg:empty { display: none; }
+.stage .go2:disabled { opacity: 0; }  /* no photo on that side */
 @media (max-width: 720px) { .months { padding: 4px 16px 32px; } .pgrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .stage { padding: 0 8px 16px; } }
 
 /* settings: grouped inset rows */
@@ -272,10 +275,11 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .row:last-child { border-bottom: 0; }
 .row .grow { flex: 1; min-width: 0; }
 .caption { font-size: 12px; color: var(--text2); font-weight: 600; margin: 0 4px; }
-.mark { width: 18px; text-align: center; font-weight: 700; flex: none; }
+.mark { display: flex; flex: none; }
 .ok .mark { color: var(--green); } .bad .mark { color: var(--red); } .warn .mark { color: var(--orange); }
 
 /* sheets and popovers */
+dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; } dialog::backdrop { background: none; }  /* the dialog is its own backdrop, see modal() */
 .scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding: 8vh 16px 16px; z-index: 10; }
 .sheet { background: var(--win); border-radius: var(--r3); box-shadow: var(--shadow); width: min(720px, 100%); max-height: 84vh; display: flex; flex-direction: column; overflow: hidden; }
 .sheet > header { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 14px 22px; }
@@ -283,7 +287,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sheet > header .hi.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 .sheet > header .hi svg { width: 20px; height: 20px; }
 .sheet > header h2 { font: 600 16px/1.3 var(--display); margin: 1px 0 3px; }
-.sheet > header p { margin: 0; font-size: 13px; color: var(--text2); }
+.sheet > header p { margin: 0; font-size: 13px; color: var(--text2); } .sheet > header p + p { margin-top: 8px; }
 .sheet > header .x { margin-left: auto; }
 .sheet .body { overflow: auto; padding: 4px 22px 18px; }
 .sheet > footer { display: flex; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--line-soft); }
@@ -320,8 +324,11 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; curso
 .pop .job.failed .s { color: var(--red); } .pop .job.done .s { color: var(--green); }
 
 /* setup */
-.setup { max-width: 560px; margin: 8vh auto; padding: 0 20px; }
-.setup .card { background: var(--card); border-radius: 16px; padding: 28px 30px; }
+body:has(.setup) { background: var(--side); }
+.setup { max-width: 560px; margin: 0 auto; padding: 8vh 20px; }
+.setup .brand { padding: 0 4px 16px; } .setup .brand .muted { font: 400 13px var(--font); }
+.setup .card { background: var(--win); border-radius: var(--r3); padding: 28px 32px 32px; box-shadow: 0 0 0 1px var(--line-soft), var(--soft); }
+.setup h1 { margin-bottom: 8px; } .setup :is(.note, .choice) { background: var(--card); } #qr { text-align: center; }
 .steps { display: flex; gap: 6px; margin: 0 0 16px; font-size: 12px; color: var(--text2); list-style: none; padding: 0; }
 .steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
 .steps li.on { background: var(--accent); }
@@ -353,7 +360,7 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; curso
 .home .list { border: 1px solid var(--line-soft); box-shadow: var(--soft); border-radius: var(--r2); overflow: hidden; border-collapse: separate; border-spacing: 0; }
 .home .list .name { cursor: pointer; }
 .howto { margin: 6px 0 0; padding-left: 20px; } .howto li { margin: 3px 0; }
-.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: var(--win); margin: 8px 0; cursor: pointer; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; margin: 8px 0; cursor: pointer; }
 .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
 .note { border-radius: 12px; padding: 10px 13px; margin: 12px 0 0; font-size: 13px; background: var(--win); } .pad > .note { background: var(--card); padding: 12px 16px; }
 .note.bad { color: var(--red); } .note.warn { color: var(--orange); }
@@ -371,7 +378,7 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; curso
 <body>
 <div id="root"><p class="muted" style="padding:30px"><span class="spin"></span>Opening osc…</p></div>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
-<div id="toasts" role="status"></div>
+<div id="toasts" role="status" popover="manual"></div>
 <script>
 "use strict";
 const T = new URLSearchParams(location.search).get("t");
@@ -395,12 +402,50 @@ function press(buttons, to) {  // one of a row of buttons
 }
 // Closes a window, menu or message. For the page it's gone at once (no ids, no focus, no clicks); the eye sees it fade.
 function leave(el) {
+  if (el.open) el.close();  // a dialog: the focus goes back; .scrim and the others still show it while it fades
   if (calm.matches) return el.remove();
   el.inert = true;
   [el, ...el.querySelectorAll("[id]")].forEach(x => x.removeAttribute("id"));
   el.animate({opacity: 0}, {duration: 130, easing: EASE, fill: "forwards"});
   setTimeout(() => el.remove(), 130);
 }
+// A window over the page: [its element, close]. <dialog> keeps the focus inside, closes on Esc and gives the focus back.
+function modal(cls, html, {label, role, backdrop = true, shut} = {}) {
+  const d = document.createElement("dialog"), h = () => d.querySelector("h2[id]");
+  let open = true;
+  const close = () => { if (!open) return; open = false; leave(d); if (shut) shut(); };
+  d.className = cls; d.innerHTML = html;
+  if (role) d.setAttribute("role", role);
+  if (label) d.setAttribute("aria-label", label); else if (h()) d.setAttribute("aria-labelledby", h().id);
+  d.oncancel = e => { if (e.target === d) { e.preventDefault(); close(); } };
+  d.onclose = close;
+  d.onclick = e => { if (backdrop && e.target === d) close(); };
+  document.body.append(d);
+  d.showModal();
+  return [d, close];
+}
+// osc's own question: the typed text (or true) on OK, null on Cancel. input: the label of a text box.
+function ask({title, text = "", ok = "OK", cancel = "Cancel", ic, danger, input, max = 100}) {
+  return new Promise(done => {
+    let answer = null;
+    const [d, close] = modal("scrim", `<form class="sheet" style="width:min(460px,94vw)"><header><span class="hi${danger ? " danger" : ""}">${icon(ic)}</span><div><h2 id="askt">${esc(title)}</h2>
+        ${text.split("\n\n").map(p => `<p>${esc(p)}</p>`).join("")}</div></header>
+      ${input ? `<div class="body"><label class="fld"><span>${esc(input)}</span><input class="f" autocomplete="off" maxlength="${max}"></label></div>` : ""}
+      <footer><div class="spacer"></div>${cancel ? `<button type="button" class="btn">${cancel}</button>` : ""}<button class="btn primary">${ok}</button></footer></form>`,
+      {role: input ? "dialog" : "alertdialog", backdrop: !input, shut: () => done(answer)});
+    const box = d.querySelector("input");
+    d.querySelector("form").onsubmit = e => {
+      e.preventDefault();
+      if (box && !box.value.trim()) return box.focus();
+      answer = box ? box.value.trim() : true;
+      close();
+    };
+    if (cancel) d.querySelector("[type=button]").onclick = close;
+    (box || d.querySelector(".primary")).focus();
+  });
+}
+const oops = (title, e) => ask({title, text: e.message, cancel: "", ic: "error", danger: true});
+const LOGO = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/><path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg>';
 const TICK = '<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path pathLength="1" d="m8 12.4 2.8 2.8L16 9.6"/></svg>';
 const drawTick = el => { const p = el.querySelector(".tick path"); if (p && !calm.matches) p.animate({strokeDashoffset: [1, 0]}, {duration: 280, delay: 80, easing: EASE, fill: "backwards"}); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -454,15 +499,18 @@ const qs = o => Object.entries(o).filter(([, v]) => v !== "" && v != null).map((
 // ================================================================= setup ====
 function setupPage(i, title, body) {
   const again = !!S.config;  // osc is set up already: signing in again, not a step of setup
-  $("root").innerHTML = `<div class="setup">${again ? "" : `<ol class="steps" aria-label="Step ${i + 1} of 4">${[0, 1, 2].map(k =>
+  const other = title !== ($("root").querySelector(".setup h1") || {}).textContent;  // the next step, not news on this one
+  $("root").innerHTML = `<div class="setup"><div class="brand">${LOGO}<span class="bn">osc</span>${again ? "" : `<span class="muted">Step ${i + 1} of 3</span>`}</div>
+    ${again ? "" : `<ol class="steps" aria-hidden="true">${[0, 1, 2].map(k =>
     `<li class="${k <= i ? "on" : ""}"></li>`).join("")}</ol>`}<div class="card"><h1 tabindex="-1">${title}</h1>${body}
     ${again ? '<div class="actions"><button class="btn" id="back">Back to osc</button></div>' : ""}</div></div>`;
   if (again) $("back").onclick = async () => { await api("/api/login", {stop: 1}).catch(() => {}); signIn(false); };
+  if (other && !calm.matches) $("root").querySelector(".card").animate([{opacity: 0, translate: "0 10px"}, {opacity: 1, translate: "none"}], {duration: 260, easing: EASE});
   $("root").querySelector("h1").focus();
 }
 const noteH = (k, h) => `<div class="note ${k}">${h}</div>`;
 function checkRows(items) {
-  return items.map(c => `<div class="row ${c.ok ? "ok" : c.fix ? "bad" : "warn"}"><span class="mark" aria-hidden="true">${c.ok ? "✓" : "!"}</span>
+  return items.map(c => `<div class="row ${c.ok ? "ok" : c.fix ? "bad" : "warn"}"><span class="mark" aria-hidden="true">${c.ok ? TICK : icon("warning")}</span>
     <span class="grow"><span class="sr">${c.ok ? "OK: " : "Needs attention: "}</span>${esc(c.text)}</span></div>`).join("");
 }
 function fail(e, retry) {
@@ -550,7 +598,7 @@ async function stepGroup(groups) {
   }
   if (!groups.length) {
     setupPage(2, "Create a group for osc", `<p>osc keeps everything in a private Telegram group with <b>Topics</b> turned on. In Telegram on your phone:</p>
-      <ol><li>Tap ✏️ → <b>New Group</b>, name it (for example “My files”) and create it.</li>
+      <ol><li>Tap the pencil → <b>New Group</b>, name it (for example “My files”) and create it.</li>
       <li>Open the group → tap its name → <b>Edit</b> → turn on <b>Topics</b>.</li>
       <li>Tap <b>Create topic</b> for each folder you want, for example <b>Documents</b>, <b>Movies</b> and <b>Series</b>.</li></ol>
       <div class="actions"><button class="btn primary" id="again">Check again</button></div>`);
@@ -564,7 +612,7 @@ async function stepGroup(groups) {
     <p class="caption" style="margin-top:14px">Folders for your Library</p>
     <p class="muted" style="margin:4px 4px 0;font-size:13px">Tick the topics you want as folders. Turn <b>Stream</b> on for folders of movies or series:
       they play without downloading. Leave it off for documents and photos: they're encrypted on this PC first. You can change all of this later in Library folders.</p>
-    <div class="group" style="background:var(--win)" id="tlist"></div>
+    <div class="group" id="tlist"></div>
     ${noteH("", `<b>Missing a folder?</b> Topics are made in the Telegram app, not in osc:${MAKE_TOPIC.replace("Come back to osc and press <b>Check again</b>. The new topic shows up under <b>Add from Telegram</b>.", "Come back here and press <b>Check again</b>.")}`)}
     <div class="actions"><button class="btn" id="again">Check again</button><button class="btn primary" id="save">Use these folders</button></div><div id="msg"></div>`);
   const chosen = () => groups[+document.querySelector("input[name=g]:checked").value];
@@ -634,8 +682,7 @@ narrow.addEventListener("change", () => setMini(narrow.matches || savedMini()));
 function shell() {
   const mini = narrow.matches || savedMini();
   $("root").innerHTML = `<div class="shell${mini ? " mini" : ""}"><aside aria-label="Library">
-      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#2481cc"/>
-        <path d="M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z" fill="#fff"/></svg><span class="bn">osc</span>
+      <div class="brand">${LOGO}<span class="bn">osc</span>
         <button class="btn icon small" id="sidebtn" aria-label="${mini ? "Expand" : "Collapse"} sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
       <div id="navlist"></div><div class="foot"><div id="conn" class="status">Checking connection…</div>
         <button class="btn icon small" id="themebtn" aria-label="Switch light or dark" title="Light or dark"></button></div>
@@ -702,8 +749,9 @@ function toolbar() {
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => go({...V, q: q.value.trim(), page: 1}), 250); }; }
   if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
   $("upload").onclick = startUpload;
-  if ($("newf")) $("newf").onclick = () => {
-    const name = (prompt(`New folder inside ${V.folder || rootName()}:`) || "").replace(/[\\/]+/g, " ").trim();
+  if ($("newf")) $("newf").onclick = async () => {
+    const name = (await ask({title: `New folder in ${(V.folder || rootName()).split("/").pop()}`, ic: "folder", input: "Folder name", ok: "Create",
+      text: "Upload a file into it to keep it: Telegram has no empty folders.\n\nFor a new folder in the sidebar, make a topic in the Telegram app, then use Add or remove folders."}) || "").replace(/[\\/]+/g, " ").trim();
     if (name) go({folder: V.folder ? `${V.folder}/${name}` : name, q: "", page: 1});
   };
   if ($("selmode")) $("selmode").onclick = () => { selecting = barRises = !selecting; sel.clear(); go(V); };
@@ -866,13 +914,13 @@ async function download(id, name) {
     const r = await api("/api/download", {id});
     if (cell) {
       cell.innerHTML = `<button class="btn small keep" id="rv-${id}">Show in folder</button>`;
-      $("rv-" + id).onclick = () => api("/api/reveal", {path: r.path}).catch(e => alert(e.message));
+      $("rv-" + id).onclick = () => api("/api/reveal", {path: r.path}).catch(e => oops("Couldn't show it in its folder", e));
     }
     toast(`✓ ${name} saved to Downloads as ${r.name}`);
   } catch (e) {
     if (cell) cell.innerHTML = `<button class="btn small keep" id="rt-${id}">Try again</button>`;
     if ($("rt-" + id)) $("rt-" + id).onclick = () => download(id, name);
-    alert(`Couldn't download ${name}: ${e.message}`);
+    oops(`Couldn't download ${name}`, e);
   }
 }
 
@@ -882,7 +930,10 @@ function toast(msg, ms = 4500) {
   const el = document.createElement("div");
   el.className = "toast"; el.textContent = msg.replace(/^✓ /, "");
   if (msg.startsWith("✓ ")) { el.insertAdjacentHTML("afterbegin", TICK); drawTick(el); }
-  $("toasts").appendChild(el);
+  const box = $("toasts");
+  box.appendChild(el);
+  if (box.matches(":popover-open")) box.hidePopover();
+  box.showPopover();  // again, so it's above a window opened since
   setTimeout(() => leave(el), ms);
 }
 
@@ -892,18 +943,13 @@ function openItem(i) {
 }
 
 async function viewer(i) {
-  const v = document.createElement("div");
-  v.className = "viewer";
-  v.innerHTML = `<div class="vwin" role="dialog" aria-modal="true" aria-label="${esc(i.name)}">
+  let open = true;
+  const [v, close] = modal("viewer", `<div class="vwin">
     <div class="vbar">${fileIcon(i.name)}<b>${esc(i.name)}</b><span class="muted" style="font-size:13px">${esc(i.size)}</span>
       <div class="spacer"></div><button class="btn small" id="vdl">${icon("down")}Download</button><button class="btn icon small" id="vx" aria-label="Close" title="Close (Esc)">${icon("close")}</button></div>
-    <div class="vbody"><div class="vload" id="vload"><span><span class="spin"></span>Opening from Telegram…</span></div></div></div>`;
-  document.body.appendChild(v);
-  let open = true;
-  const close = () => { if (!open) return; open = false; leave(v); api("/api/view/close", {}).catch(() => 0); };
+    <div class="vbody"><div class="vload" id="vload"><span><span class="spin"></span>Opening from Telegram…</span></div></div></div>`,
+    {label: i.name, shut: () => { open = false; api("/api/view/close", {}).catch(() => 0); }});
   $("vx").onclick = close;
-  v.onclick = e => { if (e.target === v) close(); };
-  v.onkeydown = e => { if (e.key === "Escape") close(); };
   $("vdl").onclick = () => download(i.id, i.name);
   $("vx").focus();
   try { await api("/api/view", {id: i.id}); }
@@ -923,13 +969,13 @@ async function openCopy(i) {
   try {
     await api("/api/open", {id: i.id});
     toast(`${i.name} is open. osc removes this copy when you close osc; use Download to keep one.`, 7000);
-  } catch (e) { alert(`Couldn't open ${i.name}: ${e.message}`); }
+  } catch (e) { oops(`Couldn't open ${i.name}`, e); }
 }
 
 function art(title) {
   let h = 0; for (const ch of title) h = (h * 31 + ch.codePointAt(0)) >>> 0;
-  const a = h % 360, b = (a + 40) % 360;
-  return `background: linear-gradient(135deg, hsl(${a} 45% 32%), hsl(${b} 55% 18%))`;
+  const a = h % 360;
+  return `background: linear-gradient(135deg, hsl(${a} 28% 34%), hsl(${a} 34% 18%))`;
 }
 const fmtTime = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
@@ -1063,14 +1109,14 @@ async function photosView() {
   if ($("adopt")) $("adopt").onclick = async () => {
     $("adopt").disabled = true; $("adopt").innerHTML = '<span class="spin"></span>Moving';
     try { const r = await api("/api/move", {ids: d.in_docs, to: "photos"}); toast(`✓ Moved ${plural(r.moved, "picture")} to Photos`); }
-    catch (e) { alert(`Couldn't move everything: ${e.message}`); }
+    catch (e) { oops("Couldn't move everything", e); }
     topFolders = (await api("/api/folders").catch(() => ({folders: topFolders}))).folders;
     S = await api("/api/state").catch(() => S);
     go(V);
   };
   c.querySelectorAll("[data-photo]").forEach(b => b.onclick = () => {
     const i = shelf.findIndex(x => x.id === +b.dataset.photo), p = shelf[i];
-    if (!selecting) return lightbox(shelf, i, b);
+    if (!selecting) return lightbox(shelf, i);
     if (sel.has(p.id)) sel.delete(p.id); else sel.set(p.id, p.name);
     b.classList.toggle("picked", sel.has(p.id)); b.querySelector(".pick").checked = sel.has(p.id);
     selbar();
@@ -1081,16 +1127,13 @@ async function photosView() {
 
 // Full size, dark: the thumbnail at once, then the photo from Telegram (decrypted on this PC); the next one is
 // fetched meanwhile, so → is quick.
-function lightbox(list, i, from) {
-  const v = document.createElement("div");
-  v.className = "lightbox"; v.setAttribute("role", "dialog"); v.setAttribute("aria-modal", "true");
-  v.innerHTML = `<div class="lbar"><b id="lbn"></b><span class="facts" id="lbf"></span><div class="spacer"></div>
+function lightbox(list, i) {
+  const [v, close] = modal("lightbox", `<div class="lbar"><b id="lbn"></b><span class="facts" id="lbf"></span><div class="spacer"></div>
       <button class="btn small" id="lbdl">${icon("down")}Download</button>
       <button class="btn icon small" id="lbx" aria-label="Close" title="Close (Esc)">${icon("close")}</button></div>
     <div class="stage"><img id="lbimg" alt=""><div class="lmsg" id="lbmsg" role="status"></div>
       <button class="btn go2 prev" id="lbp" aria-label="Previous photo" title="Previous (←)">${icon("chevron_left")}</button>
-      <button class="btn go2 next" id="lbnx" aria-label="Next photo" title="Next (→)">${icon("chevron_right")}</button></div>`;
-  document.body.appendChild(v);
+      <button class="btn go2 next" id="lbnx" aria-label="Next photo" title="Next (→)">${icon("chevron_right")}</button></div>`, {label: list[i].name});
   const full = p => `/photo/${p.id}?t=${encodeURIComponent(T)}`;
   const show = k => {
     i = k;
@@ -1099,27 +1142,25 @@ function lightbox(list, i, from) {
     $("lbn").textContent = p.name; $("lbn").title = p.name;
     $("lbf").textContent = `Uploaded ${when(p.date)} · ${p.size} · ${i + 1} of ${list.length}`;
     $("lbp").disabled = i === 0; $("lbnx").disabled = i === list.length - 1;
-    img.alt = p.name; img.hidden = !p.thumb; if (p.thumb) img.src = thumbSrc(p);
+    img.alt = p.name; img.hidden = !p.thumb; img.className = "thumb"; if (p.thumb) img.src = thumbSrc(p);  // the same shape as the photo, so it can stand in at full size
     $("lbmsg").innerHTML = '<span class="spin"></span>Opening from Telegram…';
     big.onload = () => {
       if (list[i] !== p) return;
-      img.src = big.src; img.hidden = false; $("lbmsg").textContent = "";
+      img.src = big.src; img.className = ""; img.hidden = false; $("lbmsg").textContent = "";
       if (list[i + 1]) new Image().src = full(list[i + 1]);
     };
     big.onerror = () => { if (list[i] === p) $("lbmsg").textContent = "Couldn't open this photo from Telegram. Try Download."; };
     big.src = full(p);
   };
-  const close = () => { leave(v); if (from && from.isConnected) from.focus(); };
   $("lbx").onclick = close;
   $("lbp").onclick = () => i > 0 && show(i - 1);
   $("lbnx").onclick = () => i < list.length - 1 && show(i + 1);
   $("lbdl").onclick = () => download(list[i].id, list[i].name);
   v.onkeydown = e => {
-    if (e.key === "Escape") close();
     if (e.key === "ArrowLeft") $("lbp").click();
     if (e.key === "ArrowRight") $("lbnx").click();
   };
-  v.onclick = e => { if (e.target === v || e.target.classList.contains("stage")) close(); };
+  v.querySelector(".stage").onclick = e => { if (e.target === e.currentTarget) close(); };
   show(i);
   $("lbx").focus();
 }
@@ -1129,7 +1170,7 @@ async function playMovie(m) {
   try {
     await api("/api/play", {id: m.id});
     toast("Playing in the mpv window. Close it to come back; osc remembers where you stopped.", 7000);
-  } catch (e) { alert(e.message); }
+  } catch (e) { oops(`Couldn't play ${titleOf(m)}`, e); }
   if (V.name === "movies") moviesView(); else if (V.name === "series") seriesView(); else if (V.name === "home") homeView();
 }
 
@@ -1174,14 +1215,14 @@ async function homeView() {
     const photos = (r.results || []).filter(x => x.kind === "photo");
     box.querySelectorAll("[data-r]").forEach(el => {
       const x = r.results[+el.dataset.r];
-      const open = () => x.kind === "doc" ? openItem(x) : x.kind === "photo" ? lightbox(photos, photos.indexOf(x), el) : playMovie(x);
+      const open = () => x.kind === "doc" ? openItem(x) : x.kind === "photo" ? lightbox(photos, photos.indexOf(x)) : playMovie(x);
       el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
     });
   };
   let t;
   q.oninput = () => { clearTimeout(t); t = setTimeout(find, 250); };
   if (typed[0]) find();
-  if (!document.querySelector(":is(.scrim, .viewer, .lightbox):not([inert])")) { q.focus(); q.setSelectionRange(typed[1], typed[2]); }  // not from under an open window
+  if (!document.querySelector("dialog[open]")) { q.focus(); q.setSelectionRange(typed[1], typed[2]); }  // not from under an open window
 }
 
 // ------------------------------------------------------------------ series --
@@ -1254,18 +1295,16 @@ async function seriesView() {
 
 function upNext(u) {
   if (!u || $("upnext")) return;
-  const scrim = document.createElement("div");
-  scrim.className = "scrim"; scrim.id = "upnext";
-  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ut" style="width:min(440px,94vw)">
+  let play = false;
+  const [d, close] = modal("scrim", `<div class="sheet" style="width:min(440px,94vw)">
     <header><span class="hi">${icon("video_library")}</span><div><h2 id="ut">Play ${esc(u.label)}?</h2>
       <p>You finished ${esc(u.show)} ${esc(u.finished)}.</p></div></header>
     <footer><div class="spacer"></div><button class="btn" id="uno">Not now</button>
-      <button class="btn primary" id="uyes">${icon("play_arrow")}Play ${esc(u.label)}</button></footer></div>`;
-  document.body.appendChild(scrim);
-  const done = play => { leave(scrim); api("/api/upnext/clear", {}).catch(() => 0); if (play) playMovie({id: u.id, title: `${u.show} ${u.label}`}); };
-  $("uno").onclick = () => done(false);
-  $("uyes").onclick = () => done(true);
-  scrim.onkeydown = e => { if (e.key === "Escape") done(false); };
+      <button class="btn primary" id="uyes">${icon("play_arrow")}Play ${esc(u.label)}</button></footer></div>`,
+    {backdrop: false, shut: () => { api("/api/upnext/clear", {}).catch(() => 0); if (play) playMovie({id: u.id, title: `${u.show} ${u.label}`}); }});
+  d.id = "upnext";
+  $("uno").onclick = close;
+  $("uyes").onclick = () => { play = true; close(); };
   $("uyes").focus();
 }
 
@@ -1273,9 +1312,7 @@ async function editSheet(ids) {
   const one = ids.length === 1 && shelf.find(e => e.id === ids[0]);
   const first = shelf.find(e => e.id === ids[0]) || {season: 1};
   const shows = ((await api("/api/series").catch(() => ({shows: []}))).shows || []).map(x => x.name);
-  const scrim = document.createElement("div");
-  scrim.className = "scrim";
-  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="et" style="width:min(480px,94vw)">
+  const [, close] = modal("scrim", `<div class="sheet" style="width:min(480px,94vw)">
     <header><span class="hi">${icon("settings")}</span><div><h2 id="et">Edit ${one ? esc(one.label) : plural(ids.length, "episode")}</h2>
       <p>Fix the show or season${one ? " or episode number" : ""}. Only the details on Telegram change; nothing is uploaded again.</p></div></header>
     <div class="body"><div class="fields">
@@ -1283,12 +1320,8 @@ async function editSheet(ids) {
       <label class="fld" style="width:84px"><span>Season</span><input class="f" id="ese" inputmode="numeric" maxlength="3" value="${first.season}"></label>
       ${one ? `<label class="fld" style="width:84px"><span>Episode</span><input class="f" id="eep" inputmode="numeric" maxlength="4" value="${one.episode}"></label>` : ""}</div>
       <datalist id="eshows">${shows.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
-    <footer><div class="spacer"></div><button class="btn" id="eno">Cancel</button><button class="btn primary" id="eyes">Save</button></footer></div>`;
-  document.body.appendChild(scrim);
-  const close = () => leave(scrim);
+    <footer><div class="spacer"></div><button class="btn" id="eno">Cancel</button><button class="btn primary" id="eyes">Save</button></footer></div>`);
   $("eno").onclick = close;
-  scrim.onkeydown = e => { if (e.key === "Escape") close(); };
-  scrim.onclick = e => { if (e.target === scrim) close(); };
   const num = id => $(id).value.trim() === "" ? null : +$(id).value;
   $("eyes").onclick = async () => {
     const spec = {show: $("esh").value, season: num("ese"), ...(one ? {episode: num("eep")} : {})};
@@ -1298,7 +1331,7 @@ async function editSheet(ids) {
       close(); sel.clear(); selecting = false;
       toast(`✓ Updated ${plural(r.moved, "file")} on Telegram`);
       go({show: spec.show.trim() || V.show, season: spec.season});
-    } catch (e) { close(); alert(`Couldn't save everything: ${e.message}`); go(V); }
+    } catch (e) { close(); oops("Couldn't save everything", e); go(V); }
   };
   $("esh").focus();
 }
@@ -1322,21 +1355,16 @@ function selbar() {
 async function moveSheet(ids, noun) {
   const movies = noun === "movie";
   const opts = movies ? topCats.map(c => c.name) : (await api("/api/folders?" + qs({all: 1, topic: V.name === "docs" ? V.topic : null})).catch(() => ({folders: topFolders}))).folders;
-  const scrim = document.createElement("div");
-  scrim.className = "scrim";
-  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mt" style="width:min(460px,94vw)">
+  const [scrim, close] = modal("scrim", `<div class="sheet" style="width:min(460px,94vw)">
     <header><span class="hi">${icon("folder_open")}</span><div><h2 id="mt">Move ${plural(ids.length, noun)}${noun === "photo" ? " to Documents" : ""}</h2>
       <p>Pick ${movies ? "a category" : "a folder"} or type a new name${movies ? "" : " (use / for a folder inside another)"}.</p></div></header>
     <div class="body"><label class="fld"><span>${movies ? "Category" : "Folder"}</span><input class="f" id="mto" list="mlist" autocomplete="off"
       placeholder="${movies ? "Empty: Other" : "Empty: top level of Documents"}"></label>
       <datalist id="mlist">${opts.map(o => `<option value="${esc(o)}">`).join("")}</datalist>
       <p class="muted" style="margin:10px 0 0;font-size:13px">Only the name on Telegram changes; nothing is uploaded again.</p></div>
-    <footer><div class="spacer"></div><button class="btn" id="mno">Cancel</button><button class="btn primary" id="myes">Move</button></footer></div>`;
-  document.body.appendChild(scrim);
-  const close = () => leave(scrim);
+    <footer><div class="spacer"></div><button class="btn" id="mno">Cancel</button><button class="btn primary" id="myes">Move</button></footer></div>`);
   $("mno").onclick = close;
-  scrim.onkeydown = e => { if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.id === "mto") $("myes").click(); };
-  scrim.onclick = e => { if (e.target === scrim) close(); };
+  scrim.onkeydown = e => { if (e.key === "Enter" && e.target.id === "mto") $("myes").click(); };
   $("myes").onclick = async () => {
     $("myes").disabled = true; $("mno").disabled = true; $("myes").innerHTML = '<span class="spin"></span>Moving';
     const to = $("mto").value.trim();
@@ -1344,7 +1372,7 @@ async function moveSheet(ids, noun) {
       const r = await api("/api/move", {ids, [movies ? "category" : "folder"]: to});
       close(); sel.clear(); selecting = false;
       toast(`✓ Moved ${plural(r.moved, noun)} to ${to || (movies ? "Other" : V.name === "docs" ? rootName() : "the top level")}`);
-    } catch (e) { close(); alert(`Couldn't move everything: ${e.message}`); }
+    } catch (e) { close(); oops("Couldn't move everything", e); }
     topFolders = (await api("/api/folders").catch(() => ({folders: topFolders}))).folders;
     topCats = (await api("/api/movies").catch(() => ({categories: topCats}))).categories;
     go(V);
@@ -1354,7 +1382,7 @@ async function moveSheet(ids, noun) {
 
 async function deleteFolder(folder) {
   const r = await api("/api/folder_count?" + qs({folder, topic: V.topic})).catch(e => ({error: e.message}));
-  if (r.error) return alert(r.error);
+  if (r.error) return oops("Couldn't look into the folder", {message: r.error});
   confirmDelete({folder, topic: V.topic}, [folder.split("/").pop()], "folder", r.count);
 }
 
@@ -1363,18 +1391,12 @@ function confirmDelete(what, names, noun, count) {
   const title = noun === "folder" ? `Delete the folder “${esc(names[0])}” from Telegram?` : `Delete ${plural(n, noun)} from Telegram?`;
   const list = noun === "folder" ? `<p>It holds ${plural(n, "file")}, subfolders included. All of them will be deleted.</p>`
     : `<ul style="margin:0 0 10px;padding-left:20px">${names.slice(0, 8).map(x => `<li>${esc(x)}</li>`).join("")}${names.length > 8 ? `<li>…and ${names.length - 8} more</li>` : ""}</ul>`;
-  const scrim = document.createElement("div");
-  scrim.className = "scrim";
-  scrim.innerHTML = `<div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="dt" aria-describedby="dd" style="width:min(520px,94vw)">
+  const [, close] = modal("scrim", `<div class="sheet" style="width:min(520px,94vw)">
     <header><span class="hi danger">${icon("delete")}</span><div><h2 id="dt">${title}</h2><p>This can't be undone.</p></div></header>
     <div class="body" id="dd">${list}
       <p class="muted" style="margin:0">If you removed ${n === 1 ? "it" : "them"} from this PC after uploading, Telegram has the only copy.</p></div>
-    <footer><div class="spacer"></div><button class="btn" id="dno">Cancel</button><button class="btn danger" id="dyes">${icon("delete")}Delete</button></footer></div>`;
-  document.body.appendChild(scrim);
-  const close = () => leave(scrim);
+    <footer><div class="spacer"></div><button class="btn" id="dno">Cancel</button><button class="btn danger" id="dyes">${icon("delete")}Delete</button></footer></div>`, {role: "alertdialog"});
   $("dno").onclick = close;
-  scrim.onkeydown = e => { if (e.key === "Escape") close(); };
-  scrim.onclick = e => { if (e.target === scrim) close(); };
   $("dyes").onclick = async () => {
     $("dyes").disabled = true; $("dno").disabled = true; $("dyes").innerHTML = '<span class="spin"></span>Deleting';
     try {
@@ -1384,7 +1406,7 @@ function confirmDelete(what, names, noun, count) {
       topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders;
       S = await api("/api/state").catch(() => S);
       go(V);
-    } catch (e) { close(); alert(`Nothing was deleted: ${e.message}`); }
+    } catch (e) { close(); oops("Nothing was deleted", e); }
   };
   $("dno").focus();
 }
@@ -1418,13 +1440,13 @@ async function libraryView() {
     b.disabled = true; b.setAttribute("aria-checked", on);
     try { const [r] = await Promise.all([api("/api/library/stream", {topic: f.topic, stream: on}), sleep(200)]);  // let it slide over first
       await after(r, `✓ Stream is ${on ? "on" : "off"} for ${f.name}.`); }
-    catch (e) { b.disabled = false; b.setAttribute("aria-checked", !on); alert(e.message); }
+    catch (e) { b.disabled = false; b.setAttribute("aria-checked", !on); oops("Couldn't change Stream", e); }
   });
   c.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
     const f = d.folders.find(x => x.topic === +b.dataset.remove);
-    if (!confirm(`Remove “${f.name}” from the Library?\n\nosc stops showing it on this PC. The topic and all its files stay in Telegram, and you can add it back here any time.`)) return;
+    if (!await ask({title: `Remove “${f.name}” from the Library?`, ic: "folder", ok: "Remove", text: "osc stops showing it on this PC. The topic and all its files stay in Telegram, and you can add it back here any time."})) return;
     try { await after(await api("/api/library/remove", {topic: f.topic}), `✓ ${f.name} removed from the Library. Its files are still in Telegram.`); }
-    catch (e) { alert(e.message); }
+    catch (e) { oops("Couldn't remove the folder", e); }
   });
   topicsToAdd();
 }
@@ -1454,7 +1476,7 @@ async function topicsToAdd() {
       S = await api("/api/state").catch(() => S);
       sidebar(); libraryView();
       toast(`✓ ${x.title} is in your Library${stream ? " with Stream on" : ""}.${r.later ? " Its files show up once Telegram answers." : ""}`);
-    } catch (e) { b.disabled = false; b.innerHTML = `${icon("add")}Add to Library`; alert(e.message); }
+    } catch (e) { b.disabled = false; b.innerHTML = `${icon("add")}Add to Library`; oops("Couldn't add the folder", e); }
   });
 }
 
@@ -1468,19 +1490,19 @@ function settingsView() {
         ? "Stream on: movies and series, played without downloading" : "Stream off: documents and photos, encrypted on this PC"}</span></span></div>`).join("")}
       <div class="row"><span class="grow">Add or remove folders, or turn Stream on or off<br><span class="muted">New folders are topics you make in the Telegram app.</span></span>
         <button class="btn small" id="golib">Library folders…</button></div>
-      ${signedOut ? `<div class="row warn"><span class="mark" aria-hidden="true">!</span><span class="grow">This PC is signed out of Telegram<br><span class="muted">Your files are still in your
+      ${signedOut ? `<div class="row warn"><span class="mark">${icon("warning")}</span><span class="grow">This PC is signed out of Telegram<br><span class="muted">Your files are still in your
           group. Sign in with the same account to use them here.</span></span><button class="btn small primary" id="signin">Sign in again</button></div>`
         : `<div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>`}
     </div>
     <p class="caption">Encryption</p><div class="group">${{
-      on: `<div class="row ok"><span class="mark" aria-hidden="true">✓</span><span class="grow">Documents and photos are encrypted on this PC before they go to Telegram, with their names and folders
+      on: `<div class="row ok"><span class="mark">${TICK}</span><span class="grow">Documents and photos are encrypted on this PC before they go to Telegram, with their names and folders
         <br><span class="muted">The key is on this PC; your recovery code on paper is its only other copy. Keep it somewhere safe.</span></span></div>
-        ${S.plain_docs ? `<div class="row warn"><span class="mark" aria-hidden="true">!</span><span class="grow">${plural(S.plain_docs, "file")} (documents and photos) from
+        ${S.plain_docs ? `<div class="row warn"><span class="mark">${icon("warning")}</span><span class="grow">${plural(S.plain_docs, "file")} (documents and photos) from
           before can still be read by Telegram</span><button class="btn small primary" id="kmigrate">Encrypt them…</button></div>` : ""}`,
       off: `<div class="row"><span class="grow">Encrypt documents so Telegram can't read them<br><span class="muted">The key
         stays on this PC, with a recovery code you write on paper.</span></span>
         <button class="btn small" id="krestore">I have a code…</button><button class="btn small primary" id="knew">Turn on…</button></div>`,
-      locked: `<div class="row bad"><span class="mark" aria-hidden="true">!</span><span class="grow">Windows can't open this PC's
+      locked: `<div class="row bad"><span class="mark">${icon("warning")}</span><span class="grow">Windows can't open this PC's
         encryption key (a password reset, or another Windows account).</span><button class="btn small primary" id="krestore">Enter recovery code…</button></div>`,
     }[S.encryption]}</div>
     <p class="caption">Appearance</p><div class="group"><div class="row"><span class="grow">Theme</span>
@@ -1497,9 +1519,9 @@ function settingsView() {
   if ($("krestore")) $("krestore").onclick = () => keySheet(false);
   $("golib").onclick = () => go({name: "library", topic: null});
   if ($("kmigrate")) $("kmigrate").onclick = async () => {
-    if (!confirm(`Encrypt ${plural(S.plain_docs, "document")}?\n\nFor each one, osc downloads it, encrypts it, uploads the encrypted copy, `
-      + "downloads that back to check it opens, and only then deletes the readable copy from Telegram.\n\nKeep osc open until it finishes.")) return;
-    try { await api("/api/encrypt_existing", {}); } catch (e) { return alert(e.message); }
+    if (!await ask({title: `Encrypt ${plural(S.plain_docs, "file")}?`, ic: "lock", ok: "Encrypt", text: `For each one, osc downloads it, encrypts it, uploads the encrypted copy, `
+      + "downloads that back to check it opens, and only then deletes the readable copy from Telegram.\n\nKeep osc open until it finishes."})) return;
+    try { await api("/api/encrypt_existing", {}); } catch (e) { return oops("Couldn't start encrypting", e); }
     pollUploads(true);
     toast("Encrypting… progress is under Uploads");
   };
@@ -1515,12 +1537,10 @@ function settingsView() {
 // A new key shows its recovery code once, then asks for one group back from the paper; or a code is typed in.
 async function keySheet(fresh) {
   let k;
-  if (fresh) { try { k = await api("/api/key/new", {}); } catch (e) { return alert(e.message); } }
-  const scrim = document.createElement("div");
-  scrim.className = "scrim";
+  if (fresh) { try { k = await api("/api/key/new", {}); } catch (e) { return oops("Couldn't turn on encryption", e); } }
   const field = (label, hint) => `<label class="fld"><span>${label}</span><input class="f" id="kin" autocomplete="off" spellcheck="false"
     style="font-family:ui-monospace,Consolas,monospace" placeholder="${hint}"></label><div id="kmsg"></div>`;
-  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="kt" style="width:min(520px,94vw)">
+  const [scrim, close] = modal("scrim", `<div class="sheet" style="width:min(520px,94vw)">
     <header><span class="hi">${icon("settings")}</span><div><h2 id="kt">${fresh ? "Write down your recovery code" : "Enter your recovery code"}</h2>
       <p>${fresh ? "On paper, not on this PC. If this PC breaks, this code is the only way to open your encrypted documents."
         : "The 14 groups from your paper. Spaces and capitals don't matter."}</p></div></header>
@@ -1529,11 +1549,9 @@ async function keySheet(fresh) {
       ${noteH("warn", "Nobody can recover this code for you, not osc and not Telegram. Lose both this PC and the paper, and the documents are gone.")}`
       : field("Recovery code", "XXXX-XXXX-…")}</div>
     <footer><div class="spacer"></div><button class="btn" id="kno">Cancel</button>
-      <button class="btn primary" id="kyes">${fresh ? "I've written it down" : "Use this code"}</button></footer></div>`;
-  document.body.appendChild(scrim);
-  const close = () => leave(scrim);
+      <button class="btn primary" id="kyes">${fresh ? "I've written it down" : "Use this code"}</button></footer></div>`, {backdrop: false});
   $("kno").onclick = close;
-  scrim.onkeydown = e => { if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.id === "kin") $("kyes").click(); };
+  scrim.onkeydown = e => { if (e.key === "Enter" && e.target.id === "kin") $("kyes").click(); };
   let asking = !fresh;
   $("kyes").onclick = async () => {
     if (!asking) {  // the code goes off screen: the next group must come from the paper
@@ -1560,7 +1578,7 @@ async function keySheet(fresh) {
 async function startUpload() {
   const b = $("upload"); b.disabled = true;
   let r;
-  try { r = await api("/api/pick", {}); } catch (e) { b.disabled = false; return alert(e.message); }
+  try { r = await api("/api/pick", {}); } catch (e) { b.disabled = false; return oops("Couldn't choose files", e); }
   b.disabled = false;
   if (!r.files.length) return;
   allFolders = (await api("/api/folders?all=1").catch(() => ({folders: topFolders}))).folders;
@@ -1571,10 +1589,8 @@ async function startUpload() {
 
 function uploadSheet(files) {
   const upIcon = f => f.kind === "doc" ? fileIcon(f.name) : icon(KICON[f.kind]);
-  const scrim = document.createElement("div");
-  scrim.className = "scrim";
   const ok = files.filter(f => !f.problem);
-  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="st">
+  const [scrim, close] = modal("scrim", `<div class="sheet">
     <header><span class="hi">${icon("cloud_upload")}</span><div><h2 id="st">Upload ${plural(files.length, "file")} to Telegram</h2>
       <p>Pictures go to Photos, videos to a folder with Stream on (as a series episode when the name looks like S01E02), everything else to a documents folder. You can change it for each file.</p></div>
       <button class="btn icon x" id="sx" aria-label="Close">${icon("close")}</button></header>
@@ -1592,8 +1608,7 @@ function uploadSheet(files) {
       <datalist id="folderlist">${allFolders.map(f => `<option value="${esc(f)}">`).join("")}</datalist>
       <datalist id="showlist">${allShows.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
     <footer><label class="chk"><input type="checkbox" id="rm" checked> Remove from this PC after upload</label><div class="spacer"></div>
-      <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>${icon("upload")}Upload ${plural(ok.length, "file")}</button></footer></div>`;
-  document.body.appendChild(scrim);
+      <button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send" ${ok.length ? "" : "disabled"}>${icon("upload")}Upload ${plural(ok.length, "file")}</button></footer></div>`, {shut: () => $("upload").focus()});
   const lib = (row, f) => {  // which Library folder (Telegram topic) the file goes to
     const ok = S.config.folders.filter(x => fits(x, f.kind));
     if (!ok.some(x => x.topic === f.topic)) f.topic = ok.length ? ok[0].topic : null;
@@ -1627,9 +1642,9 @@ function uploadSheet(files) {
            ${f.category && !topCats.some(c => c.name === f.category) ? `<option selected>${esc(f.category)}</option>` : ""}
            <option value="__new">New category…</option></select></label>`;
     const ca = row.querySelector("select[id^=ca]");
-    if (ca) ca.onchange = () => {
+    if (ca) ca.onchange = async () => {
       if (ca.value !== "__new") return f.category = ca.value;
-      f.category = ((prompt("Name of the new category (for example Anime, Hollywood, Documentaries):") || "").trim()).slice(0, 30);
+      f.category = await ask({title: "New category", ic: "movie", input: "Category name", ok: "Add", max: 30, text: "A group of movies on the folder's page, for example Anime, Hollywood or Documentaries."}) || f.category;  // Cancel: as it was
       dest(row, f);
       row.querySelector("select[id^=ca]").focus();
     };
@@ -1653,18 +1668,15 @@ function uploadSheet(files) {
       dest(row, f);
     });
   });
-  const close = () => { leave(scrim); $("upload").focus(); };
   scrim.querySelector("#cancel").onclick = close;
   scrim.querySelector("#sx").onclick = close;
-  scrim.onclick = e => { if (e.target === scrim) close(); };
-  scrim.onkeydown = e => { if (e.key === "Escape") close(); };
   scrim.querySelector("#send").onclick = async () => {
     const send = scrim.querySelector("#send"); send.disabled = true;
     try {
       await api("/api/upload", {remove_local: scrim.querySelector("#rm").checked, files: ok.map(f => ({path: f.path, kind: f.kind,
         folder: f.folder, ...(f.topic != null ? {topic: f.topic} : {}), ...(f.kind === "movie" ? {title: f.title, year: f.year, category: f.category || ""} : {}),
         ...(f.kind === "series" ? {show: f.show, season: f.season, episode: f.episode} : {})}))});
-    } catch (e) { send.disabled = false; return alert(e.message); }
+    } catch (e) { send.disabled = false; return oops("Couldn't start the upload", e); }
     close(); say(`Uploading ${plural(ok.length, "file")}.`); pollUploads(true);
   };
   (scrim.querySelector(".up input, .up select") || scrim.querySelector("#send")).focus();

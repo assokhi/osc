@@ -141,6 +141,9 @@ class PageTest(unittest.TestCase):
         self.assertIn("uploadPill()", poll)
         self.assertNotIn("toolbar()", poll, "redrawn every second, it takes the focus out of the search box")
 
+    def test_questions_and_errors_use_oscs_own_windows(self):
+        self.assertEqual(re.findall(r"(?<![\w.])(?:alert|confirm|prompt)\(", self.html), [], "use ask() or oops()")
+
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_scripts_parse(self):
         scripts = re.findall(r"<script>(.*?)</script>", self.html, re.DOTALL)
