@@ -2,6 +2,12 @@
 
 A Windows app that keeps your documents, photos, movies and series in your own private Telegram group, and opens or streams them from there. There is no server: your group is the storage, and osc runs only while its window is open.
 
+## See it in a minute
+
+<a href="docs/demo.mp4"><img src="docs/demo.gif" width="840" alt="Demo of osc: sign in by scanning a code, pick a Telegram group and its folders, upload a document and a movie, open a document, browse photos, play a movie, pick an episode, and search everything."></a>
+
+Everything in the demo is made up. For a sharper copy, open [the video](docs/demo.mp4) (1 minute, no sound).
+
 ## Install
 
 You need 64-bit Windows 10 or 11 and a Telegram account. You don't need admin rights to install.
