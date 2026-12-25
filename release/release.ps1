@@ -59,7 +59,7 @@ if ((Get-FileHash "$stage\extension\tdl-osc.exe").Hash -ne $pin[2].Value.ToUpper
 Copy-Item "$PSScriptRoot\osc.cmd", "$PSScriptRoot\uninstall.ps1" $stage
 Set-Content "$stage\VERSION" $version -Encoding ascii
 
-& "$stage\python\python.exe" -c "import osc.app, osc.cli, sqlite3, tomllib; print('bundle ok')"
+& "$stage\python\python.exe" -c "import osc.app, osc.cli, osc.tg, sqlite3, tomllib; print('bundle ok')"
 if ($LASTEXITCODE) { throw 'The bundled Python cannot import osc: nothing built.' }
 Get-ChildItem $stage -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 

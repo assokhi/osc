@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from osc import app, config, crypt, index, pipeline, tools
+from osc import app, config, crypt, index, pipeline, tg, tools
 
 FAKE = str(Path(__file__).parent / "fakes" / "tdl_fake.py")
 
@@ -109,6 +109,17 @@ class ParseTest(unittest.TestCase):
 
 
 class UploadCase(unittest.TestCase):
+    def tg_delete(self, chat, ids):
+        """osc.tg on the fake Telegram."""
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        state["messages"] = [m for m in state["messages"] if m["id"] not in set(ids)]
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+
+    def tg_edit(self, chat, msg_id, caption):
+        state = json.loads(self.state.read_text(encoding="utf-8"))
+        next(m for m in state["messages"] if m["id"] == msg_id)["text"] = caption
+        self.state.write_text(json.dumps(state), encoding="utf-8")
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         root = Path(self._tmp.name).resolve()
@@ -118,7 +129,9 @@ class UploadCase(unittest.TestCase):
         self.state = root / "tdl_state.json"
         env = {"OSC_HOME": str(self.home), "OSC_TDL": json.dumps([sys.executable, FAKE]), "FAKE_TDL_STATE": str(self.state)}
         for patcher in (mock.patch.dict(os.environ, env), mock.patch.object(app, "LOCAL", root / "local"),
-                        mock.patch.object(app.tools, "LOCAL", root / "local")):
+                        mock.patch.object(app.tools, "LOCAL", root / "local"),
+                        mock.patch.object(app.tools, "TDL_DATA", root / "no-login"),  # never this PC's real sign-in
+                        mock.patch.multiple(tg, delete=self.tg_delete, edit=self.tg_edit)):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
@@ -428,14 +441,6 @@ class DeleteTest(UploadCase):
         self.assertEqual(len(self.remote()), 4, "nothing deleted by bad requests")
         self.assertEqual(self.a.delete({"ids": self.ids({"top.pdf"})}), {"deleted": 1})
         self.assertEqual(len(self.remote()), 3)
-
-    def test_deleting_thousands_of_files(self):
-        """Windows takes at most 32,767 characters of command line; more ids than that must go in several calls."""
-        ids = list(range(1_000_000, 1_006_000))
-        keep = [{"id": 7, "topic": 3, "file": "keep.pdf", "size": 1, "text": "/keep.pdf"}]
-        self.state.write_text(json.dumps({"next_id": 1, "messages": keep + [{**keep[0], "id": i} for i in ids]}), encoding="utf-8")
-        tools.delete_messages("123", ids)
-        self.assertEqual([m["id"] for m in self.remote()], [7])
 
     def test_a_move_too_long_for_telegram_moves_nothing(self):
         before = self.remote()

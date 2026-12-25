@@ -421,16 +421,19 @@ def stop_orphan_streams(marker: str) -> None:
 
 
 def delete_messages(chat: str, ids: list[int]) -> None:
-    """Delete messages from the group with the tdl login, via osc's tdl extension (tdl has no delete).
+    """Delete messages from the group with the tdl login (tdl has no delete).
     The ONLY place osc deletes anything on Telegram; the app passes only ids from its own catalog."""
-    for i in range(0, len(ids), 2000):  # Windows takes at most 32,767 characters of command line
-        _run_tdl(["osc", "delete", str(chat), *map(str, ids[i:i + 2000])], 60)
+    from osc import tg  # not at the top: Telethon is slow to load, and most sessions never need it
+    with _one_tdl(60):
+        tg.delete(int(chat), ids)
 
 
 def edit_caption(chat: str, msg_id: int, caption: str) -> None:
     """Replace one message's caption (a move: folders and categories live in captions). The file stays.
     The ONLY place osc edits anything on Telegram; the app passes only ids from its own catalog."""
-    _run_tdl(["osc", "edit", str(chat), str(msg_id), caption], 60)
+    from osc import tg
+    with _one_tdl(60):
+        tg.edit(int(chat), msg_id, caption)
 
 
 # --- movies (docs/plan 09, G-7) ----------------------------------------------------------------------------------

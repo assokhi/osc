@@ -1,5 +1,4 @@
-"""Stand-in for tdl in tests: `up`, `chat export`, `dl` (to a folder, or --serve with byte ranges) and the
-`osc delete` extension, against a JSON file (FAKE_TDL_STATE) plus a copy of each uploaded file.
+"""Stand-in for tdl in tests: `up`, `chat export` and `dl` (to a folder, or --serve with byte ranges), against a JSON file (FAKE_TDL_STATE) plus a copy of each uploaded file.
 Output shape matches a real tdl v0.20.4 export (tests/fixtures/export_real.json)."""
 import argparse
 import csv
@@ -118,17 +117,5 @@ elif args[:1] == ["dl"]:
             pass
 
     HTTPServer(("127.0.0.1", a.port), Serve).serve_forever()
-elif args[:2] == ["osc", "delete"]:  # osc's tdl extension
-    state = load()
-    gone = {int(i) for i in args[3:]}
-    state["messages"] = [m for m in state["messages"] if m["id"] not in gone]
-    save(state)
-    print(f"deleted {len(gone)}")
-elif args[:2] == ["osc", "edit"]:
-    state = load()
-    msg = next(m for m in state["messages"] if m["id"] == int(args[3]))
-    msg["text"] = args[4]
-    save(state)
-    print("edited 1")
 else:
     sys.exit(f"tdl_fake: unsupported command {args}")

@@ -60,34 +60,26 @@ class ReleasePins(unittest.TestCase):
         self.assertIn(f"github.com/iyear/tdl/extension v{lock['tdl'][0]}", gomod, "rebuild tdl-osc for the pinned tdl")
 
 
-class TelegramDeleteGuard(unittest.TestCase):
-    def test_telegram_deletes_have_one_door(self):
-        """Only tools.delete_messages runs `tdl osc delete`, and only App.delete calls it."""
-        builders, callers = [], []
-        for f in SRC.glob("*.py"):
-            tree = ast.parse(f.read_text(encoding="utf-8"))
-            for fn in ast.walk(tree):
-                if not isinstance(fn, ast.FunctionDef):
-                    continue
-                for node in ast.walk(fn):
-                    if isinstance(node, ast.List) and [getattr(e, "value", None) for e in node.elts[:2]] == ["osc", "delete"]:
-                        builders.append((f.name, fn.name))
-                    if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "delete_messages":
-                        callers.append((f.name, fn.name))
-        self.assertEqual(set(builders), {("tools.py", "delete_messages")})
-        self.assertEqual(set(callers), {("app.py", "delete")})
-
-    def test_telegram_edits_have_one_door(self):
-        """Only tools.edit_caption runs `tdl osc edit`, and only App.move calls it."""
-        builders, callers = [], []
+class TelegramWriteGuard(unittest.TestCase):
+    def test_telegram_deletes_and_edits_have_one_door_each(self):
+        """App.delete -> tools.delete_messages -> tg.delete -> Telegram, and the same for edits: nothing else."""
+        want = {"DeleteMessagesRequest": ("tg.py", "delete"), "tg.delete": ("tools.py", "delete_messages"),
+                "delete_messages": ("app.py", "delete"),
+                "EditMessageRequest": ("tg.py", "edit"), "tg.edit": ("tools.py", "edit_caption"),
+                "edit_caption": ("app.py", "move")}
+        found = {k: set() for k in want}
         for f in SRC.glob("*.py"):
             for fn in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
-                if not isinstance(fn, ast.FunctionDef):
-                    continue
-                for node in ast.walk(fn):
-                    if isinstance(node, ast.List) and [getattr(e, "value", None) for e in node.elts[:2]] == ["osc", "edit"]:
-                        builders.append((f.name, fn.name))
-                    if isinstance(node, ast.Call) and getattr(node.func, "attr", None) == "edit_caption":
-                        callers.append((f.name, fn.name))
-        self.assertEqual(set(builders), {("tools.py", "edit_caption")})
-        self.assertEqual(set(callers), {("app.py", "move")})
+                if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef):
+                    for node in ast.walk(fn):
+                        if isinstance(node, ast.Attribute):
+                            for k in (node.attr, ast.unparse(node)):
+                                if k in found:
+                                    found[k].add((f.name, fn.name))
+        self.assertEqual(found, {k: {v} for k, v in want.items()})
+
+    def test_only_two_kinds_of_request_can_change_telegram(self):
+        """tg.py holds the whole account's sign-in, so it may build only these two requests."""
+        tree = ast.parse((SRC / "tg.py").read_text(encoding="utf-8"))
+        self.assertEqual({n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr.endswith("Request")},
+                         {"DeleteMessagesRequest", "EditMessageRequest"})
