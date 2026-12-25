@@ -180,7 +180,7 @@ table.list { width: calc(100% + 24px); margin: 0 -12px; border-collapse: separat
 .banner { margin: 16px var(--gutter) 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; }
 .banner.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
-/* movies: a banner for what's next, then rows of pictures */
+/* movies: a banner for what's next, what was left midway, then folders */
 .cinema { padding: 8px 0 40px; }
 .cinema > h1, .cinema > .chk { margin: 0 var(--gutter) 20px; }
 .shelf { padding: 0 var(--gutter) 32px; }
@@ -246,7 +246,11 @@ table.list { width: calc(100% + 24px); margin: 0 -12px; border-collapse: separat
 .wd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); padding-right: 8px; } .wd .i { color: var(--green); }
 .card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
 .card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
-.card.more .pic { display: flex; align-items: center; justify-content: center; color: var(--text2); font-weight: 600; } .card.more:hover .pic { color: var(--text); }
+.folders { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)) !important; }
+.folder .pic { display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 8px; padding: 10px; border-radius: 20px; background: var(--card); }  /* small covers on a tray: a folder, not a film */
+.folder .pic::after { content: none; } .folder:hover .pic { background: var(--tile); }
+.folder .pic > * { min-width: 0; min-height: 0; border-radius: 10px; background: var(--hover); }
+.folder .t { font-size: 16px; font-weight: 600; } .folder small { display: block; padding: 1px 2px 0; font-size: 13px; color: var(--text2); }
 @container (max-width: 620px) { .feature .fpic { max-width: none; opacity: .55; } .ftext { width: 100%; padding: 22px; } .ep .pic { width: 120px; } .ep { gap: 14px; } }
 
 /* photos: a gallery by month, and a dark full-size view */
@@ -742,7 +746,7 @@ function toolbar() {
     : V.name === "movies" && V.q ? [[rootName(), "__movies"], [`Results for “${V.q}”`, ""]]
     : V.name === "movies" && V.cat != null ? [[rootName(), "__movies"], [catName(V.cat), ""]]
     : V.name === "movies" ? [[rootName(), ""]]
-    : V.name === "series" ? [[rootName(), "__movies"], [V.show || "", ""]]
+    : V.name === "series" ? [[rootName(), "__movies"], ["Shows", "__shows"], ...(V.show == null ? [] : [[V.show, ""]])]
     : [[{home: "Home", photos: "Photos", series: "Series", library: "Library folders", settings: "Settings"}[V.name], ""]];
   const was = document.activeElement, keep = $("toolbar").contains(was) && was.id, typed = keep === "q" && [was.value, was.selectionStart, was.selectionEnd], pill = $("uppill");
   const here = crumbs.pop()[0], parents = crumbs;
@@ -757,6 +761,7 @@ function toolbar() {
       : V.name !== "settings" ? `<button class="btn icon" id="morebtn" popovertarget="more" title="More: refresh, select, new folder" aria-label="More actions">${icon("more_horiz")}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
+    if (b.dataset.f === "__shows") return go({show: null, q: ""});
     if (b.dataset.f === "__movies") return go({name: "movies", cat: null, show: null, q: ""});
     if (V.name === "docs") go({...V, folder: b.dataset.f, q: "", page: 1});
   });
@@ -784,7 +789,7 @@ $("more").addEventListener("beforetoggle", e => {
   if (e.newState !== "open") return;
   const box = $("more"), at = $("morebtn").getBoundingClientRect(), noun = {movies: "movies", series: "episodes", photos: "photos"}[V.name] || "files";
   const items = [["refresh", "Refresh", "Get the latest list from Telegram", () => refreshFromTelegram(true)],
-    ...(["home", "library"].includes(V.name) ? [] : [["check_circle", "Select", `Pick several ${noun} to ${V.name === "series" ? "edit" : "move"} or delete`, () => { select(true); $("selmode").focus(); }]]),
+    ...(!$("content").querySelector(".grid [data-movie], .ep, .pt, [data-pick], [data-open]") ? [] : [["check_circle", "Select", `Pick several ${noun} to ${V.name === "series" ? "edit" : "move"} or delete`, () => { select(true); $("selmode").focus(); }]]),
     ...(V.name === "docs" ? [["folder", "New folder", `Inside ${esc(V.folder.split("/").pop() || rootName())}. For one in the sidebar, make a topic in the Telegram app.`, newFolder]] : [])];
   box.innerHTML = items.map(([ic, label, hint]) => `<button>${icon(ic)}<span>${label}<small>${hint}</small></span></button>`).join("");
   box.querySelectorAll("button").forEach((b, i) => b.onclick = () => { box.hidePopover(); items[i][3](); });
@@ -1029,12 +1034,17 @@ function card(m) {  // a picture and a name; the rest is in the tooltip
     <div class="t">${esc(name)}</div></button>`;
 }
 
-// A row that scrolls sideways. With a category (see), its name opens that category's page.
-function row(title, cards, see, count) {
-  return `<section class="shelf"><h2>${see === undefined ? esc(title) : `<button class="seeall" data-see="${esc(see)}" title="Open ${esc(title)}: ${plural(count, "movie")}">${esc(title)}${icon("chevron_right")}</button>`}</h2>
-    <div class="railbox"><div class="rail" data-rail="${esc(title)}">${cards.join("")}${count > cards.length
-      ? `<button class="card more" data-see="${esc(see)}"><div class="pic">See all ${count}</div></button>` : ""}</div>
+// A row that scrolls sideways.
+function row(title, cards) {
+  return `<section class="shelf"><h2>${esc(title)}</h2><div class="railbox"><div class="rail" data-rail="${esc(title)}">${cards.join("")}</div>
       ${["prev", "next"].map(x => `<button class="btn icon turn ${x}" tabindex="-1" aria-hidden="true">${icon(x === "prev" ? "chevron_left" : "chevron_right")}</button>`).join("")}</div></section>`;
+}
+
+// A folder: a category of movies, or all the shows. Opens a page to pick from.
+function folderTile(name, count, covers, to) {
+  return `<button class="card folder" ${to} title="Open ${esc(name)}" aria-label="Open ${esc(name)}, ${count}">
+    <div class="pic">${[0, 1, 2, 3].map(i => covers[i] ? `<img src="${posterSrc({id: covers[i]})}" alt="" loading="lazy">` : "<span></span>").join("")}</div>
+    <div class="t">${esc(name)}</div><small>${count}</small></button>`;
 }
 
 function wireRails(c, at) {  // at: how far each row was scrolled before a redraw
@@ -1083,7 +1093,7 @@ async function moviesView() {
   // left midway, newest first: movies, and each show's episode. The first one gets the banner.
   const started = [...d.continue, ...tv.shows.map(x => x.next.episode).filter(e => e.resumed_at && !selecting)].sort((a, b) => b.resumed_at - a.resumed_at);
   const top = !inside && !selecting && (started[0] || d.items[0] || (tv.shows[0] && tv.shows[0].next.episode));
-  shelf = [...d.items, ...started, ...d.folders.flatMap(f => f.items), ...(top ? [top] : [])];
+  shelf = [...d.items, ...started, ...(top ? [top] : [])];
   if (d.posters_missing && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
   if ((inside ? !d.items.length : !d.folders.length) && !tv.shows.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>Nothing matches “${esc(V.q)}”</h2></div>`
@@ -1098,17 +1108,22 @@ async function moviesView() {
   const key = JSON.stringify([V.cat, V.q, V.page]), y = key === movieKey ? c.scrollTop : 0;  // same page: stay put
   movieKey = key;
   const grid = (title, tiles) => tiles.length ? `<section class="shelf">${title ? `<h2>${title}</h2>` : ""}<div class="grid">${tiles.join("")}</div></section>` : "";
-  const rest = started.filter(x => x !== top), shows = tv.shows.map(showTile);
+  const rest = started.filter(x => x !== top), shows = tv.shows.map(showTile), one = d.folders[0];
+  const folders = [...(shows.length ? [folderTile("Shows", plural(shows.length, "show"), tv.shows.map(x => x.cover).filter(Boolean), "data-shows")] : []),
+    ...d.folders.map(f => folderTile(catName(f.name), plural(f.count, "movie"), f.covers, `data-see="${esc(f.name)}"`))];
   const html = `<div class="cinema"><h1 tabindex="-1">${V.q ? `Results for “${esc(V.q)}”` : inside ? esc(catName(V.cat)) : esc(rootName())}</h1>${inside
     ? (V.q ? grid("Shows", shows) : "") + grid(V.q ? "Movies" : "", d.items.map(card))
     : (top ? feature(top, {up: top.resume ? "Continue watching" : top.label ? "Start watching" : "Just added", title: titleOf(top), facts: [top.label, top.year, timeOf(top)], label: top.resume ? "Resume" : "Play"}) : "")
-      + (rest.length ? row("Continue watching", rest.map(card)) : "") + (shows.length ? row("Shows", shows) : "")
-      + d.folders.map(f => row(catName(f.name), f.items.map(card), f.name, f.count)).join("")}
+      + (rest.length ? row("Continue watching", rest.map(card)) : "")
+      + (folders.length > 1 ? `<section class="shelf"><h2>Folders</h2><div class="grid folders">${folders.join("")}</div></section>`
+        : shows.length ? grid("Shows", shows)  // just one: what's in it, without a click more
+        : grid(one.count > d.items.length ? `<button class="seeall" data-see="${esc(one.name)}" title="See all ${one.count}">${esc(catName(one.name))}${icon("chevron_right")}</button>` : esc(catName(one.name)), d.items.map(card)))}
     ${d.poster_error && !d.posters_running ? `<p class="muted shelf" style="font-size:13px">Some pictures couldn't be made: ${esc(d.poster_error)}</p>` : ""}</div>`;
   if (draw(c, html)) {
     if ($("fplay")) $("fplay").onclick = () => playMovie(top);
     c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", topic: +b.dataset.topic, show: b.dataset.show, season: null, q: ""}));
     c.scrollTop = y;
+    if (c.querySelector("[data-shows]")) c.querySelector("[data-shows]").onclick = () => go({name: "series", show: null, q: ""});
     c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see, q: "", page: 1}));
     c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
       const m = shelf.find(x => x.id === +b.dataset.movie);
@@ -1303,9 +1318,28 @@ function epRow(e) {
     ${e.playing ? '<span class="badge">Now playing</span>' : e.missing ? '<span class="badge off">Incomplete</span>' : e.watched ? `<span class="wd">${icon("check_circle")}Watched</span>` : ""}</button>`;
 }
 
+async function showsView() {
+  const c = $("content"), at = V;
+  let d;
+  try { d = await api("/api/series?" + qs({topic: V.topic})); }
+  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load the shows</h2><p>${esc(e.message)}</p></div>`; }
+  if (V !== at) return;
+  if (!d.shows.length) return go({name: "movies", show: null, cat: null});  // none left: back to the folders
+  if (d.posters_missing && !d.posters_running) api("/api/posters", {}).catch(() => 0);
+  upNext(d.up_next);
+  const y = c.scrollTop;
+  if (draw(c, `<div class="cinema"><h1 tabindex="-1">Shows</h1><section class="shelf"><div class="grid">${d.shows.map(showTile).join("")}</div></section></div>`)) {
+    c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({show: b.dataset.show, season: null}));
+    c.scrollTop = y;
+  }
+  $("pager").innerHTML = "";
+  if (d.posters_running || d.shows.some(x => x.playing)) movieTimer = setTimeout(() => { if (V.name === "series") seriesView(); }, 3000);
+}
+
 async function seriesView() {
   const c = $("content"), at = V;
-  if (V.show == null || V.q) return go({name: "movies", show: null, cat: null});  // shows are on the folder's page
+  if (V.q) return go({name: "movies", show: null, cat: null});  // searching looks at everything in the folder
+  if (V.show == null) return showsView();
   let d;
   try { d = await api("/api/series?" + qs({topic: V.topic, show: V.show})); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load series</h2><p>${esc(e.message)}</p></div>`; }

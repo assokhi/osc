@@ -32,7 +32,6 @@ from osc import config, crypt, index, pipeline, tools
 
 LOCAL = tools.LOCAL  # machine-local: lock, Edge profile, stream login copy, temporary copies
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
-SHELF = 12  # movies in a category's row on the front page; its own page has the rest
 MOVIE_PAGE = 24  # posters per page: a few screens of a category, fast however big the library gets
 SERVE_PORT = 8765  # fixed, so a movie's stream URL (and mpv's resume point for it) stays the same
 # Shown inside the osc window. Only types that can't run code: an HTML or SVG file from the group would run
@@ -400,19 +399,20 @@ class App:
         everything = index.movies(db, "", topic=topic)
         resumed = [(res, r) for r in everything if (res := tools.resume_point(self.watch_later, self._url(chat, r["msg_id"])))]
         return {"items": [self._movie(db, chat, r) for r in rows[(page - 1) * MOVIE_PAGE:page * MOVIE_PAGE]],
-                "page": page, "pages": pages, "total": len(rows), "folders": self._categories(db, chat, everything, topic),
+                "page": page, "pages": pages, "total": len(rows), "folders": self._categories(db, everything, topic),
                 "continue": [self._movie(db, chat, r) for _, r in sorted(resumed, key=lambda x: -x[0][1])],
                 "categories": index.categories(db, topic),
                 "posters_missing": any(not (self.posters / f"{r['msg_id']}.jpg").is_file() for r in everything),
                 "posters_running": self._poster_worker is not None, "poster_error": self.poster_error}
 
-    def _categories(self, db, chat: str, everything: list, topic: int | None = None) -> list[dict]:
-        """A row for each movie category ('' = movies without one): how many it has, and its newest few."""
+    def _categories(self, db, everything: list, topic: int | None = None) -> list[dict]:
+        """A folder for each movie category ('' = movies without one): how many it has, and up to 4 posters for its cover."""
         folders = []
         for name in [c["name"] for c in index.categories(db, topic)] + [""]:
             inside = [r for r in everything if (f"|{name}|" in r["tags"] if name else not r["tags"])]
             if inside:
-                folders.append({"name": name, "count": len(inside), "items": [self._movie(db, chat, r) for r in inside[:SHELF]]})
+                folders.append({"name": name, "count": len(inside), "covers": [r["msg_id"] for r in inside
+                                                                                if (self.posters / f"{r['msg_id']}.jpg").is_file()][:4]})
         return folders
 
     def _movie(self, db, chat: str, r) -> dict:

@@ -75,15 +75,16 @@ class ShelfTest(MovieCase):
         self.a.move({"ids": [self.ids["Dune"]], "category": "Sci Fi"})
         d = self.a.movies({})
         self.assertEqual([(f["name"], f["count"]) for f in d["folders"]], [("Sci Fi", 1), ("", 1)])
-        self.assertEqual([[m["title"] for m in f["items"]] for f in d["folders"]], [["Dune"], ["Home Video"]], "a row has its movies")
-        with mock.patch.object(app, "MOVIE_PAGE", 1), mock.patch.object(app, "SHELF", 1):
+        self.assertEqual([f["covers"] for f in d["folders"]], [[], []], "no posters made yet")
+        self.a.posters.mkdir(parents=True)
+        (self.a.posters / f"{self.ids['Dune']}.jpg").write_bytes(b"\xff\xd8jpeg")
+        self.assertEqual([f["covers"] for f in self.a.movies({})["folders"]], [[self.ids["Dune"]], []], "a cover from its own movies")
+        with mock.patch.object(app, "MOVIE_PAGE", 1):
             self.a.move({"ids": [self.ids["Home Video"]], "category": "Sci Fi"})
             p1, p2 = (self.a.movies({"category": "Sci Fi", "page": n}) for n in ("1", "2"))
             self.assertEqual((p1["pages"], p1["total"], len(p1["items"]), len(p2["items"])), (2, 2, 1, 1))
             self.assertNotEqual(p1["items"][0]["id"], p2["items"][0]["id"])
             self.assertEqual(self.a.movies({"category": "Sci Fi", "page": "99"})["page"], 2, "clamped to the last page")
-            row = self.a.movies({})["folders"][0]
-            self.assertEqual((row["count"], [m["id"] for m in row["items"]]), (2, [p1["items"][0]["id"]]), "a long row stops at SHELF")
 
     def test_deleting_a_movie_removes_its_poster(self):
         dune = self.ids["Dune"]
