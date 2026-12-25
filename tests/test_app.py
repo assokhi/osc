@@ -136,6 +136,11 @@ class PageTest(unittest.TestCase):
             self.assertIn(path, app.POST if body else app.GET)
         self.assertEqual({p for p in {*app.GET, *app.POST} if f'"{p}' not in self.html}, set(), "a route nothing calls")
 
+    def test_upload_progress_leaves_the_toolbar_alone(self):
+        poll = self.html.split("async function pollUploads", 1)[1].split("const STATE", 1)[0]
+        self.assertIn("uploadPill()", poll)
+        self.assertNotIn("toolbar()", poll, "redrawn every second, it takes the focus out of the search box")
+
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_scripts_parse(self):
         scripts = re.findall(r"<script>(.*?)</script>", self.html, re.DOTALL)
