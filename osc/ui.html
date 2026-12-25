@@ -387,7 +387,7 @@ const MAKE_TOPIC = `<ol class="howto"><li>Open your group in the <b>Telegram app
   <li>Come back to osc and press <b>Check again</b>. The new topic shows up under <b>Add from Telegram</b>.</li></ol>`;
 const KICON = {doc: "description", photo: "photo_library", movie: "movie", series: "video_library"};
 let allShows = [];
-let S = {}, V = {name: "home", topic: null, folder: "", q: "", page: 1, cat: null, show: null, season: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, updating = false;
+let S = {}, V = {name: "home", topic: null, folder: "", q: "", page: 1, cat: null, show: null, season: null}, topFolders = [], allFolders = [], ups = {jobs: [], running: false}, connected = null, signedOut = false, updating = false;
 
 async function api(path, body) {
   const r = await fetch(path, {method: body === undefined ? "GET" : "POST",
@@ -400,8 +400,11 @@ const qs = o => Object.entries(o).filter(([, v]) => v !== "" && v != null).map((
 
 // ================================================================= setup ====
 function setupPage(i, title, body) {
-  $("root").innerHTML = `<div class="setup"><ol class="steps" aria-label="Step ${i + 1} of 4">${[0, 1, 2].map(k =>
-    `<li class="${k <= i ? "on" : ""}"></li>`).join("")}</ol><div class="card"><h1 tabindex="-1">${title}</h1>${body}</div></div>`;
+  const again = !!S.config;  // osc is set up already: signing in again, not a step of setup
+  $("root").innerHTML = `<div class="setup">${again ? "" : `<ol class="steps" aria-label="Step ${i + 1} of 4">${[0, 1, 2].map(k =>
+    `<li class="${k <= i ? "on" : ""}"></li>`).join("")}</ol>`}<div class="card"><h1 tabindex="-1">${title}</h1>${body}
+    ${again ? '<div class="actions"><button class="btn" id="back">Back to osc</button></div>' : ""}</div></div>`;
+  if (again) $("back").onclick = async () => { await api("/api/login", {stop: 1}).catch(() => {}); signIn(false); };
   $("root").querySelector("h1").focus();
 }
 const noteH = (k, h) => `<div class="note ${k}">${h}</div>`;
@@ -433,24 +436,37 @@ async function stepChecks() {
   };
 }
 
+// The sign-in page is its own page load, so nothing of the app keeps running behind it.
+function signIn(on) {
+  history.replaceState(null, "", location.pathname + location.search + (on ? "#signin" : ""));
+  location.reload();
+}
+
 async function stepConnect() {
-  setupPage(1, "Connect your Telegram", `<p class="muted"><span class="spin"></span>Checking whether osc is connected…</p>`);
+  const again = !!S.config, title = again ? "Sign in to Telegram again" : "Connect your Telegram";
+  setupPage(1, title, `<p class="muted"><span class="spin"></span>Checking whether osc is connected…</p>`);
   const acct = await api("/api/account", {fresh: 1}).catch(e => ({ok: false, error: e.message}));
-  if (acct.ok) return stepGroup(acct.groups);
-  setupPage(1, "Connect your Telegram", `<p>On your phone, open <b>Telegram → Settings → Devices → Link Desktop Device</b> and scan the code.</p>
-    <p class="muted">osc signs in the way Telegram Desktop does and only uses the group you pick next. Telegram doesn't officially
-    support tools like this, so there is a small risk to the account.</p>
+  if (acct.ok && !again) return stepGroup(acct.groups);
+  if (acct.ok && acct.groups.some(g => g.id === +S.config.chat)) return signIn(false);
+  if (again && !acct.ok && !acct.signed_out) return fail(new Error(acct.error), stepConnect);
+  setupPage(1, title, `${acct.ok ? noteH("bad", "This Telegram account can't see the group osc uses. Sign in with the account you used before.") : ""}
+    <p>On your phone, open <b>Telegram → Settings → Devices → Link Desktop Device</b> and scan the code.</p>
+    <p class="muted">${again ? "Use the same Telegram account as before. Your files are still in your group, and osc keeps its settings and encryption key."
+      : `osc signs in the way Telegram Desktop does and only uses the group you pick next. Telegram doesn't officially
+    support tools like this, so there is a small risk to the account.`}</p>
     <div id="qr"></div><div class="actions"><button class="btn primary" id="go">Show code</button></div><div id="msg"></div>`);
   $("go").onclick = loginFlow;
 }
 
 async function loginFlow() {
+  const page = $("qr");
   $("go").disabled = true; $("go").textContent = "Code is showing";
   try { await api("/api/login", {}); } catch (e) { return fail(e, stepConnect); }
   say("Scan the code with Telegram on your phone.");
   for (;;) {
     await sleep(1000);
     const r = await api("/api/login").catch(() => ({running: false, error: "Lost contact with the sign-in helper."}));
+    if (!page.isConnected) return;  // left this page
     if (r.qr) $("qr").innerHTML = `<div class="qrbox" role="img" aria-label="Sign-in code. Scan it with Telegram on your phone."><pre>${esc(r.qr)}</pre></div>
       <p class="muted">The code refreshes itself every 30 seconds.</p>`;
     if (r.done) { say("Connected to Telegram."); return stepConnect(); }
@@ -521,6 +537,7 @@ async function stepGroup(groups) {
 async function boot() {
   try { S = await api("/api/state"); } catch (e) { return fail(e, boot); }
   if (!S.config) return stepChecks();
+  if (location.hash === "#signin") return stepConnect();
   const [h, ...f] = decodeURIComponent(location.hash.slice(1)).split("/");  // #movies, #movies/Cartoon, #docs/Taxes/2025
   if (["home", "docs", "photos", "movies", "series", "library", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "",
     cat: h === "movies" && f.length ? f.join("/") : null, show: h === "series" && f.length ? f.join("/") : null};
@@ -643,6 +660,7 @@ async function go(v, keepFocus) {
   $("content").classList.toggle("cinema", ["movies", "series"].includes(V.name));
   clearTimeout(movieTimer);
   sidebar(); toolbar();
+  if (V.name === "settings") connection(true);
   if (keepFocus) { const q = $("q"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   $("pager").innerHTML = "";
   ({home: homeView, docs: docsView, photos: photosView, movies: moviesView, series: seriesView, library: libraryView, settings: settingsView})[V.name]();
@@ -651,7 +669,7 @@ async function go(v, keepFocus) {
 async function refreshFromTelegram(force) {
   updating = true; toolbar();
   try { await api("/api/refresh", force ? {force: 1} : {}); $("banner").innerHTML = ""; }
-  catch (e) { $("banner").innerHTML = `<div class="banner bad">Couldn't update the list from Telegram: ${esc(e.message)}</div>`; }
+  catch (e) { $("banner").innerHTML = `<div class="banner bad">Couldn't update the list from Telegram: ${esc(e.message)}</div>`; connection(true); }
   updating = false;
   topFolders = (await api("/api/folders").catch(() => ({folders: []}))).folders;
   topCats = (await api("/api/movies").catch(() => ({categories: topCats}))).categories;
@@ -660,18 +678,24 @@ async function refreshFromTelegram(force) {
   if (!["settings", "library"].includes(V.name)) go(V); else { sidebar(); toolbar(); }
 }
 
-async function connection() {
-  const a = await api("/api/account").catch(e => ({ok: false, error: e.message}));
-  const g = a.ok && a.groups.find(x => x.id === +S.config.chat);
-  connected = g ? {group: g.name} : null;
+async function connection(fresh) {
+  const a = await api("/api/account", fresh ? {fresh: 1} : undefined).catch(e => ({ok: false, error: e.message}));
+  if (fresh && !a.ok && !a.signed_out) return;  // busy or offline: that says nothing new about the sign-in
+  const g = a.ok && a.groups.find(x => x.id === +S.config.chat), was = JSON.stringify([connected, signedOut]);
+  connected = g ? {group: g.name} : null; signedOut = !!a.signed_out;
   if (a.renamed) {  // folders took the names their topics have in Telegram
     S = await api("/api/state").catch(() => S);
     if (V.name !== "settings") { sidebar(); toolbar(); if (V.name === "home") homeView(); }
   }
   $("conn").className = "status " + (g ? "ok" : "bad");
-  $("conn").textContent = g ? `Connected · ${g.name}` : (a.ok ? "Group not found" : "Not connected");
+  $("conn").textContent = g ? `Connected · ${g.name}` : (a.ok ? "Group not found" : signedOut ? "Signed out" : "Not connected");
   $("conn").title = a.ok ? "" : a.error;
-  if (V.name === "settings") settingsView();
+  if (signedOut) {
+    $("banner").innerHTML = `<div class="banner bad row2"><span class="grow">This PC is signed out of Telegram. Your files are still in your group.</span>
+      <button class="btn small" id="connin">Sign in again</button></div>`;
+    $("connin").onclick = () => signIn(true);
+  }
+  if (V.name === "settings" && was !== JSON.stringify([connected, signedOut])) settingsView();
 }
 
 // --------------------------------------------------------------- documents --
@@ -1334,7 +1358,9 @@ function settingsView() {
         ? "Stream on: movies and series, played without downloading" : "Stream off: documents and photos, encrypted on this PC"}</span></span></div>`).join("")}
       <div class="row"><span class="grow">Add or remove folders, or turn Stream on or off<br><span class="muted">New folders are topics you make in the Telegram app.</span></span>
         <button class="btn small" id="golib">Library folders…</button></div>
-      <div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>
+      ${signedOut ? `<div class="row warn"><span class="mark" aria-hidden="true">!</span><span class="grow">This PC is signed out of Telegram<br><span class="muted">Your files are still in your
+          group. Sign in with the same account to use them here.</span></span><button class="btn small primary" id="signin">Sign in again</button></div>`
+        : `<div class="row"><span class="grow">Sign osc out</span><span class="muted">Telegram on your phone → Settings → Devices → this PC → Terminate session</span></div>`}
     </div>
     <p class="caption">Encryption</p><div class="group">${{
       on: `<div class="row ok"><span class="mark" aria-hidden="true">✓</span><span class="grow">Documents and photos are encrypted on this PC before they go to Telegram, with their names and folders
@@ -1355,6 +1381,7 @@ function settingsView() {
     <p class="caption">About</p><div class="group"><div class="row"><span class="grow">osc uses <a href="https://github.com/iyear/tdl">tdl</a> (AGPL-3.0)
       and Telethon (MIT) to talk to Telegram, mpv (GPL) to play movies, Python (PSF licence), and Google's Material Symbols icons (Apache 2.0). Settings live in %APPDATA%\\osc.</span></div></div></div>`;
   $("content").querySelector("h1").focus();
+  if (signedOut) $("signin").onclick = () => signIn(true);
   $("content").querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); settingsView(); });
   if ($("knew")) $("knew").onclick = () => keySheet(true);
   if ($("krestore")) $("krestore").onclick = () => keySheet(false);

@@ -16,7 +16,6 @@ from osc import tools
 
 # Telegram keeps each account on one of five servers; the sign-in gives only its number.
 SERVERS = {1: "149.154.175.53", 2: "149.154.167.51", 3: "149.154.175.100", 4: "149.154.167.91", 5: "91.108.56.130"}
-SIGNED_OUT = "This PC is signed out of Telegram, so osc can't change anything there."
 OFFLINE = "osc couldn't reach Telegram. Check your internet connection, then try again."
 STEP = 60  # seconds for each step: on a connection that keeps dropping, Telethon would try again forever
 
@@ -65,7 +64,7 @@ def _login() -> tuple[int, bytes]:
     try:
         data = (tools.TDL_DATA / "default").read_bytes()
     except FileNotFoundError:
-        raise tools.ToolError(SIGNED_OUT) from None
+        raise tools.ToolError(tools.SIGNED_OUT) from None
     except OSError:  # a tdl outside osc holds it
         raise tools.ToolError(tools.BUSY) from None
     try:
@@ -77,7 +76,7 @@ def _login() -> tuple[int, bytes]:
             return s["DC"], key
     except (KeyError, ValueError, TypeError, struct.error, RecursionError):
         pass  # signed out, or damaged
-    raise tools.ToolError(SIGNED_OUT)
+    raise tools.ToolError(tools.SIGNED_OUT)
 
 
 async def _send(chat: int, requests, done) -> None:
@@ -114,7 +113,7 @@ def _ask(chat: int, requests, done=lambda r: None) -> None:
     try:
         asyncio.run(_send(chat, requests, done))
     except (errors.UnauthorizedError, errors.AuthKeyError, errors.AuthKeyNotFound):
-        raise tools.ToolError(SIGNED_OUT) from None
+        raise tools.ToolError(tools.SIGNED_OUT) from None
     except (errors.FloodError, errors.InvalidBufferError) as e:  # the second: 429, refused before it was read
         minutes = -(-getattr(e, "seconds", 60) // 60)
         raise tools.ToolError(f"Telegram asks osc to slow down. Try again in {minutes} minute{'s' * (minutes != 1)}.") from None

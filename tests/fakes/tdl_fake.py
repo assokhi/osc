@@ -28,6 +28,9 @@ def save(state):
 
 
 args = sys.argv[1:]
+if os.path.exists(state_path + ".signed_out") and args[:1] != ["login"]:  # word for word, tdl 0.20.4
+    sys.exit("Error: callback:\n    github.com/gotd/td/telegram.(*Client).Run.func3\n"
+             "        github.com/gotd/td@v0.140.0/telegram/connect.go:180\n  - not authorized. please login first")
 if args[:1] == ["up"]:
     p = argparse.ArgumentParser()
     p.add_argument("-c")

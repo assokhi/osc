@@ -162,6 +162,19 @@ class UploadTest(UploadCase):
         self.assertFalse(a.exists(), "removed from the PC after Telegram confirmed it")
         self.assertIsInstance(j["pid"], int, "tdl's pid is kept for the progress bar")
 
+    def test_signed_out_is_told_apart_from_other_failures(self):
+        a = app.App()
+        with mock.patch.object(tools, "_tdl", return_value=["no-such-tdl"]):
+            self.assertFalse(a.account({"fresh": 1})["signed_out"])
+        Path(f"{self.state}.signed_out").touch()
+        self.assertEqual(a.account({"fresh": 1}), {"ok": False, "error": tools.SIGNED_OUT, "signed_out": True})
+        f = self.make("a.pdf")
+        a.upload({"files": [{"path": str(f), "kind": "doc"}], "remove_local": True})
+        while a.uploads_poll()["running"]:
+            time.sleep(0.05)
+        self.assertEqual((a.uploads[-1]["state"], a.uploads[-1]["error"]), ("failed", tools.SIGNED_OUT))
+        self.assertTrue(f.exists())
+
     def test_progress_counts_bytes_read(self):
         big = self.make("big.bin", b"z" * 4_000_000)
         before = tools.bytes_read(os.getpid())

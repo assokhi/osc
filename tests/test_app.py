@@ -166,6 +166,16 @@ class SignInTest(HomeCase):
         r = self.finish(f"print({chr(10).join(QR1)!r}); print('Login successfully! ID: 1')", "ID: 1")
         self.assertEqual((r["qr"], r["done"], r["needs_password"], r["error"]), ("\n".join(QR1), True, False, None))
 
+    def test_leaving_the_page_stops_tdl(self):
+        a = app.App()
+        a.login({"stop": 1})  # nothing to stop
+        with mock.patch.object(app.tools, "login_qr", side_effect=lambda: self.child("import time; time.sleep(60)")):
+            a.login({})
+        self.addCleanup(a.login_job.p.stdout.close)
+        self.assertTrue(a.login_poll()["running"])
+        a.login({"stop": 1})
+        self.assertFalse(a.login_poll()["running"], "it would keep the login file from everything else")
+
     def test_two_step_password_and_failure(self):
         r = self.finish("print('? Enter 2FA Password:')", "Password:")
         self.assertEqual((r["done"], r["needs_password"], r["error"]), (False, True, None))

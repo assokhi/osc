@@ -328,7 +328,7 @@ class App:
             with contextlib.suppress(config.ConfigError):  # no settings yet: setup is still running
                 out["renamed"] = self._follow_names(config.load(), out["groups"])
         except tools.ToolError as e:
-            out = {"ok": False, "error": str(e).splitlines()[-1].strip()}
+            out = {"ok": False, "error": str(e).splitlines()[-1].strip(), "signed_out": str(e) == tools.SIGNED_OUT}
         self._account = (time.time(), out) if out["ok"] else None
         return out
 
@@ -461,8 +461,14 @@ class App:
         tdl = tools.tdl_exe()
         return {"ok": bool(tdl) and tools.fix_admin(tdl)}
 
-    def login(self, _body) -> dict:
-        if not (self.login_job and self.login_job.running):
+    def login(self, body) -> dict:
+        running = self.login_job and self.login_job.running
+        if body.get("stop"):  # left the sign-in page: let go of the login file
+            if running:
+                self.login_job.p.kill()
+                self.login_job.p.wait(10)
+        elif not running:
+            self.stream.stop()  # it would go on with a copy of the old sign-in
             self.login_job = Job(tools.login_qr())
         return {"ok": True}
 

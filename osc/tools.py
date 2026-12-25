@@ -35,6 +35,7 @@ def _tdl() -> list[str]:
 
 
 BUSY = "Telegram is busy with another osc task (an upload or a video). Try again when it's done."
+SIGNED_OUT = "This PC is signed out of Telegram. Open Settings and press Sign in again."
 LONG = 6 * 3600  # a sync waits for its turn; the app's quick lookups pass a few seconds instead
 
 
@@ -78,6 +79,8 @@ def _run(args: list[str], on_start=None) -> str:
     out, err = p.communicate()
     if "used by another process" in out + err:  # a tdl outside osc holds the login database
         raise ToolError(BUSY)
+    if p.returncode != 0 and "please login first" in out + err:  # never signed in, or ended from the phone
+        raise ToolError(SIGNED_OUT)
     if p.returncode != 0:
         tail = "\n".join((err or out).strip().splitlines()[-5:])
         raise ToolError(f"{' '.join(args[:3])} ... failed (exit {p.returncode}):\n{tail}")
