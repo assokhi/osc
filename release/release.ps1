@@ -1,6 +1,6 @@
 # Build an osc release into .\dist (docs/plan 08). You publish it; this script only does that with -Publish.
 #   .\release\release.ps1            build + print the publish command
-#   .\release\release.ps1 -Publish   build + upload to github.com/assokhi/osc-releases (needs gh login)
+#   .\release\release.ps1 -Publish   build + upload to github.com/assokhi/osc (needs gh login)
 # Test before publishing:  $env:OSC_RELEASE_DIR = "$PWD\dist"; .\dist\install.ps1
 param([switch]$Publish)
 $ErrorActionPreference = 'Stop'
@@ -59,11 +59,11 @@ Remove-Item -Recurse -Force $stage
 Copy-Item "$PSScriptRoot\install.ps1" $dist
 Set-Content "$dist\SHA256SUMS" "$((Get-FileHash "$dist\$zip" -Algorithm SHA256).Hash.ToLower()) *$zip" -Encoding ascii
 
-$notes = 'Install or update: irm https://github.com/assokhi/osc-releases/releases/latest/download/install.ps1 | iex'
+$notes = 'Install or update: irm https://github.com/assokhi/osc/releases/latest/download/install.ps1 | iex'
 $files = "$dist\$zip", "$dist\SHA256SUMS", "$dist\install.ps1"
 if ($Publish) {
-    gh release create "v$version" -R assokhi/osc-releases --title "osc $version" --notes $notes @files
-    if ($LASTEXITCODE) { throw 'gh release create failed. If it said "Repository is empty": add a README to osc-releases on GitHub first.' }
+    gh release create "v$version" -R assokhi/osc --title "osc $version" --notes $notes @files
+    if ($LASTEXITCODE) { throw 'gh release create failed.' }
 } else {
     Write-Host "Built osc $version in $dist"
     Write-Host 'Publish with: .\release\release.ps1 -Publish'

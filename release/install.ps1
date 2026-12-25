@@ -1,5 +1,5 @@
 # osc installer (docs/plan 08). Install or update with one line in PowerShell:
-#   irm https://github.com/assokhi/osc-releases/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/assokhi/osc/releases/latest/download/install.ps1 | iex
 # Everything goes to %LOCALAPPDATA%\Programs\osc (no admin). Every download is checked against a SHA-256.
 # Your settings (%APPDATA%\osc) and Telegram login (%USERPROFILE%\.tdl) are never touched here.
 & {
@@ -8,7 +8,7 @@
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
     # OSC_RELEASE_DIR: install from a local release folder (testing release.ps1 output before publishing).
-    $Base = if ($env:OSC_RELEASE_DIR) { $env:OSC_RELEASE_DIR } else { 'https://github.com/assokhi/osc-releases/releases/latest/download' }
+    $Base = if ($env:OSC_RELEASE_DIR) { $env:OSC_RELEASE_DIR } else { 'https://github.com/assokhi/osc/releases/latest/download' }
     $TdlUrl = 'https://github.com/iyear/tdl/releases/download/v0.20.4/tdl_Windows_64bit.zip'
     $TdlSha = '3f219779c07a4be628c34491b9910c18a3b0a0ca0b0aa4f283bb83ab33b007c8'  # = tools.lock
     # mpv 0.41.0 stable from the official SourceForge project: this exact build passes Smart App Control (D3);

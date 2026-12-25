@@ -16,8 +16,8 @@ The app is a window on top of the *same engine* as the CLI (docs 01–03). Nothi
 #table(
   columns: (auto, 1fr, 1fr),
   [ID], [Decision], [Why / rejected],
-  [A-1], [Install with one line: \ `irm https://github.com/assokhi/osc-releases/releases/latest/download/install.ps1 | iex`], [Same pattern as uv/Scoop. Rejected: MSI/setup wizard (too many screens for the job).],
-  [A-2], [Public repo `osc-releases` holds only `install.ps1` and release zips. Code stays private in `osc`. You build and upload releases from your PC (`release.ps1` + `gh`).], [`irm` can't log in, so the URL must be public. No secrets in CI (doc 07).],
+  [A-1], [Install with one line: \ `irm https://github.com/assokhi/osc/releases/latest/download/install.ps1 | iex`], [Same pattern as uv/Scoop. Rejected: MSI/setup wizard (too many screens for the job).],
+  [A-2], [One public repo, `osc`: code, `README.md` with the install line, and GitHub Releases (`install.ps1`, the zip, `SHA256SUMS`). A push that changes the version builds and publishes it (`release.yml` runs `release.ps1`).], [`irm` can't log in, so the URL must be public. GitHub's own workflow token is enough: no stored secret. Until 0.11.1 releases were in a separate `osc-releases` repo, because the code was private.],
   [A-3], [Bundle the official *Python 3.14 embeddable zip* (\~12 MB, SHA-256 checked) in the release zip.], [osc is stdlib-only, so no pip and no Python install on family PCs. A0: 3.14.7 runs all tests; 3.12 gets no more Windows binaries.],
   [A-4], [The window is *Edge in app mode* (`msedge --app=http://127.0.0.1:<port>/…`) showing pages from a stdlib `http.server`.], [Looks like a normal app window; Edge ships with Windows; zero new dependencies. Rejected: tkinter (missing from embeddable Python, dated look), pywebview/Electron (dependencies, size).],
   [A-5], [The app runs the existing `osc` commands as child processes and streams their output lines to the page.], [One copy of the pipeline. `free_local()` stays the only delete (doc 05).],
@@ -30,7 +30,7 @@ The app is a window on top of the *same engine* as the CLI (docs 01–03). Nothi
 = What the install line does
 
 + Checks Windows 10/11 x64 and PowerShell 5.1+.
-+ Downloads `osc-<version>.zip` from the latest `osc-releases` release and checks it against `SHA256SUMS`.
++ Downloads `osc-<version>.zip` from the latest release of `osc` and checks it against `SHA256SUMS`.
 + Unpacks to `%LOCALAPPDATA%\Programs\osc\app` (replaced on update). Your data stays put: `%APPDATA%\osc` (config, index, logs) and `%USERPROFILE%\.tdl` (Telegram session).
 + Downloads the pinned tdl to `%LOCALAPPDATA%\Programs\osc\tools\` and checks its SHA-256.
 + Adds a Start Menu shortcut *osc* (runs `pythonw.exe -m osc.app`, no console window) and an `osc` command on the user PATH.
@@ -73,7 +73,7 @@ Running the same line again = update. `osc uninstall` hands over to `uninstall.p
   columns: (auto, 1fr, 1fr),
   [ID], [Scope], [Definition of Done],
   [A0], [*Spike, no app code.* (1) `tdl login -T qr` output can be captured from a child process, and how two-step passwords are asked; (2) the embeddable Python runs the test suite; (3) Edge app window + heartbeat shutdown; ✔ Done 2026-09-26, see `docs/runbook-manual.md`.], [QR ✔ via pipe; 2FA → console fallback; Python 3.14.7 ✔; Edge window ✔ (no heartbeat).],
-  [A1], [`install.ps1`, `release.ps1`, `osc-releases` repo, setup screens, Home for docs (sync, status, free), `osc uninstall`.], [Clean install on a *second Windows user account* (Windows Home has no Sandbox); then a family member installs from the one line and syncs a folder while you watch without touching the keyboard.],
+  [A1], [`install.ps1`, `release.ps1`, setup screens, Home for docs (sync, status, free), `osc uninstall`.], [Clean install on a *second Windows user account* (Windows Home has no Sandbox); then a family member installs from the one line and syncs a folder while you watch without touching the keyboard.],
   [A2], [After M2: Watch in the app; mpv added to the installer.], [Movie plays with seeking from the app; tdl server gone after mpv closes.],
 )
 

@@ -1,6 +1,4 @@
-# Publish to github.com/assokhi/osc-releases when a push to main brings a version (pyproject.toml) that isn't
-# released yet. The same release.ps1 as by hand: lint, tests, bundle check, then gh release.
-# Needs the secret RELEASES_TOKEN: a fine-grained token with Contents read+write on assokhi/osc-releases only.
+# Publish to this repo's Releases when a push to main brings a version (pyproject.toml) that isn't released yet. The same release.ps1 as by hand: lint, tests, bundle check, then gh release.
 name: release
 on:
   push:
@@ -8,6 +6,8 @@ on:
     paths: [pyproject.toml]
   workflow_dispatch:
 concurrency: release
+permissions:
+  contents: write  # create the release, nothing else
 
 jobs:
   publish:
@@ -21,11 +21,11 @@ jobs:
       - name: Publish if this version isn't released yet
         shell: powershell
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Continue'
           $v = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
-          gh release view "v$v" -R assokhi/osc-releases 2>&1 | Out-Null
-          if ($LASTEXITCODE -eq 0) { Write-Host "osc $v is already on osc-releases: nothing to do."; exit 0 }
+          gh release view "v$v" -R assokhi/osc 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) { Write-Host "osc $v is already released: nothing to do."; exit 0 }
           .\release\release.ps1 -Publish
           exit $LASTEXITCODE

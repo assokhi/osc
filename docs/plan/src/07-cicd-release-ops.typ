@@ -3,7 +3,7 @@
 
 = Repository setup (start of M1)
 
-+ `git init` in `D:\projects\osc`, then push to a *private* GitHub repository.
++ `git init` in `D:\projects\osc`, then push to GitHub (`assokhi/osc`, public).
 + `main` is always releasable. Work happens on short branches (git worktrees for parallel work), merged by pull request once CI passes.
 + `.gitignore`: `osc.toml`, `*.db`, the temp, watch and log folders, and anything from tdl's data folder. *No session or config ever enters git.*
 + On a fresh clone, "run the tests" works first try: `py -3.12 -m unittest`, no external tools needed.
