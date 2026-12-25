@@ -359,7 +359,7 @@ def download(chat: str, msg_id: int, name: str, folder: Path | None = None) -> P
         _run_tdl(["dl", "-u", f"https://t.me/c/{chat}/{msg_id}", "-d", d, "--template", "{{ .MessageID }}"], 20)
         got = next(Path(d).iterdir(), None)
         if got is None:  # tdl skips a deleted message without an error (0.20.4)
-            raise ToolError("That file isn't on Telegram any more. Press Refresh.")
+            raise ToolError("That file isn't on Telegram any more. Press ⋯, then Refresh.")
         folder = folder or downloads_dir()
         folder.mkdir(parents=True, exist_ok=True)
         target = free_path(folder, safe_name(name, f"telegram-{msg_id}"))

@@ -723,7 +723,7 @@ class App:
                 raise ValueError("Choose files to delete.")
             rows = [r for r in (index.get(db, i) for i in dict.fromkeys(ids)) if r is not None]
             if len(rows) != len(set(ids)):
-                raise ValueError("Some of these files aren't in the list any more. Press Refresh.")
+                raise ValueError("Some of these files aren't in the list any more. Press ⋯, then Refresh.")
             rows = [p for r in rows for p in index.group(db, r)]  # a movie in parts goes with all its parts
         if not rows:
             raise ValueError("Nothing to delete.")
@@ -744,7 +744,7 @@ class App:
             raise ValueError("Choose what to move.")
         rows = [r for r in (index.get(db, i) for i in dict.fromkeys(ids)) if r is not None]
         if len(rows) != len(set(ids)):
-            raise ValueError("Some of these aren't in the list any more. Press Refresh.")
+            raise ValueError("Some of these aren't in the list any more. Press ⋯, then Refresh.")
         rows = [p for r in rows for p in index.group(db, r)]  # a movie in parts moves with all its parts
         if "folder" in body or body.get("to") == "photos":  # a photo moved to a folder becomes a document again
             photos = "folder" not in body
@@ -753,7 +753,7 @@ class App:
             if photos and any(Path(r["name"]).suffix.lower() not in pipeline.IMAGE for r in rows):
                 raise ValueError("Only pictures go to Photos.")
             if any(_unread(r) for r in rows):
-                raise ValueError("osc can't read this document's name, and moving it would lose the name for good. Press "
+                raise ValueError("osc can't read this document's name, and moving it would lose the name for good. Press ⋯, then "
                                  "Refresh; if it's still locked, it was encrypted with another recovery code.")
             folder = pipeline.clean_folder(str(body.get("folder", "")))
             key = self._key() if any(r["enc"] for r in rows) else None  # an encrypted name stays encrypted
@@ -821,7 +821,7 @@ class App:
     def _viewable(self, mid) -> tuple:
         row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
         if row is None:
-            raise ValueError("That file isn't in the list any more. Press Refresh.")
+            raise ValueError("That file isn't in the list any more. Press ⋯, then Refresh.")
         return row, VIEW.get(Path(row["name"]).suffix.lower().lstrip("."))
 
     def _parts(self, row) -> list[tuple[int, int]]:
@@ -853,7 +853,7 @@ class App:
         for the session. One the window can't show (HEIC, TIFF...) becomes a JPEG of it."""
         row = index.get(self._db(), mid) if isinstance(mid, int) else None
         if row is None or row["kind"] != "photo":
-            raise ValueError("That photo isn't in the list any more. Press Refresh.")
+            raise ValueError("That photo isn't in the list any more. Press ⋯, then Refresh.")
         view, ctype = VIEW.get(Path(row["name"]).suffix.lower().lstrip("."), (None, "image/jpeg"))
         folder = LOCAL / "temp" / "photos" / str(mid)
         out = folder / "photo"
@@ -948,7 +948,7 @@ class App:
         mid = body.get("id")
         row = index.get(self._db(), mid) if isinstance(mid, int) and not isinstance(mid, bool) else None
         if row is None or row["kind"] not in ("movie", "series"):
-            raise ValueError("That movie isn't in the list any more. Press Refresh.")
+            raise ValueError("That movie isn't in the list any more. Press ⋯, then Refresh.")
         if self._playing():
             raise ValueError("A movie is already playing. Close the player first.")
         self.viewing, self.up_next = False, None
@@ -1042,7 +1042,7 @@ class App:
         mid = body.get("id")
         row = index.get(self._db(), mid) if isinstance(mid, int) else None
         if row is None:
-            raise ValueError("That file isn't in the list any more. Press Refresh.")
+            raise ValueError("That file isn't in the list any more. Press ⋯, then Refresh.")
         if row["grp"]:  # part 1 alone would be a broken file
             raise ValueError("Movies stored in parts can't be downloaded yet. Play them in osc.")
         path = self._fetch(row)
@@ -1095,7 +1095,7 @@ def _topic_q(q: dict, stream: bool) -> int | None:
         return None
     f = config.folder(config.load(), int(t)) if _tid(t) or (isinstance(t, str) and t.isdigit()) else None
     if f is None or f["stream"] != stream:
-        raise ValueError("That folder isn't in the Library any more. Press Refresh.")
+        raise ValueError("That folder isn't in the Library any more. Press ⋯, then Refresh.")
     return f["topic"]
 
 

@@ -7,20 +7,24 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232481cc'/%3E%3Cpath d='M9 21h14a4 4 0 0 0 0-8 6 6 0 0 0-11.3-1.6A4.8 4.8 0 0 0 9 21z' fill='white'/%3E%3C/svg%3E">
 <script>try { const m = localStorage.getItem("osc-theme"); if (m === "light" || m === "dark") document.documentElement.dataset.theme = m; } catch (e) {}</script>
 <style>
-/* macOS-style: sidebar, toolbar, quiet list, sheets. Segoe UI Variable stands in for SF Pro on Windows. */
+/* macOS-style: a floating sidebar, big page titles, few lines: layers of grey do the separating. Segoe UI Variable stands in for SF Pro.
+   Text sizes: 44 banner, 32 page title, 20 section, 14 body, 13 details, 12 table heads and badges. */
 :root {
   color-scheme: light dark;  /* light-dark() below follows it: Windows' theme, unless Settings or the sidebar toggle picked one */
-  --side: light-dark(#f4f4f7, #121214); --win: light-dark(#ffffff, #1b1b1d); --card: light-dark(#f5f5f8, #232326); --field: light-dark(#ffffff, #252528);
-  --hover: light-dark(#f0f0f4, #28282b); --sel: light-dark(#e4e4ea, #2c2c30); --tile: light-dark(#e6e6ec, #29292d);
-  --line: light-dark(#dedee5, #3a3a3f); --line-soft: light-dark(#ebebf0, #2a2a2d);
-  --text: light-dark(#1d1d1f, #f0f0f2); --text2: light-dark(#62626a, #a1a1a8);
+  /* from the back to the front: win, card and side, raise (windows and menus). hover, sel and btn are see-through, so they work on all of them */
+  --win: light-dark(#ffffff, #0c0c0e); --side: light-dark(#f4f4f6, #1a1a1d); --card: light-dark(#f5f5f7, #19191c); --raise: light-dark(#ffffff, #242428);
+  --field: light-dark(#ffffff, #2e2e33); --tile: light-dark(#e6e6ec, #222226);
+  --hover: light-dark(rgba(0,0,0,.045), rgba(255,255,255,.07)); --sel: light-dark(rgba(0,0,0,.08), rgba(255,255,255,.12));
+  --btn: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.1)); --btn-hover: light-dark(rgba(0,0,0,.1), rgba(255,255,255,.17));
+  --line: light-dark(#d8d8de, #3f3f45); --line-soft: light-dark(#ebebef, rgba(255,255,255,.08));
+  --text: light-dark(#1d1d1f, #f5f5f7); --text2: light-dark(#62626a, #a5a5ad);
   /* accent is for lines, links and icons; fill and danger sit behind white text (4.5:1 or better in both themes) */
   --accent: light-dark(#0062eb, #0a84ff); --accent-soft: light-dark(#e5efff, #10294a); --fill: #0a66f5; --danger: #d70015;
   --green: light-dark(#1e7f36, #30d158); --red: light-dark(#d70015, #ff6961); --orange: light-dark(#a14a00, #ff9f0a);
   --scrim: light-dark(rgba(20,20,24,.32), rgba(0,0,0,.55)); --scroll: light-dark(rgba(0,0,0,.2), rgba(255,255,255,.2)); --scroll-hover: light-dark(rgba(0,0,0,.35), rgba(255,255,255,.35));
   --shadow: 0 16px 48px light-dark(rgba(0,0,0,.16), rgba(0,0,0,.55)), 0 0 0 .5px light-dark(rgba(0,0,0,.12), rgba(255,255,255,.14));
   --soft: 0 1px 2px light-dark(rgba(0,0,0,.05), rgba(0,0,0,.3)), 0 2px 8px light-dark(rgba(0,0,0,.04), transparent);
-  --r1: 10px; --r2: 14px; --r3: 18px; --gutter: 24px;  /* the left edge that titles, rows and pictures share */
+  --r1: 10px; --r2: 14px; --r3: 18px; --gutter: 32px;  /* the left edge that titles, rows and pictures share */
   --ease: cubic-bezier(.22, 1, .36, 1); --fast: 140ms; --med: 200ms;  /* one curve: quick feedback, a little longer for what enters */
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
@@ -42,12 +46,12 @@ svg.i { width: 18px; height: 18px; flex: none; fill: currentColor; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-hover); }
 
 /* motion: it answers a press or shows where something came from. Only opacity, colour, translate and scale move. */
-.btn, .nav, .chip, .pill, .crumbs button, .tabs button, .seg button, .seeall, .ep, .list tbody tr {
+.btn, .nav, .chip, .pill, .crumbs button, .tabs button, .seg button, .seeall, .ep, .turn, .list tbody td {
   transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), opacity var(--fast) var(--ease),
     filter var(--fast) var(--ease), scale var(--fast) var(--ease); }
 :is(.btn, .chip, .pill, .tabs button):active:not(:disabled) { scale: .97; }
 :is(.nav, .card .pic, .pt):active { scale: .985; }
-.nav::before, .nav::after, .tabs button::before, .seg button::before { transform-origin: 0 0; }
+.nav::after, .tabs button::before, .seg button::before { transform-origin: 0 0; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { opacity: 0; translate: 0 10px; } }
 @keyframes pop { from { opacity: 0; scale: .97; } }
@@ -57,7 +61,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: currentColor; }
 ::view-transition-group(root) { animation-duration: var(--med); }  /* light <-> dark */
 .tick { fill: none !important; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .tick path { stroke-dasharray: 1; }
 .sk { background: var(--tile); border-radius: var(--r1); animation: breathe 1.4s ease-in-out infinite alternate; } @keyframes breathe { to { opacity: .5; } }
-.sk.line { height: 16px; margin-bottom: 28px; width: 46%; border-radius: 6px; } .sk.line:nth-child(3n) { width: 34%; } .sk.line:nth-child(3n+1) { width: 58%; } .sk.tile { aspect-ratio: 16 / 9; } .sk.sq { aspect-ratio: 1; border-radius: 4px; }
+.sk.line { height: 16px; margin-bottom: 28px; width: 46%; border-radius: 6px; } .sk.line:nth-child(3n) { width: 34%; } .sk.line:nth-child(3n+1) { width: 58%; } .sk.feature { background: var(--tile); } .sk.tile { aspect-ratio: 16 / 9; } .sk.sq { aspect-ratio: 1; border-radius: 4px; }
 .loading { animation: fade var(--med) var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -65,91 +69,89 @@ svg.i { width: 18px; height: 18px; flex: none; fill: currentColor; }
 
 /* shell */
 body:has(.shell) { overflow: hidden; }  /* the app scrolls inside .content; setup pages scroll normally */
-.shell { display: grid; grid-template-columns: 230px 1fr; height: 100vh; background: var(--side); }
-aside { background: none; display: flex; flex-direction: column; padding: 14px 10px; overflow: auto; }
+.shell { display: grid; grid-template-columns: 244px 1fr; height: 100vh; background: var(--win); }
+aside { margin: 10px 0 10px 10px; border-radius: var(--r3); background: var(--side); display: flex; flex-direction: column; padding: 14px 10px 10px; overflow: auto; }
 .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 16px; font: 600 16px var(--display); }
 .brand svg { width: 24px; height: 24px; }
-.sect { font-size: 12px; font-weight: 600; color: var(--text2); padding: 20px 10px 8px; }
+.sect { font-size: 12px; font-weight: 600; color: var(--text2); padding: 22px 10px 6px; }
 .nav { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; text-align: left; height: 36px; padding: 0 10px;
   margin-bottom: 2px; border-radius: var(--r1); cursor: pointer; font-size: 14px; color: var(--text); }
 .nav:hover { background: var(--hover); }
-#navlist { isolation: isolate; }
+#navlist { isolation: isolate; flex: 1; display: flex; flex-direction: column; } #navlist > * { flex: none; } #navlist [data-go="settings|"] { margin-top: auto; }
 .nav[aria-current="page"] { background: none; font-weight: 600; }
-.nav[aria-current="page"]::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r1); background: var(--sel); }  /* both marks slide, see slideFrom() */
-.nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent); }
+.nav[aria-current="page"]::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r1); background: var(--sel); }  /* it slides, see slideFrom() */
 .nav .i { color: var(--text2); } .nav[aria-current="page"] .i { color: var(--accent); }
 .nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand .bn { flex: 1; } #sidebtn .i { transform: rotate(180deg); transition: transform var(--med) var(--ease); }
 /* the icon rail: a narrow window (see shell()) or the collapse button */
-.shell.mini { grid-template-columns: 60px 1fr; } .mini aside { padding: 14px 8px; }
+.shell.mini { grid-template-columns: 70px 1fr; } .mini aside { padding: 14px 8px; }
 .mini .brand { flex-direction: column; padding: 4px 0 12px; } .mini #sidebtn .i { transform: none; }
 .mini :is(.brand .bn, .sect, .nav span, #conn) { display: none; } .mini :is(.nav, .foot) { justify-content: center; }
-.foot { margin-top: auto; display: flex; align-items: center; gap: 6px; }
+.foot { display: flex; align-items: center; gap: 6px; }
 .foot .status { flex: 1; min-width: 0; }
-.status { padding: 10px 8px 2px; font-size: 13px; color: var(--text2); display: flex; gap: 7px; align-items: center; }
+.status { padding: 0 10px; font-size: 13px; color: var(--text2); display: flex; gap: 7px; align-items: center; }
 .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
 .status.ok::before { background: var(--green); } .status.bad { color: var(--red); } .status.bad::before { background: var(--red); }
 
-.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; background: var(--win);
-  border-radius: var(--r3); overflow: hidden; box-shadow: 0 0 0 1px var(--line-soft), var(--soft); }  /* a rounded panel on the sidebar; the list scrolls, the pager stays */
-.main { container-type: inline-size; }
-.toolbar { height: 56px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 var(--gutter); background: var(--win);
-  border-bottom: 1px solid var(--line-soft); }
-.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; margin-left: -6px; font: 600 16px var(--display); }
-.crumbs button { border: 0; background: none; padding: 3px 6px; border-radius: 6px; cursor: pointer; font: inherit; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.crumbs button:focus-visible { outline-offset: -2px; } .crumbs button:not(:last-child) { flex-shrink: 99; }  /* where you are stays readable longest */
-.crumbs button:hover { background: var(--hover); }
-.crumbs button:last-child { cursor: default; } .crumbs button:last-child:hover { background: none; }
-.crumbs .sep { color: var(--text2); font-weight: 400; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
+.toolbar { height: 60px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 var(--gutter); border-bottom: 1px solid transparent; transition: border-color var(--med) var(--ease); }
+.scrolled .toolbar { border-color: var(--line-soft); }
+.crumbs { display: flex; align-items: center; gap: 4px; min-width: 0; font: 500 14px var(--font); color: var(--text2); }
+.crumbs button:not(.btn) { border: 0; background: none; color: inherit; padding: 4px 8px; border-radius: 8px; cursor: pointer; font: inherit; white-space: nowrap; min-width: 0; flex-shrink: 99; overflow: hidden; text-overflow: ellipsis; }
+.crumbs button:focus-visible { outline-offset: -2px; } .crumbs button:not(.btn):hover { background: var(--hover); color: var(--text); }
+.crumbs #back { margin-left: -8px; }
+/* where you are: the page's own big title says it; once that has scrolled away (or there is none), the toolbar does */
+.crumbs .here { min-width: 0; flex-shrink: 9999; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; opacity: 0; transition: opacity var(--med) var(--ease); }
+.scrolled .here, .main:not(:has(h1, .loading)) .here { opacity: 1; flex-shrink: 1; }
 .spacer { flex: 1; }
-.search { display: flex; align-items: center; gap: 6px; background: var(--field); border: 1px solid var(--line); border-radius: var(--r1); padding: 0 9px; height: 32px; flex: 0 99 230px; min-width: 120px; color: var(--text2); }
+.search { display: flex; align-items: center; gap: 6px; background: var(--btn); border-radius: 17px; padding: 0 12px; height: 34px; flex: 0 99 260px; min-width: 120px; color: var(--text2); }
+.search:focus-within { box-shadow: 0 0 0 2px var(--accent); }
 .search input { border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 14px; width: 100%; }
-.btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: var(--r1); border: 1px solid var(--line);
-  background: var(--field); box-shadow: 0 1px 1px rgba(0,0,0,.04); cursor: pointer; font-size: 14px; font-weight: 500; white-space: nowrap; }
-.btn:hover { background: var(--hover); }
+.btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 15px; border-radius: 17px; border: 1px solid transparent;
+  background: var(--btn); cursor: pointer; font-size: 14px; font-weight: 500; white-space: nowrap; }
+.btn:hover { background: var(--btn-hover); } .btn.quiet { background: none; color: var(--text2); } .btn.quiet:hover { background: var(--hover); color: var(--text); }
 .btn.primary { background: var(--fill); border-color: var(--fill); color: #fff; }
 .btn.primary:hover { filter: brightness(1.07); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn.danger:hover { filter: brightness(1.07); }
-.btn.quiet-danger { background: none; border-color: transparent; color: var(--red); box-shadow: none; }
+.btn.quiet-danger { background: none; border-color: transparent; color: var(--red); }
 .btn.quiet-danger:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
-.btn.icon { width: 32px; padding: 0; justify-content: center; }
-.btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+.btn.icon { width: 34px; padding: 0; justify-content: center; }
+.btn.small { height: 30px; padding: 0 12px; font-size: 13px; } .btn.small.icon { width: 30px; padding: 0; }
 .btn:disabled { opacity: .5; cursor: default; }
-.pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line);
-  background: var(--field); cursor: pointer; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; border: 0;
+  background: var(--btn); cursor: pointer; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pill > * { pointer-events: none; }  /* its text changes while it's pressed: the click stays the button's */
 .ring { width: 16px; height: 16px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--line) 0); }
 
-.content { flex: 1; overflow: auto; }
-.pad { padding: 24px var(--gutter) 40px; }
-h1 { font: 600 24px/1.25 var(--display); margin: 0 0 4px; }
+.content { flex: 1; overflow: hidden auto; }
+.pad { padding: 8px var(--gutter) 40px; }
+.lead { color: var(--text2); margin: 0 0 20px; } h1.solo { margin: 8px var(--gutter) 4px; }
+h1 { font: 700 32px/1.2 var(--display); letter-spacing: -.02em; margin: 0 0 4px; overflow-wrap: anywhere; }
 h1:focus, h2:focus { outline: none; }
-h2 { font: 600 17px var(--display); margin: 0 0 6px; }
+h2 { font: 600 20px/1.3 var(--display); margin: 0 0 6px; }
 p { margin: 0 0 10px; }
 
 /* list */
-table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
-.list th { position: sticky; top: 0; background: var(--win); text-align: left; font-weight: 500; font-size: 12px; color: var(--text2);
-  padding: 8px 12px; border-bottom: 1px solid var(--line-soft); z-index: 1; }
-.list td { padding: 8px 12px; white-space: nowrap; }
-.list tbody tr + tr td { border-top: 1px solid var(--line-soft); }
-.list tbody tr:hover { background: var(--hover); }
-.list .name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+table.list { width: calc(100% + 24px); margin: 0 -12px; border-collapse: separate; border-spacing: 0; font-size: 14px; }  /* the text lines up with the title, the hover reaches past it */
+.list th { position: sticky; top: 0; background: var(--win); text-align: left; font-weight: 500; font-size: 12px; color: var(--text2); padding: 8px 12px; z-index: 1; }
+.list td { padding: 4px 12px; white-space: nowrap; }
+.list tbody td:first-child, .list:not(.picking) .sel + td { border-radius: 12px 0 0 12px; } .list tbody td:last-child { border-radius: 0 12px 12px 0; }
+.list tbody tr:hover td { background: var(--hover); }
+.list .name { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .list .name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list td.nm { width: 100%; max-width: 0; }
 .list .name .i { color: var(--text2); } 
 .list .folder .name { cursor: pointer; font-weight: 500; }
 .list .num { color: var(--text2); font-variant-numeric: tabular-nums; }
-.list .name > .enc { flex: none; display: inline-flex; color: var(--green); } .list .name > .enc .i { width: 14px; height: 14px; color: inherit; }
+.list .name > .enc { flex: none; display: inline-flex; margin-left: -4px; color: var(--text2); } .list .name > .enc .i { width: 14px; height: 14px; color: inherit; }
 .list tr.locked .name, .list tr.locked .num { opacity: .55; }
 .list .act { text-align: right; width: 1%; }
-.list tbody td { height: 44px; }
-.list .sel { display: none; width: 1%; padding: 0 0 0 var(--gutter); } .picking .sel { display: table-cell; }
-.list:not(.picking) .sel + * { padding-left: var(--gutter); } .list tr > :last-child { padding-right: var(--gutter); }
+.list tbody td { height: 48px; }
+.list .sel { display: none; width: 1%; padding: 0 0 0 12px; } .picking .sel { display: table-cell; }
 .list .act.off .btn { visibility: hidden; }
 .list input[type=checkbox] { width: 15px; height: 15px; margin: 0; vertical-align: middle; accent-color: var(--accent); }
-.list tr.picked { background: var(--accent-soft) !important; }
+.list tr.picked td { background: var(--accent-soft) !important; }
 .selbar { display: flex; align-items: center; gap: 8px; padding: 12px var(--gutter); border-top: 1px solid var(--line-soft); font-size: 13px; }
 .list .act .btn { opacity: 0; } .list tr:hover .act .btn, .list .act .btn:focus-visible, .list .act .btn.keep { opacity: 1; }
 .list .loc { color: var(--text2); }
@@ -158,7 +160,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .list .name[data-item] { cursor: pointer; }
 .list .name[data-item]:hover > span { text-decoration: underline; text-underline-offset: 3px; }
 .viewer { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 22px; }
-.vwin { background: var(--win); border-radius: var(--r3); box-shadow: var(--shadow); width: min(1180px, 100%); height: 100%; max-height: 94vh;
+.vwin { background: var(--raise); border-radius: var(--r3); box-shadow: var(--shadow); width: min(1180px, 100%); height: 100%; max-height: 94vh;
   display: flex; flex-direction: column; overflow: hidden; }
 .vbar { display: flex; align-items: center; gap: 10px; padding: 9px 12px 9px 16px; border-bottom: 1px solid var(--line-soft); }
 .vbar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -179,7 +181,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .banner.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
 /* movies: a banner for what's next, then rows of pictures */
-.cinema { padding: 24px 0 40px; }
+.cinema { padding: 8px 0 40px; }
 .cinema > h1, .cinema > .chk { margin: 0 var(--gutter) 20px; }
 .shelf { padding: 0 var(--gutter) 32px; }
 .shelf h2 { font: 600 20px/1.3 var(--display); margin: 0 0 12px; }
@@ -188,8 +190,8 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .railbox { position: relative; }
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(190px, 21cqw, 300px); gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 var(--gutter);
   margin: 0 calc(-1 * var(--gutter)); padding: 4px var(--gutter); scrollbar-width: none; } .rail .card { scroll-snap-align: start; }
-.turn { position: absolute; top: calc(50% - 32px); width: 40px !important; height: 40px !important; border-radius: 50% !important; box-shadow: var(--shadow); opacity: 0; }
-.turn.prev { left: -20px; } .turn.next { right: -20px; }
+.turn { position: absolute; background: var(--raise) !important; top: calc(50% - 32px); width: 40px !important; height: 40px !important; border-radius: 50% !important; box-shadow: var(--shadow); opacity: 0; }
+.turn.prev { left: -14px; } .turn.next { right: -14px; }
 .railbox:hover .turn { opacity: 1; } .railbox.start .prev, .railbox.end .next { opacity: 0 !important; pointer-events: none; }
 .shelf .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px 16px; padding: 4px 0; }
 .feature { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: clamp(250px, 34cqw, 420px); margin: 0 var(--gutter) 32px;
@@ -248,14 +250,14 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 @container (max-width: 620px) { .feature .fpic { max-width: none; opacity: .55; } .ftext { width: 100%; padding: 22px; } .ep .pic { width: 120px; } .ep { gap: 14px; } }
 
 /* photos: a gallery by month, and a dark full-size view */
-.months { padding: 8px var(--gutter) 40px; }
-.month h2 { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 10px; }
+.months { padding: 0 var(--gutter) 40px; }
+.month h2 { display: flex; align-items: baseline; gap: 10px; margin: 24px 0 12px; }
 .month h2 .count { color: var(--text2); font: 400 13px var(--font); }
-.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
-.pt { position: relative; aspect-ratio: 1; border: 0; padding: 0; background: var(--tile); cursor: pointer; overflow: hidden; border-radius: 4px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.pt { position: relative; aspect-ratio: 1; border: 0; padding: 0; background: var(--tile); cursor: pointer; overflow: hidden; border-radius: 8px; }
 .pt img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter var(--fast) var(--ease), opacity var(--fast) var(--ease); }
 .pt:hover img { filter: brightness(1.06); }
-.pt:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 4px; }
+.pt:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 8px; }
 .pt .noimg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text2); }
 .pt .pick { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
 .pt.picked { outline: 3px solid var(--accent); outline-offset: -3px; } .pt.picked img { opacity: .8; }
@@ -273,31 +275,31 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .lmsg { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); padding: 7px 13px; border-radius: 8px; font-size: 13px; }
 .lmsg:empty { display: none; }
 .stage .go2:disabled { opacity: 0; }  /* no photo on that side */
-@media (max-width: 720px) { .months { padding: 4px 16px 32px; } .pgrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .stage { padding: 0 8px 16px; } }
+@media (max-width: 720px) { .pgrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .stage { padding: 0 8px 16px; } }
 
 /* settings: grouped inset rows */
-.group { background: var(--card); border-radius: var(--r2); margin: 8px 0 22px; overflow: hidden; }
+.group { background: var(--card); border-radius: var(--r3); margin: 8px 0 28px; overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); min-height: 48px; }
 .row:last-child { border-bottom: 0; }
 .row .grow { flex: 1; min-width: 0; }
-.caption { font-size: 12px; color: var(--text2); font-weight: 600; margin: 0 4px; }
+.caption { font-size: 13px; color: var(--text2); font-weight: 600; margin: 0 16px; }
 .mark { display: flex; flex: none; }
 .ok .mark { color: var(--green); } .bad .mark { color: var(--red); } .warn .mark { color: var(--orange); }
 
 /* sheets and popovers */
 dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; color: inherit; } dialog::backdrop { background: none; }  /* the dialog is its own backdrop, see modal() */
 .scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding: 8vh 16px 16px; z-index: 10; }
-.sheet { background: var(--win); border-radius: var(--r3); box-shadow: var(--shadow); width: min(720px, 100%); max-height: 84vh; display: flex; flex-direction: column; overflow: hidden; }
+.sheet { background: var(--raise); border-radius: var(--r3); box-shadow: var(--shadow); width: min(720px, 100%); max-height: 84vh; display: flex; flex-direction: column; overflow: hidden; }
 .sheet > header { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 14px 22px; }
 .sheet > header .hi { width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
 .sheet > header .hi.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 .sheet > header .hi svg { width: 20px; height: 20px; }
-.sheet > header h2 { font: 600 16px/1.3 var(--display); margin: 1px 0 3px; }
+.sheet > header h2 { font: 600 18px/1.3 var(--display); margin: 1px 0 3px; }
 .sheet > header p { margin: 0; font-size: 13px; color: var(--text2); } .sheet > header p + p { margin-top: 8px; }
 .sheet > header .x { margin-left: auto; }
 .sheet .body { overflow: auto; padding: 4px 22px 18px; }
 .sheet > footer { display: flex; gap: 10px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--line-soft); }
-.up { border: 1px solid var(--line-soft); box-shadow: var(--soft); border-radius: var(--r2); padding: 12px 14px 14px; margin-top: 10px; }
+.up { background: var(--hover); border-radius: var(--r2); padding: 12px 14px 14px; margin-top: 10px; }
 .up .fn { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .up .fn .i { color: var(--text2); }
 .up .fn b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
@@ -309,15 +311,15 @@ dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0
 .up .note2 { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 10px; color: var(--orange); }
 .up .note2.bad { color: var(--red); } .up .note2.ok { color: var(--green); }
 .up .note2 .i { width: 16px; height: 16px; margin-top: 1px; }
-.seg { isolation: isolate; display: inline-flex; background: var(--hover); border-radius: var(--r1); padding: 2px; height: 32px; }
-.seg button { position: relative; border: 0; background: none; padding: 0 12px; border-radius: 8px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
+.seg { isolation: isolate; display: inline-flex; background: var(--btn); border-radius: 16px; padding: 2px; height: 32px; }
+.seg button { position: relative; border: 0; background: none; padding: 0 14px; border-radius: 14px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
 .seg button .i { width: 16px; height: 16px; }
 .seg button[aria-pressed="true"] { font-weight: 600; color: var(--text); }
-.seg button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: var(--win); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+.seg button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 14px; background: light-dark(#ffffff, #55555c); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
 input.f, select.f { font: inherit; font-size: 14px; height: 32px; padding: 0 10px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--field); color: var(--text); }
 input.f:focus, select.f:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
-.pop { position: fixed; top: 58px; right: 16px; width: 380px; max-height: 70vh; overflow: auto; background: var(--win); border-radius: var(--r2);
+.pop { position: fixed; top: 58px; right: 16px; width: 380px; max-height: 70vh; overflow: auto; background: var(--raise); border-radius: var(--r2);
   box-shadow: var(--shadow); z-index: 9; padding: 8px 0;
   transform-origin: calc(100% - 40px) 0; animation: pop var(--med) var(--ease); }
 .pop .job { display: flex; gap: 10px; align-items: flex-start; padding: 8px 14px; font-size: 13px; }
@@ -329,12 +331,18 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; curso
 .pop .job.failed > .i { color: var(--red); } .pop .job.done > .i { color: var(--green); }
 .pop .job.failed .s { color: var(--red); } .pop .job.done .s { color: var(--green); }
 
+/* the toolbar's ⋯ menu: each line says what it does */
+#more { position: fixed; inset: auto; margin: 0; width: 300px; padding: 6px; border: 0; border-radius: var(--r2); background: var(--raise); color: var(--text); box-shadow: var(--shadow); }
+#more:popover-open { animation: pop var(--med) var(--ease); transform-origin: 100% 0; }
+#more button { display: flex; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-radius: var(--r1); background: none; text-align: left; cursor: pointer; font-weight: 500; }
+#more button:hover { background: var(--hover); } #more .i { margin-top: 1px; color: var(--text2); } #more small { display: block; font-size: 13px; font-weight: 400; color: var(--text2); }
+
 /* setup */
-body:has(.setup) { background: var(--side); }
+body:has(.setup) { background: light-dark(#f4f4f6, #0c0c0e); }
 .setup { max-width: 560px; margin: 0 auto; padding: 8vh 20px; }
 .setup .brand { padding: 0 4px 16px; } .setup .brand .muted { font: 400 13px var(--font); }
-.setup .card { background: var(--win); border-radius: var(--r3); padding: 28px 32px 32px; box-shadow: 0 0 0 1px var(--line-soft), var(--soft); }
-.setup h1 { margin-bottom: 8px; } .setup :is(.note, .choice) { background: var(--card); } #qr { text-align: center; }
+.setup .card { background: light-dark(#ffffff, #1a1a1d); border-radius: var(--r3); padding: 28px 32px 32px; box-shadow: var(--soft); }
+.setup h1 { margin-bottom: 8px; } .setup :is(.note, .choice, .group) { background: var(--hover); } #qr { text-align: center; }
 .steps { display: flex; gap: 6px; margin: 0 0 16px; font-size: 12px; color: var(--text2); list-style: none; padding: 0; }
 .steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
 .steps li.on { background: var(--accent); }
@@ -350,33 +358,31 @@ body:has(.setup) { background: var(--side); }
 .switch:focus-visible { outline: 2px solid var(--accent); }
 .switch:disabled { opacity: .5; cursor: default; }
 .hero { max-width: 640px; margin: 14vh auto 0; padding: 0 20px; text-align: center; }
-.hero h1 { font: 600 28px/1.2 var(--display); margin: 0 0 20px; }
-.bigsearch { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 26px; border: 1px solid var(--line);
-  background: var(--field); box-shadow: var(--soft); color: var(--text2); cursor: text; }
+.hero h1 { font-size: 36px; margin: 0 0 24px; }
+.bigsearch { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px; border-radius: 26px; border: 1px solid light-dark(var(--line), transparent);
+  background: var(--raise); box-shadow: var(--soft); color: var(--text2); cursor: text; }
 .bigsearch:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--soft); }
 .bigsearch .i { width: 20px; height: 20px; }
 .bigsearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
-.chip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line-soft);
-  background: var(--win); box-shadow: var(--soft); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
-.chip:hover { background: var(--hover); }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 16px; border-radius: 18px; border: 0;
+  background: var(--btn); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.chip:hover { background: var(--btn-hover); }
 .chip .i { color: var(--text2); }
-.chip.add { border-style: dashed; border-color: var(--line); box-shadow: none; color: var(--text2); }
+.chip.add { background: none; color: var(--text2); } .chip.add:hover { background: var(--hover); }
 .home { max-width: 900px; margin: 26px auto 40px; padding: 0 20px; }
-.home .list { border: 1px solid var(--line-soft); box-shadow: var(--soft); border-radius: var(--r2); overflow: hidden; border-collapse: separate; border-spacing: 0; }
 .home .list .name { cursor: pointer; }
 .howto { margin: 6px 0 0; padding-left: 20px; } .howto li { margin: 3px 0; }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; margin: 8px 0; cursor: pointer; }
 .actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
-.note { border-radius: 12px; padding: 10px 13px; margin: 12px 0 0; font-size: 13px; background: var(--win); } .pad > .note { background: var(--card); padding: 12px 16px; }
+.note { border-radius: 12px; padding: 10px 13px; margin: 12px 0 0; font-size: 13px; background: var(--hover); } .pad > .note { background: var(--card); padding: 12px 16px; }
 .note.bad { color: var(--red); } .note.warn { color: var(--orange); }
 .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
   animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 7px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @container (max-width: 860px) { .toolbar .lbl { display: none; } }  /* short of room: icons and the percentage are enough */
 @media (max-width: 720px) {
-  .main { margin: 6px 6px 6px 0; }  /* the sidebar is already the icon rail here (narrow, in shell()) */
-  .pad { padding: 18px 16px 32px; }
+  :root { --gutter: 18px; } h1 { font-size: 28px; }
   .list .hide-s { display: none; }
 }
 </style>
@@ -385,6 +391,7 @@ body:has(.setup) { background: var(--side); }
 <div id="root"><p class="muted" style="padding:30px"><span class="spin"></span>Opening osc…</p></div>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
 <div id="toasts" role="status" popover="manual"></div>
+<div id="more" popover aria-label="More actions"></div>
 <script>
 "use strict";
 const T = new URLSearchParams(location.search).get("t");
@@ -394,11 +401,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const say = m => { $("live").textContent = m; };
 const calm = matchMedia("(prefers-reduced-motion: reduce)");  // Windows' "Animation effects" off
 const EASE = "cubic-bezier(.22, 1, .36, 1)";
-// The mark of the current choice (its ::before) slides over from where the last choice was.
-function slideFrom(r, el, marks = ["::before"]) {
+// The mark of the current choice (its ::before or ::after) slides over from where the last choice was.
+function slideFrom(r, el, pseudoElement = "::before") {
   const n = el && el.getBoundingClientRect();
   if (!r || !n || !r.width || !n.width || calm.matches || (r.left === n.left && r.top === n.top)) return;
-  for (const pseudoElement of marks) el.animate([{transform: `translate(${r.left - n.left}px, ${r.top - n.top}px) scaleX(${r.width / n.width})`}, {transform: "none"}],
+  el.animate([{transform: `translate(${r.left - n.left}px, ${r.top - n.top}px) scaleX(${r.width / n.width})`}, {transform: "none"}],
     {duration: 220, easing: EASE, pseudoElement});
 }
 function press(buttons, to) {  // one of a row of buttons
@@ -456,7 +463,7 @@ const TICK = '<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><circle
 const drawTick = el => { const p = el.querySelector(".tick path"); if (p && !calm.matches) p.animate({strokeDashoffset: [1, 0]}, {duration: 280, delay: 80, easing: EASE, fill: "backwards"}); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // Google Material Symbols (Rounded, weight 400), Apache License 2.0: inline, so nothing is fetched at run time.
-const I = {"add":"M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z","check_circle":"m424-408-86-86q-11-11-28-11t-28 11q-11 11-11 28t11 28l114 114q12 12 28 12t28-12l226-226q11-11 11-28t-11-28q-11-11-28-11t-28 11L424-408Zm56 328q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z","chevron_left":"m432-480 156 156q11 11 11 28t-11 28q-11 11-28 11t-28-11L348-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l184-184q11-11 28-11t28 11q11 11 11 28t-11 28L432-480Z","chevron_right":"M504-480 348-636q-11-11-11-28t11-28q11-11 28-11t28 11l184 184q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L404-268q-11 11-28 11t-28-11q-11-11-11-28t11-28l156-156Z","close":"M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z","cloud_upload":"m440-446-36 35q-11 11-27.5 11T348-412q-11-11-11-28t11-28l104-104q12-12 28-12t28 12l104 104q11 11 11.5 27.5T612-412q-11 11-27.5 11.5T556-411l-36-35v206h220q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41h60q17 0 28.5 11.5T360-200q0 17-11.5 28.5T320-160h-60q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H520q-33 0-56.5-23.5T440-240v-206Zm40 6Z","contrast":"M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM520-163q119-15 199.5-104.5T800-480q0-123-80.5-212.5T520-797v634Z","dark_mode":"M480-120q-151 0-255.5-104.5T120-480q0-138 90-239.5T440-838q13-2 23 3.5t16 14.5q6 9 6.5 21t-7.5 23q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q11-7 22.5-6.5T819-479q10 5 15.5 15t3.5 24q-14 138-117.5 229T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z","delete":"M280-120q-33 0-56.5-23.5T200-200v-520q-17 0-28.5-11.5T160-760q0-17 11.5-28.5T200-800h160q0-17 11.5-28.5T400-840h160q17 0 28.5 11.5T600-800h160q17 0 28.5 11.5T800-760q0 17-11.5 28.5T760-720v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM428.5-291.5Q440-303 440-320v-280q0-17-11.5-28.5T400-640q-17 0-28.5 11.5T360-600v280q0 17 11.5 28.5T400-280q17 0 28.5-11.5Zm160 0Q600-303 600-320v-280q0-17-11.5-28.5T560-640q-17 0-28.5 11.5T520-600v280q0 17 11.5 28.5T560-280q17 0 28.5-11.5ZM280-720v520-520Z","description":"M360-240h240q17 0 28.5-11.5T640-280q0-17-11.5-28.5T600-320H360q-17 0-28.5 11.5T320-280q0 17 11.5 28.5T360-240Zm0-160h240q17 0 28.5-11.5T640-440q0-17-11.5-28.5T600-480H360q-17 0-28.5 11.5T320-440q0 17 11.5 28.5T360-400ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h287q16 0 30.5 6t25.5 17l194 194q11 11 17 25.5t6 30.5v447q0 33-23.5 56.5T720-80H240Zm280-560v-160H240v640h480v-440H560q-17 0-28.5-11.5T520-640ZM240-800v200-200 640-640Z","download":"M465-339.5q-7-2.5-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5q-8 0-15-2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z","error":"M508.5-291.5Q520-303 520-320t-11.5-28.5Q497-360 480-360t-28.5 11.5Q440-337 440-320t11.5 28.5Q463-280 480-280t28.5-11.5Zm0-160Q520-463 520-480v-160q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640v160q0 17 11.5 28.5T480-440q17 0 28.5-11.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z","folder":"M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H447l-80-80H160v480Zm0 0v-480 480Z","folder_open":"M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h360q17 0 28.5 11.5T880-680q0 17-11.5 28.5T840-640H447l-80-80H160v480l79-263q8-26 29.5-41.5T316-560h516q41 0 64.5 32.5T909-457l-72 240q-8 26-29.5 41.5T760-160H160Zm84-80h516l72-240H316l-72 240Zm-84-262v-218 218Zm84 262 72-240-72 240Z","hourglass_top":"M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM200-80q-17 0-28.5-11.5T160-120q0-17 11.5-28.5T200-160h40v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-40q-17 0-28.5-11.5T160-840q0-17 11.5-28.5T200-880h560q17 0 28.5 11.5T800-840q0 17-11.5 28.5T760-800h-40v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h40q17 0 28.5 11.5T800-120q0 17-11.5 28.5T760-80H200Z","light_mode":"M565-395q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35Zm-226.5 56.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM80-440q-17 0-28.5-11.5T40-480q0-17 11.5-28.5T80-520h80q17 0 28.5 11.5T200-480q0 17-11.5 28.5T160-440H80Zm720 0q-17 0-28.5-11.5T760-480q0-17 11.5-28.5T800-520h80q17 0 28.5 11.5T920-480q0 17-11.5 28.5T880-440h-80ZM451.5-771.5Q440-783 440-800v-80q0-17 11.5-28.5T480-920q17 0 28.5 11.5T520-880v80q0 17-11.5 28.5T480-760q-17 0-28.5-11.5Zm0 720Q440-63 440-80v-80q0-17 11.5-28.5T480-200q17 0 28.5 11.5T520-160v80q0 17-11.5 28.5T480-40q-17 0-28.5-11.5ZM226-678l-43-42q-12-11-11.5-28t11.5-29q12-12 29-12t28 12l42 43q11 12 11 28t-11 28q-11 12-27.5 11.5T226-678Zm494 495-42-43q-11-12-11-28.5t11-27.5q11-12 27.5-11.5T734-282l43 42q12 11 11.5 28T777-183q-12 12-29 12t-28-12Zm-42-495q-12-11-11.5-27.5T678-734l42-43q11-12 28-11.5t29 11.5q12 12 12 29t-12 28l-43 42q-12 11-28 11t-28-11ZM183-183q-12-12-12-29t12-28l43-42q12-11 28.5-11t27.5 11q12 11 11.5 27.5T282-226l-42 43q-11 12-28 11.5T183-183Zm297-297Z","movie":"m160-800 65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h120q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800Zm0 240v320h640v-320H160Zm0 0v320-320Z","open_in_new":"M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h240q17 0 28.5 11.5T480-800q0 17-11.5 28.5T440-760H200v560h560v-240q0-17 11.5-28.5T800-480q17 0 28.5 11.5T840-440v240q0 33-23.5 56.5T760-120H200Zm560-584L416-360q-11 11-28 11t-28-11q-11-11-11-28t11-28l344-344H600q-17 0-28.5-11.5T560-800q0-17 11.5-28.5T600-840h200q17 0 28.5 11.5T840-800v200q0 17-11.5 28.5T800-560q-17 0-28.5-11.5T760-600v-104Z","play_arrow":"M320-273v-414q0-17 12-28.5t28-11.5q5 0 10.5 1.5T381-721l326 207q9 6 13.5 15t4.5 19q0 10-4.5 19T707-446L381-239q-5 3-10.5 4.5T360-233q-16 0-28-11.5T320-273Zm80-207Zm0 134 210-134-210-134v268Z","refresh":"M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-70q0-17 11.5-28.5T760-800q17 0 28.5 11.5T800-760v200q0 17-11.5 28.5T760-520H560q-17 0-28.5-11.5T520-560q0-17 11.5-28.5T560-600h128q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q68 0 124.5-34.5T692-367q8-14 22.5-19.5t29.5-.5q16 5 23 21t-1 30q-41 80-117 128t-169 48Z","search":"M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z","settings":"M433-80q-27 0-46.5-18T363-142l-9-66q-13-5-24.5-12T307-235l-62 26q-25 11-50 2t-39-32l-47-82q-14-23-8-49t27-43l53-40q-1-7-1-13.5v-27q0-6.5 1-13.5l-53-40q-21-17-27-43t8-49l47-82q14-23 39-32t50 2l62 26q11-8 23-15t24-12l9-66q4-26 23.5-44t46.5-18h94q27 0 46.5 18t23.5 44l9 66q13 5 24.5 12t22.5 15l62-26q25-11 50-2t39 32l47 82q14 23 8 49t-27 43l-53 40q1 7 1 13.5v27q0 6.5-2 13.5l53 40q21 17 27 43t-8 49l-48 82q-14 23-39 32t-50-2l-60-26q-11 8-23 15t-24 12l-9 66q-4 26-23.5 44T527-80h-94Zm7-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z","upload":"M240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Zm200-486-75 75q-12 12-28.5 11.5T308-572q-11-12-11.5-28t11.5-28l144-144q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l144 144q12 12 11.5 28T652-572q-12 12-28.5 12.5T595-571l-75-75v286q0 17-11.5 28.5T480-320q-17 0-28.5-11.5T440-360v-286Z","video_library":"M701-535q14-9 14-25t-14-25L506-710q-15-10-30.5-1.5T460-685v250q0 18 15.5 26.5T506-410l195-125ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Zm160-720v480-480Z","warning":"M109-120q-11 0-20-5.5T75-140q-5-9-5.5-19.5T75-180l370-640q6-10 15.5-15t19.5-5q10 0 19.5 5t15.5 15l370 640q6 10 5.5 20.5T885-140q-5 9-14 14.5t-20 5.5H109Zm69-80h604L480-720 178-200Zm330.5-51.5Q520-263 520-280t-11.5-28.5Q497-320 480-320t-28.5 11.5Q440-297 440-280t11.5 28.5Q463-240 480-240t28.5-11.5Zm0-120Q520-383 520-400v-120q0-17-11.5-28.5T480-560q-17 0-28.5 11.5T440-520v120q0 17 11.5 28.5T480-360q17 0 28.5-11.5ZM480-460Z"};
+const I = {"add":"M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z","check_circle":"m424-408-86-86q-11-11-28-11t-28 11q-11 11-11 28t11 28l114 114q12 12 28 12t28-12l226-226q11-11 11-28t-11-28q-11-11-28-11t-28 11L424-408Zm56 328q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z","chevron_left":"m432-480 156 156q11 11 11 28t-11 28q-11 11-28 11t-28-11L348-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l184-184q11-11 28-11t28 11q11 11 11 28t-11 28L432-480Z","chevron_right":"M504-480 348-636q-11-11-11-28t11-28q11-11 28-11t28 11l184 184q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L404-268q-11 11-28 11t-28-11q-11-11-11-28t11-28l156-156Z","close":"M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z","cloud_upload":"m440-446-36 35q-11 11-27.5 11T348-412q-11-11-11-28t11-28l104-104q12-12 28-12t28 12l104 104q11 11 11.5 27.5T612-412q-11 11-27.5 11.5T556-411l-36-35v206h220q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41h60q17 0 28.5 11.5T360-200q0 17-11.5 28.5T320-160h-60q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H520q-33 0-56.5-23.5T440-240v-206Zm40 6Z","contrast":"M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM520-163q119-15 199.5-104.5T800-480q0-123-80.5-212.5T520-797v634Z","dark_mode":"M480-120q-151 0-255.5-104.5T120-480q0-138 90-239.5T440-838q13-2 23 3.5t16 14.5q6 9 6.5 21t-7.5 23q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q11-7 22.5-6.5T819-479q10 5 15.5 15t3.5 24q-14 138-117.5 229T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z","delete":"M280-120q-33 0-56.5-23.5T200-200v-520q-17 0-28.5-11.5T160-760q0-17 11.5-28.5T200-800h160q0-17 11.5-28.5T400-840h160q17 0 28.5 11.5T600-800h160q17 0 28.5 11.5T800-760q0 17-11.5 28.5T760-720v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM428.5-291.5Q440-303 440-320v-280q0-17-11.5-28.5T400-640q-17 0-28.5 11.5T360-600v280q0 17 11.5 28.5T400-280q17 0 28.5-11.5Zm160 0Q600-303 600-320v-280q0-17-11.5-28.5T560-640q-17 0-28.5 11.5T520-600v280q0 17 11.5 28.5T560-280q17 0 28.5-11.5ZM280-720v520-520Z","description":"M360-240h240q17 0 28.5-11.5T640-280q0-17-11.5-28.5T600-320H360q-17 0-28.5 11.5T320-280q0 17 11.5 28.5T360-240Zm0-160h240q17 0 28.5-11.5T640-440q0-17-11.5-28.5T600-480H360q-17 0-28.5 11.5T320-440q0 17 11.5 28.5T360-400ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h287q16 0 30.5 6t25.5 17l194 194q11 11 17 25.5t6 30.5v447q0 33-23.5 56.5T720-80H240Zm280-560v-160H240v640h480v-440H560q-17 0-28.5-11.5T520-640ZM240-800v200-200 640-640Z","download":"M465-339.5q-7-2.5-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5q-8 0-15-2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z","error":"M508.5-291.5Q520-303 520-320t-11.5-28.5Q497-360 480-360t-28.5 11.5Q440-337 440-320t11.5 28.5Q463-280 480-280t28.5-11.5Zm0-160Q520-463 520-480v-160q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640v160q0 17 11.5 28.5T480-440q17 0 28.5-11.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z","folder":"M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H447l-80-80H160v480Zm0 0v-480 480Z","folder_open":"M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h360q17 0 28.5 11.5T880-680q0 17-11.5 28.5T840-640H447l-80-80H160v480l79-263q8-26 29.5-41.5T316-560h516q41 0 64.5 32.5T909-457l-72 240q-8 26-29.5 41.5T760-160H160Zm84-80h516l72-240H316l-72 240Zm-84-262v-218 218Zm84 262 72-240-72 240Z","hourglass_top":"M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM200-80q-17 0-28.5-11.5T160-120q0-17 11.5-28.5T200-160h40v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-40q-17 0-28.5-11.5T160-840q0-17 11.5-28.5T200-880h560q17 0 28.5 11.5T800-840q0 17-11.5 28.5T760-800h-40v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h40q17 0 28.5 11.5T800-120q0 17-11.5 28.5T760-80H200Z","light_mode":"M565-395q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35Zm-226.5 56.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM80-440q-17 0-28.5-11.5T40-480q0-17 11.5-28.5T80-520h80q17 0 28.5 11.5T200-480q0 17-11.5 28.5T160-440H80Zm720 0q-17 0-28.5-11.5T760-480q0-17 11.5-28.5T800-520h80q17 0 28.5 11.5T920-480q0 17-11.5 28.5T880-440h-80ZM451.5-771.5Q440-783 440-800v-80q0-17 11.5-28.5T480-920q17 0 28.5 11.5T520-880v80q0 17-11.5 28.5T480-760q-17 0-28.5-11.5Zm0 720Q440-63 440-80v-80q0-17 11.5-28.5T480-200q17 0 28.5 11.5T520-160v80q0 17-11.5 28.5T480-40q-17 0-28.5-11.5ZM226-678l-43-42q-12-11-11.5-28t11.5-29q12-12 29-12t28 12l42 43q11 12 11 28t-11 28q-11 12-27.5 11.5T226-678Zm494 495-42-43q-11-12-11-28.5t11-27.5q11-12 27.5-11.5T734-282l43 42q12 11 11.5 28T777-183q-12 12-29 12t-28-12Zm-42-495q-12-11-11.5-27.5T678-734l42-43q11-12 28-11.5t29 11.5q12 12 12 29t-12 28l-43 42q-12 11-28 11t-28-11ZM183-183q-12-12-12-29t12-28l43-42q12-11 28.5-11t27.5 11q12 11 11.5 27.5T282-226l-42 43q-11 12-28 11.5T183-183Zm297-297Z","movie":"m160-800 65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h120q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800Zm0 240v320h640v-320H160Zm0 0v320-320Z","open_in_new":"M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h240q17 0 28.5 11.5T480-800q0 17-11.5 28.5T440-760H200v560h560v-240q0-17 11.5-28.5T800-480q17 0 28.5 11.5T840-440v240q0 33-23.5 56.5T760-120H200Zm560-584L416-360q-11 11-28 11t-28-11q-11-11-11-28t11-28l344-344H600q-17 0-28.5-11.5T560-800q0-17 11.5-28.5T600-840h200q17 0 28.5 11.5T840-800v200q0 17-11.5 28.5T800-560q-17 0-28.5-11.5T760-600v-104Z","play_arrow":"M320-273v-414q0-17 12-28.5t28-11.5q5 0 10.5 1.5T381-721l326 207q9 6 13.5 15t4.5 19q0 10-4.5 19T707-446L381-239q-5 3-10.5 4.5T360-233q-16 0-28-11.5T320-273Z","refresh":"M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-70q0-17 11.5-28.5T760-800q17 0 28.5 11.5T800-760v200q0 17-11.5 28.5T760-520H560q-17 0-28.5-11.5T520-560q0-17 11.5-28.5T560-600h128q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q68 0 124.5-34.5T692-367q8-14 22.5-19.5t29.5-.5q16 5 23 21t-1 30q-41 80-117 128t-169 48Z","search":"M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z","settings":"M433-80q-27 0-46.5-18T363-142l-9-66q-13-5-24.5-12T307-235l-62 26q-25 11-50 2t-39-32l-47-82q-14-23-8-49t27-43l53-40q-1-7-1-13.5v-27q0-6.5 1-13.5l-53-40q-21-17-27-43t8-49l47-82q14-23 39-32t50 2l62 26q11-8 23-15t24-12l9-66q4-26 23.5-44t46.5-18h94q27 0 46.5 18t23.5 44l9 66q13 5 24.5 12t22.5 15l62-26q25-11 50-2t39 32l47 82q14 23 8 49t-27 43l-53 40q1 7 1 13.5v27q0 6.5-2 13.5l53 40q21 17 27 43t-8 49l-48 82q-14 23-39 32t-50-2l-60-26q-11 8-23 15t-24 12l-9 66q-4 26-23.5 44T527-80h-94Zm7-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z","upload":"M240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Zm200-486-75 75q-12 12-28.5 11.5T308-572q-11-12-11.5-28t11.5-28l144-144q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l144 144q12 12 11.5 28T652-572q-12 12-28.5 12.5T595-571l-75-75v286q0 17-11.5 28.5T480-320q-17 0-28.5-11.5T440-360v-286Z","video_library":"M701-535q14-9 14-25t-14-25L506-710q-15-10-30.5-1.5T460-685v250q0 18 15.5 26.5T506-410l195-125ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Zm160-720v480-480Z","warning":"M109-120q-11 0-20-5.5T75-140q-5-9-5.5-19.5T75-180l370-640q6-10 15.5-15t19.5-5q10 0 19.5 5t15.5 15l370 640q6 10 5.5 20.5T885-140q-5 9-14 14.5t-20 5.5H109Zm69-80h604L480-720 178-200Zm330.5-51.5Q520-263 520-280t-11.5-28.5Q497-320 480-320t-28.5 11.5Q440-297 440-280t11.5 28.5Q463-240 480-240t28.5-11.5Zm0-120Q520-383 520-400v-120q0-17-11.5-28.5T480-560q-17 0-28.5 11.5T440-520v120q0 17 11.5 28.5T480-360q17 0 28.5-11.5ZM480-460Z"};
 I.home = "M240-200h120v-200q0-17 11.5-28.5T400-440h160q17 0 28.5 11.5T600-400v200h120v-360L480-740 240-560v360Zm-80 0v-360q0-19 8.5-36t23.5-28l240-180q21-16 48-16t48 16l240 180q15 11 23.5 28t8.5 36v360q0 33-23.5 56.5T720-120H560q-17 0-28.5-11.5T520-160v-200h-80v200q0 17-11.5 28.5T400-120H240q-33 0-56.5-23.5T160-200Zm320-270Z";
 I.lock = "M240-80q-33 0-56.5-23.5T160-160v-400q0-33 23.5-56.5T240-640h40v-80q0-83 58.5-141.5T480-920q83 0 141.5 58.5T680-720v80h40q33 0 56.5 23.5T800-560v400q0 33-23.5 56.5T720-80H240Zm0-80h480v-400H240v400Zm296.5-143.5Q560-327 560-360t-23.5-56.5Q513-440 480-440t-56.5 23.5Q400-393 400-360t23.5 56.5Q447-280 480-280t56.5-23.5ZM360-640h240v-80q0-50-35-85t-85-35q-50 0-85 35t-35 85v80ZM240-160v-400 400Z";
 I.photo_library = "m530-460-46-60q-6-8-16-8t-16 8l-67 88q-8 10-2.5 21t18.5 11h318q13 0 18.5-11t-2.5-21l-97-127q-6-8-16-8t-16 8l-76 99ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Zm160-720v480-480Z";
@@ -466,6 +473,7 @@ I.table = "M120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0
 I.co_present = "M840-120v-640H120v280q0 17-11.5 28.5T80-440q-17 0-28.5-11.5T40-480v-280q0-33 23.5-56.5T120-840h720q33 0 56.5 23.5T920-760v560q0 33-23.5 56.5T840-120ZM360-400q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47Zm0-80q33 0 56.5-23.5T440-560q0-33-23.5-56.5T360-640q-33 0-56.5 23.5T280-560q0 33 23.5 56.5T360-480ZM120-80q-33 0-56.5-23.5T40-160v-32q0-34 17.5-62.5T104-298q62-31 126-46.5T360-360q66 0 130 15.5T616-298q29 15 46.5 43.5T680-192v32q0 33-23.5 56.5T600-80H120Zm0-80h480v-32q0-11-5.5-20T580-226q-54-27-109-40.5T360-280q-56 0-111 13.5T140-226q-9 5-14.5 14t-5.5 20v32Zm240-400Zm0 400Z";
 I.folder_zip = "M640-480v-80h80v80h-80Zm0 80h-80v-80h80v80Zm0 80v-80h80v80h-80ZM447-640l-80-80H160v480h400v-80h80v80h160v-400H640v80h-80v-80H447ZM160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Zm0-80v-480 480Z";
 I.music_note = "M400-120q-66 0-113-47t-47-113q0-66 47-113t113-47q23 0 42.5 5.5T480-418v-382q0-17 11.5-28.5T520-840h160q17 0 28.5 11.5T720-800v80q0 17-11.5 28.5T680-680H560v400q0 66-47 113t-113 47Z";
+I.more_horiz = "M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z";
 I.folder_fill = "M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Z";
 const ALIAS = {doc: "description", film: "movie", gear: "settings", up: "upload", down: "download", trash: "delete"};
 const icon = (n, cls = "i") => `<svg class="${cls}" viewBox="0 -960 960 960" aria-hidden="true"><path d="${I[ALIAS[n] || n]}"/></svg>`;
@@ -689,10 +697,11 @@ function shell() {
   const mini = narrow.matches || savedMini();
   $("root").innerHTML = `<div class="shell${mini ? " mini" : ""}"><aside aria-label="Library">
       <div class="brand">${LOGO}<span class="bn">osc</span>
-        <button class="btn icon small" id="sidebtn" aria-label="${mini ? "Expand" : "Collapse"} sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
+        <button class="btn icon small quiet" id="sidebtn" aria-label="${mini ? "Expand" : "Collapse"} sidebar" aria-expanded="${!mini}" title="Collapse or expand">${icon("chevron_right")}</button></div>
       <div id="navlist"></div><div class="foot"><div id="conn" class="status">Checking connection…</div>
-        <button class="btn icon small" id="themebtn" aria-label="Switch light or dark" title="Light or dark"></button></div>
+        <button class="btn icon small quiet" id="themebtn" aria-label="Switch light or dark" title="Light or dark"></button></div>
     </aside><div class="main"><div class="toolbar" id="toolbar"></div><div id="banner"></div><div class="content" id="content"></div><div id="pager"></div></div></div>`;
+  $("content").onscroll = () => document.querySelector(".main").classList.toggle("scrolled", $("content").scrollTop > 44);
   $("sidebtn").onclick = () => {
     const m = !document.querySelector(".shell").classList.contains("mini");
     setMini(m);
@@ -707,7 +716,7 @@ function sidebar() {
     <div class="sect">Library</div>
     ${S.config.folders.map(f => `<button class="nav" data-topic="${f.topic}" title="${esc(f.name)}${f.stream ? " (Stream on)" : ""}">${icon(f.stream ? "video_library" : "folder")}<span>${esc(f.name)}</span></button>`).join("")}
     <button class="nav" data-go="library|" title="Add or remove folders, and turn Stream on or off">${icon("add")}<span>Add or remove folders</span></button>
-    <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings">${icon("gear")}<span>Settings</span></button>`;
+    <button class="nav" data-go="settings|" title="Settings">${icon("gear")}<span>Settings</span></button>`;
   if (box.drawn !== html) {  // else only the current page changes: the focus stays, and the mark can slide
     box.innerHTML = box.drawn = html;
     box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
@@ -724,43 +733,37 @@ function sidebar() {
   if (old === cur) return;
   if (old) old.removeAttribute("aria-current");
   if (cur) cur.setAttribute("aria-current", "page");
-  slideFrom(r, cur, ["::before", "::after"]);
+  slideFrom(r, cur, "::after");
 }
 
 function toolbar() {
   const crumbs = V.name === "docs" && V.q ? [[rootName(), ""], [`Results for “${V.q}”`, ""]]
     : V.name === "docs" ? [[rootName(), ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
+    : V.name === "movies" && V.q ? [[rootName(), "__movies"], [`Results for “${V.q}”`, ""]]
     : V.name === "movies" && V.cat != null ? [[rootName(), "__movies"], [catName(V.cat), ""]]
     : V.name === "movies" ? [[rootName(), ""]]
     : V.name === "series" ? [[rootName(), "__movies"], [V.show || "", ""]]
     : [[{home: "Home", photos: "Photos", series: "Series", library: "Library folders", settings: "Settings"}[V.name], ""]];
   const was = document.activeElement, keep = $("toolbar").contains(was) && was.id, typed = keep === "q" && [was.value, was.selectionStart, was.selectionEnd], pill = $("uppill");
-  $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
-      `${i ? '<span class="sep">›</span>' : ""}<button data-f="${esc(f)}" ${i === crumbs.length - 1 ? 'aria-current="location"' : ""}>${esc(label)}</button>`).join("")}</nav>
+  const here = crumbs.pop()[0], parents = crumbs;
+  $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${parents.length ? `<button class="btn icon quiet" id="back" data-f="${esc(parents.at(-1)[1])}" title="Back to ${esc(parents.at(-1)[0])}" aria-label="Back to ${esc(parents.at(-1)[0])}">${icon("chevron_left")}</button>` : ""}
+      ${parents.map(([label, f]) => `<button data-f="${esc(f)}">${esc(label)}</button>`).join("<span>›</span>")}<span class="here" aria-current="location">${parents.length ? "› " : ""}${esc(here)}</span></nav>
     <div class="spacer"></div>
     ${updating ? '<span class="muted" style="font-size:13px"><span class="spin"></span>Updating from Telegram</span>' : ""}
     <span id="upslot" style="display:contents"></span>
     ${!["settings", "photos", "library", "home"].includes(V.name) ? `<label class="search">${icon("search")}<span class="sr">Search ${["movies", "series"].includes(V.name) ? "movies and shows" : "documents"}</span>
       <input id="q" type="search" placeholder="Search" value="${esc(V.q)}" autocomplete="off"></label>` : ""}
-    ${V.name !== "settings" ? `<button class="btn icon" id="refresh" title="Refresh from Telegram" aria-label="Refresh from Telegram">${icon("refresh")}</button>` : ""}
-    ${V.name === "docs" && !selecting ? `<button class="btn" id="newf" aria-label="New folder" title="A folder inside ${esc(rootName())}. For a new Library folder, make a topic in the Telegram app, then use Add or remove folders.">${icon("folder")}<span class="lbl">New folder</span></button>` : ""}
-    ${!["settings", "home", "library"].includes(V.name) && !(V.name === "series" && (V.show == null || V.q)) ? `<button class="btn" id="selmode" aria-pressed="${selecting}">${selecting ? "Cancel" : "Select"}</button>` : ""}
+    ${selecting ? '<button class="btn" id="selmode" title="Stop selecting">Cancel</button>'
+      : V.name !== "settings" ? `<button class="btn icon" id="morebtn" popovertarget="more" title="More: refresh, select, new folder" aria-label="More actions">${icon("more_horiz")}</button>` : ""}
     <button class="btn primary" id="upload">${icon("up")}Upload</button>`;
   $("toolbar").querySelectorAll(".crumbs [data-f]").forEach(b => b.onclick = () => {
-    if (b.hasAttribute("aria-current")) return;  // already here
     if (b.dataset.f === "__movies") return go({name: "movies", cat: null, show: null, q: ""});
     if (V.name === "docs") go({...V, folder: b.dataset.f, q: "", page: 1});
   });
   const q = $("q");
   if (q) { let t; q.oninput = () => { clearTimeout(t); t = setTimeout(() => go({...V, q: q.value.trim(), page: 1}), 250); }; }
-  if ($("refresh")) $("refresh").onclick = () => refreshFromTelegram(true);
   $("upload").onclick = startUpload;
-  if ($("newf")) $("newf").onclick = async () => {
-    const name = (await ask({title: `New folder in ${(V.folder || rootName()).split("/").pop()}`, ic: "folder", input: "Folder name", ok: "Create",
-      text: "Upload a file into it to keep it: Telegram has no empty folders.\n\nFor a new folder in the sidebar, make a topic in the Telegram app, then use Add or remove folders."}) || "").replace(/[\\/]+/g, " ").trim();
-    if (name) go({folder: V.folder ? `${V.folder}/${name}` : name, q: "", page: 1});
-  };
-  if ($("selmode")) $("selmode").onclick = () => { selecting = barRises = !selecting; sel.clear(); go(V); };
+  if ($("selmode")) $("selmode").onclick = () => { select(false); $("morebtn").focus(); };
   if (pill) $("upslot").append(pill);
   uploadPill();
   if (keep && $(keep)) {  // redrawn under someone's hands (a refresh or an upload finished): they carry on where they were
@@ -769,6 +772,24 @@ function toolbar() {
     if (typed) $("q").setSelectionRange(typed[1], typed[2]);
   }
 }
+
+function select(on) { selecting = barRises = on; sel.clear(); go(V); }
+async function newFolder() {
+  const name = (await ask({title: `New folder in ${(V.folder || rootName()).split("/").pop()}`, ic: "folder", input: "Folder name", ok: "Create",
+    text: "Upload a file into it to keep it: Telegram has no empty folders.\n\nFor a new folder in the sidebar, make a topic in the Telegram app, then use Add or remove folders."}) || "").replace(/[\\/]+/g, " ").trim();
+  if (name) go({folder: V.folder ? `${V.folder}/${name}` : name, q: "", page: 1});
+}
+// The ⋯ menu: what the page offers besides Search and Upload. The browser opens it, closes it and gives the focus back.
+$("more").addEventListener("beforetoggle", e => {
+  if (e.newState !== "open") return;
+  const box = $("more"), at = $("morebtn").getBoundingClientRect(), noun = {movies: "movies", series: "episodes", photos: "photos"}[V.name] || "files";
+  const items = [["refresh", "Refresh", "Get the latest list from Telegram", () => refreshFromTelegram(true)],
+    ...(["home", "library"].includes(V.name) ? [] : [["check_circle", "Select", `Pick several ${noun} to ${V.name === "series" ? "edit" : "move"} or delete`, () => { select(true); $("selmode").focus(); }]]),
+    ...(V.name === "docs" ? [["folder", "New folder", `Inside ${esc(V.folder.split("/").pop() || rootName())}. For one in the sidebar, make a topic in the Telegram app.`, newFolder]] : [])];
+  box.innerHTML = items.map(([ic, label, hint]) => `<button>${icon(ic)}<span>${label}<small>${hint}</small></span></button>`).join("");
+  box.querySelectorAll("button").forEach((b, i) => b.onclick = () => { box.hidePopover(); items[i][3](); });
+  box.style.top = `${at.bottom + 8}px`; box.style.right = `${innerWidth - at.right}px`;
+});
 
 // Called every second while something uploads, so it changes only itself.
 function uploadPill() {
@@ -871,7 +892,8 @@ async function docsView() {
     if ($("emptyup")) $("emptyup").onclick = startUpload;
     return;
   }
-  c.innerHTML = `<table class="list${selecting ? " picking" : ""}"><thead><tr><th class="sel">${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
+  const facts = [d.subfolders.length && plural(d.subfolders.length, "folder"), d.total && plural(d.total, "file")].filter(Boolean).join(", ");
+  c.innerHTML = `<div class="pad"><h1 tabindex="-1">${V.q ? `Results for “${esc(V.q)}”` : esc(V.folder.split("/").pop() || rootName())}</h1><p class="lead">${facts}</p><table class="list${selecting ? " picking" : ""}"><thead><tr><th class="sel">${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
     <th scope="col">Size</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="hide-s">Added</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${d.subfolders.map(f => `<tr class="folder"><td class="sel"></td><td class="nm"><span class="name" role="button" tabindex="0" data-open="${esc(f)}" title="${esc(f)}">${icon("folder_fill")}<span>${esc(f.split("/").pop())}</span></span></td>
       <td class="num">${esc(d.folder_info[f].size)}</td><td class="num hide-s">${plural(d.folder_info[f].files, "file")}</td><td class="num hide-s">${esc(when(d.folder_info[f].date))}</td>
@@ -880,7 +902,7 @@ async function docsView() {
         ? `<span class="enc" title="Encrypted: Telegram can't read it">${icon("lock")}<span class="sr">(encrypted)</span></span>` : ""}</span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
       <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
       <td class="act${selecting ? " off" : ""}" id="a-${i.id}">${i.locked ? "" : `<button class="btn small" data-dl="${i.id}" data-name="${esc(i.name)}" aria-label="Download ${esc(i.name)}">${icon("down")}Download</button>`}</td></tr>`).join("")}
-    </tbody></table>`;
+    </tbody></table></div>`;
   c.querySelectorAll("[data-open]").forEach(el => {
     const open = () => go({folder: el.dataset.open, q: "", page: 1});
     el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
@@ -903,9 +925,9 @@ async function docsView() {
   c.querySelectorAll("[data-delf]").forEach(b => b.onclick = () => deleteFolder(b.dataset.delf));
   $("pager").innerHTML = '<div id="selbar"></div>';
   sync();
-  if (d.pages > 1 || d.total > 0) {
+  if (d.pages > 1) {
     const from = (d.page - 1) * 50 + 1, to = Math.min(d.page * 50, d.total);
-    $("pager").insertAdjacentHTML("beforeend", `<div class="pager"><span>${!d.total ? "" : d.pages > 1 ? `${from}–${to} of ${plural(d.total, "file")}` : plural(d.total, "file")}</span>
+    $("pager").insertAdjacentHTML("beforeend", `<div class="pager"><span>${from}–${to} of ${plural(d.total, "file")}</span>
       <button class="btn small" id="prev" ${d.page <= 1 ? "disabled" : ""} aria-label="Previous page">${icon("chevron_left")}</button>
       <span>Page ${d.page} of ${d.pages}</span>
       <button class="btn small" id="next" ${d.page >= d.pages ? "disabled" : ""} aria-label="Next page">${icon("chevron_right")}</button></div>`);
@@ -1065,7 +1087,7 @@ async function moviesView() {
   if (d.posters_missing && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
   if ((inside ? !d.items.length : !d.folders.length) && !tv.shows.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>Nothing matches “${esc(V.q)}”</h2></div>`
-      : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(catName(V.cat))} yet</h2><p>Choose this category when you upload a movie, or use Select → Move to… in another category.</p></div>`
+      : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(catName(V.cat))} yet</h2><p>Choose this category when you upload a movie, or use ⋯ → Select → Move to… in another category.</p></div>`
       : `<div class="empty">${icon("video_library")}<h2>Nothing in ${esc(rootName())} yet</h2><p>Upload videos into this folder. Names like Friends S01E02 become episodes of a show; other videos become movies.
          Videos sent to this topic from the Telegram app show up here too.</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
@@ -1137,7 +1159,7 @@ async function photosView() {
     months.at(-1)[1].push(p);
   }
   const n = d.in_docs.length;
-  c.innerHTML = `${n ? `<div class="banner row2">${icon("photo_library")}<span class="grow">${plural(n, "picture")} ${n === 1 ? "is" : "are"} still in Documents, from before Photos.</span>
+  c.innerHTML = `${d.items.length ? '<h1 class="solo" tabindex="-1">Photos</h1>' : ""}${n ? `<div class="banner row2">${icon("photo_library")}<span class="grow">${plural(n, "picture")} ${n === 1 ? "is" : "are"} still in Documents, from before Photos.</span>
       <button class="btn small primary" id="adopt">Move ${n === 1 ? "it" : "them"} here</button></div>` : ""}
     ${d.items.length ? `<div class="months">${months.map(([m, ps]) => `<section class="month"><h2>${esc(m)}<span class="count">${ps.length}</span></h2>
       <div class="pgrid">${ps.map(photoTile).join("")}</div></section>`).join("")}</div>`
@@ -1453,8 +1475,8 @@ async function libraryView() {
   try { d = await api("/api/library"); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load the Library</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "library") return;
-  c.innerHTML = `<div class="pad" style="max-width:780px"><h1 tabindex="-1" class="sr">Library folders</h1>
-    <p class="muted">Each folder is a topic in your Telegram group${connected ? ` <b>${esc(connected.group)}</b>` : ""}. Folders and their Stream switch are saved on this PC only.</p>
+  c.innerHTML = `<div class="pad" style="max-width:780px"><h1 tabindex="-1">Library folders</h1>
+    <p class="lead">Each folder is a topic in your Telegram group${connected ? ` <b>${esc(connected.group)}</b>` : ""}. Folders and their Stream switch are saved on this PC only.</p>
     <p class="caption">In your Library</p><div class="group">${d.folders.map(f => `<div class="row">${icon(f.stream ? "video_library" : "folder")}
       <span class="grow"><b>${esc(f.name)}</b> <span class="muted">· ${plural(f.files, "file")}, ${esc(f.size)}</span><br>
         <span class="muted" id="sd${f.topic}">${f.stream ? STREAM_ON : STREAM_OFF}</span></span>
@@ -1518,7 +1540,7 @@ async function topicsToAdd() {
 // ---------------------------------------------------------------- settings --
 function settingsView() {
   const cfg = S.config;
-  $("content").innerHTML = `<div class="pad" style="max-width:720px"><h1 tabindex="-1" class="sr">Settings</h1>
+  $("content").innerHTML = `<div class="pad" style="max-width:720px"><h1 tabindex="-1" style="margin-bottom:20px">Settings</h1>
     <p class="caption">Telegram</p><div class="group">
       <div class="row"><span class="grow">Group</span><span class="muted">${esc(connected ? connected.group : "group " + cfg.chat)}</span></div>
       ${cfg.folders.map(f => `<div class="row"><span class="grow">${esc(f.name)}<br><span class="muted">Telegram topic · ${f.stream
