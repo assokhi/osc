@@ -21,6 +21,7 @@
   --shadow: 0 16px 48px light-dark(rgba(0,0,0,.16), rgba(0,0,0,.55)), 0 0 0 .5px light-dark(rgba(0,0,0,.12), rgba(255,255,255,.14));
   --soft: 0 1px 2px light-dark(rgba(0,0,0,.05), rgba(0,0,0,.3)), 0 2px 8px light-dark(rgba(0,0,0,.04), transparent);
   --r1: 10px; --r2: 14px; --r3: 18px; --gutter: 24px;  /* the left edge that titles, rows and pictures share */
+  --ease: cubic-bezier(.22, 1, .36, 1); --fast: 140ms; --med: 200ms;  /* one curve: quick feedback, a little longer for what enters */
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --display: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
 }
@@ -40,6 +41,28 @@ svg.i { width: 18px; height: 18px; flex: none; fill: currentColor; }
 ::-webkit-scrollbar-thumb { background: var(--scroll); border: 3px solid transparent; border-radius: 10px; background-clip: padding-box; min-height: 40px; }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-hover); }
 
+/* motion: it answers a press or shows where something came from. Only opacity, colour, translate and scale move. */
+.btn, .nav, .chip, .pill, .crumbs button, .tabs button, .seg button, .seeall, .ep, .list tbody tr {
+  transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), opacity var(--fast) var(--ease),
+    filter var(--fast) var(--ease), scale var(--fast) var(--ease); }
+:is(.btn, .chip, .pill, .tabs button):active:not(:disabled) { scale: .97; }
+:is(.nav, .card .pic, .pt):active { scale: .985; }
+.nav::before, .nav::after, .tabs button::before, .seg button::before { transform-origin: 0 0; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes pop { from { opacity: 0; scale: .97; } }
+.scrim, .viewer, .lightbox { animation: fade var(--med) var(--ease); }
+.sheet, .vwin, .toast { animation: rise 260ms var(--ease); }
+.stage img { animation: pop 260ms var(--ease); }
+::view-transition-group(root) { animation-duration: var(--med); }  /* light <-> dark */
+.tick { fill: none !important; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .tick path { stroke-dasharray: 1; }
+.sk { background: var(--tile); border-radius: var(--r1); animation: breathe 1.4s ease-in-out infinite alternate; } @keyframes breathe { to { opacity: .5; } }
+.sk.line { height: 16px; margin-bottom: 28px; width: 46%; border-radius: 6px; } .sk.line:nth-child(3n) { width: 34%; } .sk.line:nth-child(3n+1) { width: 58%; } .sk.tile { aspect-ratio: 16 / 9; } .sk.sq { aspect-ratio: 1; border-radius: 4px; }
+.loading { animation: fade var(--med) var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
 /* shell */
 body:has(.shell) { overflow: hidden; }  /* the app scrolls inside .content; setup pages scroll normally */
 .shell { display: grid; grid-template-columns: 230px 1fr; height: 100vh; background: var(--side); }
@@ -50,11 +73,13 @@ aside { background: none; display: flex; flex-direction: column; padding: 14px 1
 .nav { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: none; text-align: left; height: 36px; padding: 0 10px;
   margin-bottom: 2px; border-radius: var(--r1); cursor: pointer; font-size: 14px; color: var(--text); }
 .nav:hover { background: var(--hover); }
-.nav[aria-current="page"] { background: var(--sel); font-weight: 600; }
+#navlist { isolation: isolate; }
+.nav[aria-current="page"] { background: none; font-weight: 600; }
+.nav[aria-current="page"]::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r1); background: var(--sel); }  /* both marks slide, see slideFrom() */
 .nav[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent); }
 .nav .i { color: var(--text2); } .nav[aria-current="page"] .i { color: var(--accent); }
 .nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.brand .bn { flex: 1; } #sidebtn .i { transform: rotate(180deg); }
+.brand .bn { flex: 1; } #sidebtn .i { transform: rotate(180deg); transition: transform var(--med) var(--ease); }
 /* the icon rail: a narrow window (see shell()) or the collapse button */
 .shell.mini { grid-template-columns: 60px 1fr; } .mini aside { padding: 14px 8px; }
 .mini .brand { flex-direction: column; padding: 4px 0 12px; } .mini #sidebtn .i { transform: none; }
@@ -143,6 +168,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .vbody img, .vbody video { max-width: 100%; max-height: 100%; object-fit: contain; }
 .vbody audio { width: min(520px, 90%); }
 .vload { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--text2); padding: 20px; }
+.toast .tick { vertical-align: -4px; margin-right: 8px; }
 #toasts { position: fixed; inset: auto 0 24px; z-index: 30; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .toast { background: var(--text); color: var(--win); padding: 10px 16px;
   border-radius: 12px; font-size: 13px; box-shadow: var(--shadow); max-width: 90vw; }
@@ -164,13 +190,13 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .shelf .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 24px 16px; padding: 4px 0; }
 .card { align-self: start; display: block; position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 8px; }
 .card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--tile);
-  transition: transform .18s ease, box-shadow .18s ease; }
+  transition: scale var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 .card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card .ph { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 12px; font: 600 16px/1.2 var(--display); color: #fff; }
 .card:hover .pic, .card:focus-visible .pic { box-shadow: 0 0 0 2px var(--accent); }  /* inside the row's padding: never clipped */
 .card:hover .pic img { filter: brightness(1.06); }
 .card:focus-visible { outline: none; }
-.card .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .18s; }
+.card .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--fast) var(--ease); }
 .card:hover .playicon, .card:focus-visible .playicon { opacity: 1; }
 .playicon span { width: 48px; height: 48px; border-radius: 50%; background: rgba(0,0,0,.55); border: 2px solid #fff; display: flex; align-items: center; justify-content: center; }
 .playicon svg { width: 28px; height: 28px; fill: #fff; }
@@ -189,9 +215,10 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .folder-tile .t b { font-weight: 500; color: var(--text2); }
 .showhead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .showhead h2 { font: 600 24px var(--display); margin: 0; } .showhead .count { color: var(--text2); font-size: 13px; }
-.tabs { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; }
-.tabs button { border: 1px solid var(--line); background: none; color: var(--text2); font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 16px; cursor: pointer; white-space: nowrap; }
-.tabs button[aria-selected="true"] { background: var(--text); color: var(--win); border-color: var(--text); font-weight: 600; }
+.tabs { isolation: isolate; display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; }
+.tabs button { position: relative; border: 1px solid var(--line); background: none; color: var(--text2); font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 16px; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected="true"] { color: var(--win); border-color: transparent; font-weight: 600; }
+.tabs button[aria-selected="true"]::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: 16px; background: var(--text); }
 .stitle { font: 600 15px var(--display); color: var(--text2); margin: 0 0 12px; }
 .selall { margin: 0 0 10px; }
 .eps { display: flex; flex-direction: column; gap: 6px; }
@@ -200,7 +227,7 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .ep .pic { position: relative; flex: none; width: 176px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--tile); }
 .ep .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ep .ph { position: absolute; inset: 0; }
-.ep .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .18s; }
+.ep .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--fast) var(--ease); }
 .ep:hover .playicon, .ep:focus-visible .playicon { opacity: 1; }
 .ep .pick { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; accent-color: var(--accent); }
 .ep.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
@@ -210,7 +237,6 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .wd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--green); } .wd .i { width: 15px; height: 15px; }
 .card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
 .card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
-@media (prefers-reduced-motion: reduce) { .card .pic, .card .playicon { transition: none; } }
 @media (max-width: 720px) { .shelf { padding: 8px 16px 20px; } }
 
 /* photos: a gallery by month, and a dark full-size view */
@@ -219,8 +245,8 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .month h2 .count { color: var(--text2); font: 400 13px var(--font); }
 .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
 .pt { position: relative; aspect-ratio: 1; border: 0; padding: 0; background: var(--tile); cursor: pointer; overflow: hidden; border-radius: 4px; }
-.pt img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s ease; }
-.pt:hover img { transform: scale(1.04); }
+.pt img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter var(--fast) var(--ease), opacity var(--fast) var(--ease); }
+.pt:hover img { filter: brightness(1.06); }
 .pt:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; border-radius: 4px; }
 .pt .noimg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text2); }
 .pt .pick { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
@@ -238,7 +264,6 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .stage .go2.prev { left: 12px; } .stage .go2.next { right: 12px; } .stage .go2 .i { width: 26px; height: 26px; }
 .lmsg { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.7); padding: 7px 13px; border-radius: 8px; font-size: 13px; }
 .lmsg:empty { display: none; }
-@media (prefers-reduced-motion: reduce) { .pt img { transition: none; } }
 @media (max-width: 720px) { .months { padding: 4px 16px 32px; } .pgrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); } .stage { padding: 0 8px 16px; } }
 
 /* settings: grouped inset rows */
@@ -274,20 +299,22 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .up .note2 { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin-top: 10px; color: var(--orange); }
 .up .note2.bad { color: var(--red); } .up .note2.ok { color: var(--green); }
 .up .note2 .i { width: 16px; height: 16px; margin-top: 1px; }
-.seg { display: inline-flex; background: var(--hover); border-radius: var(--r1); padding: 2px; height: 32px; }
-.seg button { border: 0; background: none; padding: 0 12px; border-radius: 8px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
+.seg { isolation: isolate; display: inline-flex; background: var(--hover); border-radius: var(--r1); padding: 2px; height: 32px; }
+.seg button { position: relative; border: 0; background: none; padding: 0 12px; border-radius: 8px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; color: var(--text2); }
 .seg button .i { width: 16px; height: 16px; }
-.seg button[aria-pressed="true"] { background: var(--win); box-shadow: 0 1px 2px rgba(0,0,0,.18); font-weight: 600; color: var(--text); }
+.seg button[aria-pressed="true"] { font-weight: 600; color: var(--text); }
+.seg button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 8px; background: var(--win); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
 input.f, select.f { font: inherit; font-size: 14px; height: 32px; padding: 0 10px; border-radius: var(--r1); border: 1px solid var(--line); background: var(--field); color: var(--text); }
 input.f:focus, select.f:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
 .pop { position: fixed; top: 58px; right: 16px; width: 380px; max-height: 70vh; overflow: auto; background: var(--win); border-radius: var(--r2);
-  box-shadow: var(--shadow); z-index: 9; padding: 8px 0; }
+  box-shadow: var(--shadow); z-index: 9; padding: 8px 0;
+  transform-origin: calc(100% - 40px) 0; animation: pop var(--med) var(--ease); }
 .pop .job { display: flex; gap: 10px; align-items: flex-start; padding: 8px 14px; font-size: 13px; }
 .pop .job .grow { min-width: 0; flex: 1; } .pop .job .grow div:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop .job .s { font-size: 12px; color: var(--text2); }
 .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: var(--line); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); transition: width .8s linear; }
+.bar i { display: block; height: 100%; background: var(--accent); transform-origin: 0 0; transition: scale .8s linear; }
 .pop .job > .i { margin-top: 1px; color: var(--text2); }
 .pop .job.failed > .i { color: var(--red); } .pop .job.done > .i { color: var(--green); }
 .pop .job.failed .s { color: var(--red); } .pop .job.done .s { color: var(--green); }
@@ -302,11 +329,11 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; curso
 .qrbox pre { margin: 0; font: 10px/1 Consolas, monospace; letter-spacing: 0; }
 .switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 6px; cursor: pointer;
   color: var(--text); font: inherit; font-size: 13px; border-radius: 6px; flex: none; }
-.switch .knob { width: 36px; height: 20px; border-radius: 10px; background: var(--line); position: relative; transition: background .15s; flex: none; }
+.switch .knob { width: 36px; height: 20px; border-radius: 10px; background: var(--line); position: relative; transition: background-color var(--med) var(--ease); flex: none; }
 .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
-  transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  transition: translate var(--med) var(--ease); box-shadow: 0 1px 2px rgba(0,0,0,.3); }
 .switch[aria-checked="true"] .knob { background: var(--accent); }
-.switch[aria-checked="true"] .knob::after { left: 18px; }
+.switch[aria-checked="true"] .knob::after { translate: 16px 0; }
 .switch:focus-visible { outline: 2px solid var(--accent); }
 .switch:disabled { opacity: .5; cursor: default; }
 .hero { max-width: 640px; margin: 14vh auto 0; padding: 0 20px; text-align: center; }
@@ -333,7 +360,6 @@ label.chk { display: flex; gap: 8px; align-items: center; font-size: 14px; curso
 .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
   animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 7px; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 @container (max-width: 860px) { .toolbar .lbl { display: none; } }  /* short of room: icons and the percentage are enough */
 @media (max-width: 720px) {
   .main { margin: 6px 6px 6px 0; }  /* the sidebar is already the icon rail here (narrow, in shell()) */
@@ -353,6 +379,30 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const say = m => { $("live").textContent = m; };
+const calm = matchMedia("(prefers-reduced-motion: reduce)");  // Windows' "Animation effects" off
+const EASE = "cubic-bezier(.22, 1, .36, 1)";
+// The mark of the current choice (its ::before) slides over from where the last choice was.
+function slideFrom(r, el, marks = ["::before"]) {
+  const n = el && el.getBoundingClientRect();
+  if (!r || !n || !r.width || !n.width || calm.matches || (r.left === n.left && r.top === n.top)) return;
+  for (const pseudoElement of marks) el.animate([{transform: `translate(${r.left - n.left}px, ${r.top - n.top}px) scaleX(${r.width / n.width})`}, {transform: "none"}],
+    {duration: 220, easing: EASE, pseudoElement});
+}
+function press(buttons, to) {  // one of a row of buttons
+  const old = [...buttons].find(b => b.getAttribute("aria-pressed") === "true"), r = old && old.getBoundingClientRect();
+  buttons.forEach(b => b.setAttribute("aria-pressed", b === to));
+  if (old !== to) slideFrom(r, to);
+}
+// Closes a window, menu or message. For the page it's gone at once (no ids, no focus, no clicks); the eye sees it fade.
+function leave(el) {
+  if (calm.matches) return el.remove();
+  el.inert = true;
+  [el, ...el.querySelectorAll("[id]")].forEach(x => x.removeAttribute("id"));
+  el.animate({opacity: 0}, {duration: 130, easing: EASE, fill: "forwards"});
+  setTimeout(() => el.remove(), 130);
+}
+const TICK = '<svg class="i tick" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path pathLength="1" d="m8 12.4 2.8 2.8L16 9.6"/></svg>';
+const drawTick = el => { const p = el.querySelector(".tick path"); if (p && !calm.matches) p.animate({strokeDashoffset: [1, 0]}, {duration: 280, delay: 80, easing: EASE, fill: "backwards"}); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // Google Material Symbols (Rounded, weight 400), Apache License 2.0: inline, so nothing is fetched at run time.
 const I = {"add":"M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z","check_circle":"m424-408-86-86q-11-11-28-11t-28 11q-11 11-11 28t11 28l114 114q12 12 28 12t28-12l226-226q11-11 11-28t-11-28q-11-11-28-11t-28 11L424-408Zm56 328q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z","chevron_left":"m432-480 156 156q11 11 11 28t-11 28q-11 11-28 11t-28-11L348-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l184-184q11-11 28-11t28 11q11 11 11 28t-11 28L432-480Z","chevron_right":"M504-480 348-636q-11-11-11-28t11-28q11-11 28-11t28 11l184 184q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L404-268q-11 11-28 11t-28-11q-11-11-11-28t11-28l156-156Z","close":"M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z","cloud_upload":"m440-446-36 35q-11 11-27.5 11T348-412q-11-11-11-28t11-28l104-104q12-12 28-12t28 12l104 104q11 11 11.5 27.5T612-412q-11 11-27.5 11.5T556-411l-36-35v206h220q42 0 71-29t29-71q0-42-29-71t-71-29h-60v-80q0-83-58.5-141.5T480-720q-83 0-141.5 58.5T280-520h-20q-58 0-99 41t-41 99q0 58 41 99t99 41h60q17 0 28.5 11.5T360-200q0 17-11.5 28.5T320-160h-60q-91 0-155.5-63T40-377q0-78 47-139t123-78q25-92 100-149t170-57q117 0 198.5 81.5T760-520q69 8 114.5 59.5T920-340q0 75-52.5 127.5T740-160H520q-33 0-56.5-23.5T440-240v-206Zm40 6Z","contrast":"M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM520-163q119-15 199.5-104.5T800-480q0-123-80.5-212.5T520-797v634Z","dark_mode":"M480-120q-151 0-255.5-104.5T120-480q0-138 90-239.5T440-838q13-2 23 3.5t16 14.5q6 9 6.5 21t-7.5 23q-17 26-25.5 55t-8.5 61q0 90 63 153t153 63q31 0 61.5-9t54.5-25q11-7 22.5-6.5T819-479q10 5 15.5 15t3.5 24q-14 138-117.5 229T480-120Zm0-80q88 0 158-48.5T740-375q-20 5-40 8t-40 3q-123 0-209.5-86.5T364-660q0-20 3-40t8-40q-78 32-126.5 102T200-480q0 116 82 198t198 82Zm-10-270Z","delete":"M280-120q-33 0-56.5-23.5T200-200v-520q-17 0-28.5-11.5T160-760q0-17 11.5-28.5T200-800h160q0-17 11.5-28.5T400-840h160q17 0 28.5 11.5T600-800h160q17 0 28.5 11.5T800-760q0 17-11.5 28.5T760-720v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM428.5-291.5Q440-303 440-320v-280q0-17-11.5-28.5T400-640q-17 0-28.5 11.5T360-600v280q0 17 11.5 28.5T400-280q17 0 28.5-11.5Zm160 0Q600-303 600-320v-280q0-17-11.5-28.5T560-640q-17 0-28.5 11.5T520-600v280q0 17 11.5 28.5T560-280q17 0 28.5-11.5ZM280-720v520-520Z","description":"M360-240h240q17 0 28.5-11.5T640-280q0-17-11.5-28.5T600-320H360q-17 0-28.5 11.5T320-280q0 17 11.5 28.5T360-240Zm0-160h240q17 0 28.5-11.5T640-440q0-17-11.5-28.5T600-480H360q-17 0-28.5 11.5T320-440q0 17 11.5 28.5T360-400ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h287q16 0 30.5 6t25.5 17l194 194q11 11 17 25.5t6 30.5v447q0 33-23.5 56.5T720-80H240Zm280-560v-160H240v640h480v-440H560q-17 0-28.5-11.5T520-640ZM240-800v200-200 640-640Z","download":"M465-339.5q-7-2.5-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5q-8 0-15-2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z","error":"M508.5-291.5Q520-303 520-320t-11.5-28.5Q497-360 480-360t-28.5 11.5Q440-337 440-320t11.5 28.5Q463-280 480-280t28.5-11.5Zm0-160Q520-463 520-480v-160q0-17-11.5-28.5T480-680q-17 0-28.5 11.5T440-640v160q0 17 11.5 28.5T480-440q17 0 28.5-11.5ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z","folder":"M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h320q33 0 56.5 23.5T880-640v400q0 33-23.5 56.5T800-160H160Zm0-80h640v-400H447l-80-80H160v480Zm0 0v-480 480Z","folder_open":"M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h207q16 0 30.5 6t25.5 17l57 57h360q17 0 28.5 11.5T880-680q0 17-11.5 28.5T840-640H447l-80-80H160v480l79-263q8-26 29.5-41.5T316-560h516q41 0 64.5 32.5T909-457l-72 240q-8 26-29.5 41.5T760-160H160Zm84-80h516l72-240H316l-72 240Zm-84-262v-218 218Zm84 262 72-240-72 240Z","hourglass_top":"M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM200-80q-17 0-28.5-11.5T160-120q0-17 11.5-28.5T200-160h40v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-40q-17 0-28.5-11.5T160-840q0-17 11.5-28.5T200-880h560q17 0 28.5 11.5T800-840q0 17-11.5 28.5T760-800h-40v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h40q17 0 28.5 11.5T800-120q0 17-11.5 28.5T760-80H200Z","light_mode":"M565-395q35-35 35-85t-35-85q-35-35-85-35t-85 35q-35 35-35 85t35 85q35 35 85 35t85-35Zm-226.5 56.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM80-440q-17 0-28.5-11.5T40-480q0-17 11.5-28.5T80-520h80q17 0 28.5 11.5T200-480q0 17-11.5 28.5T160-440H80Zm720 0q-17 0-28.5-11.5T760-480q0-17 11.5-28.5T800-520h80q17 0 28.5 11.5T920-480q0 17-11.5 28.5T880-440h-80ZM451.5-771.5Q440-783 440-800v-80q0-17 11.5-28.5T480-920q17 0 28.5 11.5T520-880v80q0 17-11.5 28.5T480-760q-17 0-28.5-11.5Zm0 720Q440-63 440-80v-80q0-17 11.5-28.5T480-200q17 0 28.5 11.5T520-160v80q0 17-11.5 28.5T480-40q-17 0-28.5-11.5ZM226-678l-43-42q-12-11-11.5-28t11.5-29q12-12 29-12t28 12l42 43q11 12 11 28t-11 28q-11 12-27.5 11.5T226-678Zm494 495-42-43q-11-12-11-28.5t11-27.5q11-12 27.5-11.5T734-282l43 42q12 11 11.5 28T777-183q-12 12-29 12t-28-12Zm-42-495q-12-11-11.5-27.5T678-734l42-43q11-12 28-11.5t29 11.5q12 12 12 29t-12 28l-43 42q-12 11-28 11t-28-11ZM183-183q-12-12-12-29t12-28l43-42q12-11 28.5-11t27.5 11q12 11 11.5 27.5T282-226l-42 43q-11 12-28 11.5T183-183Zm297-297Z","movie":"m160-800 65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h120q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800Zm0 240v320h640v-320H160Zm0 0v320-320Z","open_in_new":"M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h240q17 0 28.5 11.5T480-800q0 17-11.5 28.5T440-760H200v560h560v-240q0-17 11.5-28.5T800-480q17 0 28.5 11.5T840-440v240q0 33-23.5 56.5T760-120H200Zm560-584L416-360q-11 11-28 11t-28-11q-11-11-11-28t11-28l344-344H600q-17 0-28.5-11.5T560-800q0-17 11.5-28.5T600-840h200q17 0 28.5 11.5T840-800v200q0 17-11.5 28.5T800-560q-17 0-28.5-11.5T760-600v-104Z","play_arrow":"M320-273v-414q0-17 12-28.5t28-11.5q5 0 10.5 1.5T381-721l326 207q9 6 13.5 15t4.5 19q0 10-4.5 19T707-446L381-239q-5 3-10.5 4.5T360-233q-16 0-28-11.5T320-273Zm80-207Zm0 134 210-134-210-134v268Z","refresh":"M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-70q0-17 11.5-28.5T760-800q17 0 28.5 11.5T800-760v200q0 17-11.5 28.5T760-520H560q-17 0-28.5-11.5T520-560q0-17 11.5-28.5T560-600h128q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q68 0 124.5-34.5T692-367q8-14 22.5-19.5t29.5-.5q16 5 23 21t-1 30q-41 80-117 128t-169 48Z","search":"M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z","settings":"M433-80q-27 0-46.5-18T363-142l-9-66q-13-5-24.5-12T307-235l-62 26q-25 11-50 2t-39-32l-47-82q-14-23-8-49t27-43l53-40q-1-7-1-13.5v-27q0-6.5 1-13.5l-53-40q-21-17-27-43t8-49l47-82q14-23 39-32t50 2l62 26q11-8 23-15t24-12l9-66q4-26 23.5-44t46.5-18h94q27 0 46.5 18t23.5 44l9 66q13 5 24.5 12t22.5 15l62-26q25-11 50-2t39 32l47 82q14 23 8 49t-27 43l-53 40q1 7 1 13.5v27q0 6.5-2 13.5l53 40q21 17 27 43t-8 49l-48 82q-14 23-39 32t-50-2l-60-26q-11 8-23 15t-24 12l-9 66q-4 26-23.5 44T527-80h-94Zm7-80h79l14-106q31-8 57.5-23.5T639-327l99 41 39-68-86-65q5-14 7-29.5t2-31.5q0-16-2-31.5t-7-29.5l86-65-39-68-99 42q-22-23-48.5-38.5T533-694l-13-106h-79l-14 106q-31 8-57.5 23.5T321-633l-99-41-39 68 86 64q-5 15-7 30t-2 32q0 16 2 31t7 30l-86 65 39 68 99-42q22 23 48.5 38.5T427-266l13 106Zm42-180q58 0 99-41t41-99q0-58-41-99t-99-41q-59 0-99.5 41T342-480q0 58 40.5 99t99.5 41Zm-2-140Z","upload":"M240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Zm200-486-75 75q-12 12-28.5 11.5T308-572q-11-12-11.5-28t11.5-28l144-144q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l144 144q12 12 11.5 28T652-572q-12 12-28.5 12.5T595-571l-75-75v286q0 17-11.5 28.5T480-320q-17 0-28.5-11.5T440-360v-286Z","video_library":"M701-535q14-9 14-25t-14-25L506-710q-15-10-30.5-1.5T460-685v250q0 18 15.5 26.5T506-410l195-125ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Zm160-720v480-480Z","warning":"M109-120q-11 0-20-5.5T75-140q-5-9-5.5-19.5T75-180l370-640q6-10 15.5-15t19.5-5q10 0 19.5 5t15.5 15l370 640q6 10 5.5 20.5T885-140q-5 9-14 14.5t-20 5.5H109Zm69-80h604L480-720 178-200Zm330.5-51.5Q520-263 520-280t-11.5-28.5Q497-320 480-320t-28.5 11.5Q440-297 440-280t11.5 28.5Q463-240 480-240t28.5-11.5Zm0-120Q520-383 520-400v-120q0-17-11.5-28.5T480-560q-17 0-28.5 11.5T440-520v120q0 17 11.5 28.5T480-360q17 0 28.5-11.5ZM480-460Z"};
@@ -377,6 +427,7 @@ const kindOf = ext => KIND[ext] || (ext ? ext.toUpperCase() : "Document");
 const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
 
 let sel = new Map();  // selected ids -> names
+let barRises = false;  // the select bar comes in once, not at every redraw
 let selecting = false;  // Delete… pressed: tick boxes shown
 let topCats = [];  // movie categories: [{name, count}]
 const folderOf = t => ((S.config || {}).folders || []).find(f => f.topic === t);  // a Library folder (a Telegram topic)
@@ -544,7 +595,7 @@ async function boot() {
   if (["home", "docs", "photos", "movies", "series", "library", "settings"].includes(h)) V = {...V, name: h, folder: h === "docs" ? f.join("/") : "",
     cat: h === "movies" && f.length ? f.join("/") : null, show: h === "series" && f.length ? f.join("/") : null};
   shell(); go(V); refreshFromTelegram(); connection(); pollUploads();
-  $("themebtn").onclick = () => { setTheme(isDark() ? "light" : "dark"); if (V.name === "settings") settingsView(); };
+  $("themebtn").onclick = () => { setTheme(isDark() ? "light" : "dark"); };
   themeButton();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeButton);
 }
@@ -558,8 +609,12 @@ function isDark() {
 }
 function setTheme(mode) {
   try { if (mode === "system") localStorage.removeItem("osc-theme"); else localStorage.setItem("osc-theme", mode); } catch (e) {}
-  if (mode === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = mode;
-  themeButton();
+  const apply = () => {
+    if (mode === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = mode;
+    themeButton();
+    press(document.querySelectorAll("[data-theme-set]"), document.querySelector(`[data-theme-set="${mode}"]`));  // the picker, when Settings is open
+  };
+  if (document.startViewTransition && !calm.matches) document.startViewTransition(apply); else apply();
 }
 function themeButton() {
   const b = $("themebtn");
@@ -593,23 +648,30 @@ function shell() {
 }
 
 function sidebar() {
-  const cur = (n, f) => V.name === n && (f === undefined || (!V.q && V.folder === f)) ? ' aria-current="page"' : "";
-  $("navlist").innerHTML = `
-    <button class="nav" data-go="home|" title="Home"${V.name === "home" ? ' aria-current="page"' : ""}>${icon("home")}<span>Home</span></button>
-    <button class="nav" data-go="photos|" title="Photos"${V.name === "photos" ? ' aria-current="page"' : ""}>${icon("photo_library")}<span>Photos</span></button>
+  const box = $("navlist"), html = `
+    <button class="nav" data-go="home|" title="Home">${icon("home")}<span>Home</span></button>
+    <button class="nav" data-go="photos|" title="Photos">${icon("photo_library")}<span>Photos</span></button>
     <div class="sect">Library</div>
-    ${S.config.folders.map(f => `<button class="nav" data-topic="${f.topic}" title="${esc(f.name)}${f.stream ? " (Stream on)" : ""}"${["docs", "movies", "series"].includes(V.name) && V.topic === f.topic
-      ? ' aria-current="page"' : ""}>${icon(f.stream ? "video_library" : "folder")}<span>${esc(f.name)}</span></button>`).join("")}
-    <button class="nav" data-go="library|" title="Add or remove folders, and turn Stream on or off"${cur("library")}>${icon("add")}<span>Add or remove folders</span></button>
-    <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings"${cur("settings")}>${icon("gear")}<span>Settings</span></button>`;
-  $("navlist").querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
-    const [name, folder] = b.dataset.go.split("|");
-    go({name, topic: null, folder, q: "", page: 1, cat: null, show: null});
-  });
-  $("navlist").querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
-    const f = folderOf(+b.dataset.topic);
-    go({name: f.stream ? "movies" : "docs", topic: f.topic, folder: "", q: "", page: 1, cat: null, show: null});
-  });
+    ${S.config.folders.map(f => `<button class="nav" data-topic="${f.topic}" title="${esc(f.name)}${f.stream ? " (Stream on)" : ""}">${icon(f.stream ? "video_library" : "folder")}<span>${esc(f.name)}</span></button>`).join("")}
+    <button class="nav" data-go="library|" title="Add or remove folders, and turn Stream on or off">${icon("add")}<span>Add or remove folders</span></button>
+    <div class="sect">osc</div><button class="nav" data-go="settings|" title="Settings">${icon("gear")}<span>Settings</span></button>`;
+  if (box.drawn !== html) {  // else only the current page changes: the focus stays, and the mark can slide
+    box.innerHTML = box.drawn = html;
+    box.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
+      const [name, folder] = b.dataset.go.split("|");
+      go({name, topic: null, folder, q: "", page: 1, cat: null, show: null});
+    });
+    box.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
+      const f = folderOf(+b.dataset.topic);
+      go({name: f.stream ? "movies" : "docs", topic: f.topic, folder: "", q: "", page: 1, cat: null, show: null});
+    });
+  }
+  const old = box.querySelector("[aria-current]"), r = old && old.getBoundingClientRect();
+  const cur = box.querySelector(["docs", "movies", "series"].includes(V.name) ? `[data-topic="${V.topic}"]` : `[data-go="${V.name}|"]`);
+  if (old === cur) return;
+  if (old) old.removeAttribute("aria-current");
+  if (cur) cur.setAttribute("aria-current", "page");
+  slideFrom(r, cur, ["::before", "::after"]);
 }
 
 function toolbar() {
@@ -619,7 +681,7 @@ function toolbar() {
     : V.name === "movies" ? [[rootName(), ""]]
     : V.name === "series" ? [[rootName(), "__movies"], [V.show || "", ""]]
     : [[{home: "Home", photos: "Photos", series: "Series", library: "Library folders", settings: "Settings"}[V.name], ""]];
-  const was = document.activeElement, keep = $("toolbar").contains(was) && was.id, typed = keep === "q" && [was.value, was.selectionStart, was.selectionEnd];
+  const was = document.activeElement, keep = $("toolbar").contains(was) && was.id, typed = keep === "q" && [was.value, was.selectionStart, was.selectionEnd], pill = $("uppill");
   $("toolbar").innerHTML = `<nav class="crumbs" aria-label="Location">${crumbs.map(([label, f], i) =>
       `${i ? '<span class="sep">›</span>' : ""}<button data-f="${esc(f)}" ${i === crumbs.length - 1 ? 'aria-current="location"' : ""}>${esc(label)}</button>`).join("")}</nav>
     <div class="spacer"></div>
@@ -644,7 +706,8 @@ function toolbar() {
     const name = (prompt(`New folder inside ${V.folder || rootName()}:`) || "").replace(/[\\/]+/g, " ").trim();
     if (name) go({folder: V.folder ? `${V.folder}/${name}` : name, q: "", page: 1});
   };
-  if ($("selmode")) $("selmode").onclick = () => { selecting = !selecting; sel.clear(); go(V); };
+  if ($("selmode")) $("selmode").onclick = () => { selecting = barRises = !selecting; sel.clear(); go(V); };
+  if (pill) $("upslot").append(pill);
   uploadPill();
   if (keep && $(keep)) {  // redrawn under someone's hands (a refresh or an upload finished): they carry on where they were
     if (typed) $("q").value = typed[0];
@@ -660,9 +723,23 @@ function uploadPill() {
   if (!job.length) return box.innerHTML = "";
   const overall = Math.round(job.reduce((s, j) => s + (active.includes(j) ? j.pct : 100), 0) / job.length);
   if (!$("uppill")) { box.innerHTML = '<button class="pill" id="uppill" aria-haspopup="true"></button>'; $("uppill").onclick = toggleUploads; }
-  $("uppill").innerHTML = active.length ? `<span class="ring" style="--p:${overall}"></span><span><span class="lbl">Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · </span>${overall}%</span>`
-    : `${icon("up")}<span>Uploads done</span>`;
+  const p = $("uppill"), bad = job.filter(j => j.state === "failed").length, was = p.dataset.state, state = active.length ? "on" : bad ? "bad" + bad : "done";
+  if (was !== state) {
+    p.dataset.state = state;
+    p.innerHTML = active.length ? '<span class="ring"></span><span><span class="lbl"></span><span class="pct"></span></span>' : bad ? `${icon("error")}<span>${plural(bad, "upload")} failed</span>` : `${TICK}<span>Uploads done</span>`;
+    if (was === "on") drawTick(p);
+  }
+  if (!active.length) return;
+  p.querySelector(".ring").style.setProperty("--p", overall);
+  p.querySelector(".lbl").textContent = `Uploading ${Math.min(finished + 1, job.length)} of ${job.length} · `;
+  p.querySelector(".pct").textContent = `${overall}%`;
 }
+
+// What a page looks like while its list is on the way.
+const shapes = (n, cls) => `<div class="sk ${cls}"></div>`.repeat(n);
+const loading = name => `<div class="loading" role="status"><span class="sr">Loading</span>${name === "photos" ? `<div class="months"><div class="pgrid" style="margin-top:16px">${shapes(18, "sq")}</div></div>`
+  : ["movies", "series"].includes(name) ? `<div class="shelf cinema-top"><div class="grid">${shapes(8, "tile")}</div></div>` : `<div class="pad">${shapes(8, "line")}</div>`}</div>`;
+let shown = "", entering = false, waitTimer = null;
 
 async function go(v) {
   if ((v.topic !== undefined && v.topic !== V.topic) || (v.folder !== undefined && v.folder !== V.folder) || (v.q !== undefined && v.q !== V.q) || (v.name && v.name !== V.name)
@@ -677,7 +754,19 @@ async function go(v) {
   sidebar(); toolbar();
   if (V.name === "settings") connection(true);
   $("pager").innerHTML = "";
-  ({home: homeView, docs: docsView, photos: photosView, movies: moviesView, series: seriesView, library: libraryView, settings: settingsView})[V.name]();
+  const at = V, page = JSON.stringify([V.name, V.topic, V.folder, V.cat, V.show, V.page]);
+  if (page !== shown) {  // another page, not a refresh or a search on this one
+    shown = page; entering = true;
+    clearTimeout(waitTimer);
+    if (V.name !== "home") waitTimer = setTimeout(() => { $("content").innerHTML = loading(at.name); $("content").scrollTop = 0; }, 150);
+  }
+  await ({home: homeView, docs: docsView, photos: photosView, movies: moviesView, series: seriesView, library: libraryView, settings: settingsView})[V.name]();
+  if (V !== at) return;  // gone on to another page meanwhile
+  clearTimeout(waitTimer);
+  if (!entering) return;
+  entering = false;
+  $("content").scrollTop = 0;
+  if (!calm.matches) $("content").animate([{opacity: 0, translate: "0 8px"}, {opacity: 1, translate: "none"}], {duration: 240, easing: EASE});
 }
 
 async function refreshFromTelegram(force) {
@@ -714,10 +803,11 @@ async function connection(fresh) {
 
 // --------------------------------------------------------------- documents --
 async function docsView() {
-  const c = $("content");
+  const c = $("content"), at = V;
   let d;
   try { d = await api("/api/docs?" + qs({topic: V.topic, folder: V.folder, q: V.q, page: V.page})); }
-  catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load the list</h2><p>${esc(e.message)}</p></div>`; }
+  catch (e) { return V === at && (c.innerHTML = `<div class="empty"><h2>Couldn't load the list</h2><p>${esc(e.message)}</p></div>`); }
+  if (V !== at) return;  // a slow answer for a page that was left: the new one draws itself
   if (!d.items.length && !d.subfolders.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>No documents match “${esc(V.q)}”</h2></div>`
       : `<div class="empty">${icon("folder")}<h2>${V.folder ? "This folder is empty" : `Nothing in ${esc(rootName())} yet`}</h2>
@@ -790,9 +880,10 @@ async function download(id, name) {
 // ------------------------------------------------------------------ viewer --
 function toast(msg, ms = 4500) {
   const el = document.createElement("div");
-  el.className = "toast"; el.textContent = msg;
+  el.className = "toast"; el.textContent = msg.replace(/^✓ /, "");
+  if (msg.startsWith("✓ ")) { el.insertAdjacentHTML("afterbegin", TICK); drawTick(el); }
   $("toasts").appendChild(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(() => leave(el), ms);
 }
 
 function openItem(i) {
@@ -809,7 +900,7 @@ async function viewer(i) {
     <div class="vbody"><div class="vload" id="vload"><span><span class="spin"></span>Opening from Telegram…</span></div></div></div>`;
   document.body.appendChild(v);
   let open = true;
-  const close = () => { if (!open) return; open = false; v.remove(); api("/api/view/close", {}).catch(() => 0); };
+  const close = () => { if (!open) return; open = false; leave(v); api("/api/view/close", {}).catch(() => 0); };
   $("vx").onclick = close;
   v.onclick = e => { if (e.target === v) close(); };
   v.onkeydown = e => { if (e.key === "Escape") close(); };
@@ -875,7 +966,7 @@ function folderTile(f) {
 }
 
 async function moviesView() {
-  const c = $("content");
+  const c = $("content"), at = V;
   let d;
   const inside = V.q || V.cat != null;  // a category's grid or search results; else the folders
   let tv = {shows: []};  // the folder's shows: on its front page, and in search results
@@ -883,7 +974,7 @@ async function moviesView() {
     [d, tv] = await Promise.all([api("/api/movies?" + qs(inside ? {topic: V.topic, ...(V.q ? {q: V.q} : {category: V.cat}), page: V.page} : {topic: V.topic})),
       V.cat != null && !V.q ? tv : api("/api/series?" + qs({topic: V.topic, q: V.q}))]);
   } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load ${esc(rootName())}</h2><p>${esc(e.message)}</p></div>`; }
-  if (V.name !== "movies") return;
+  if (V !== at) return;
   const showsH = tv.shows.length ? `<section class="shelf"><header><h2>Shows</h2><span class="count">${tv.shows.length}</span></header>
     <div class="grid">${tv.shows.map(showTile).join("")}</div></section>` : "";
   upNext(tv.up_next);
@@ -1018,7 +1109,7 @@ function lightbox(list, i, from) {
     big.onerror = () => { if (list[i] === p) $("lbmsg").textContent = "Couldn't open this photo from Telegram. Try Download."; };
     big.src = full(p);
   };
-  const close = () => { v.remove(); if (from && from.isConnected) from.focus(); };
+  const close = () => { leave(v); if (from && from.isConnected) from.focus(); };
   $("lbx").onclick = close;
   $("lbp").onclick = () => i > 0 && show(i - 1);
   $("lbnx").onclick = () => i < list.length - 1 && show(i + 1);
@@ -1090,7 +1181,7 @@ async function homeView() {
   let t;
   q.oninput = () => { clearTimeout(t); t = setTimeout(find, 250); };
   if (typed[0]) find();
-  if (!document.querySelector(".scrim, .viewer, .lightbox")) { q.focus(); q.setSelectionRange(typed[1], typed[2]); }  // not from under an open window
+  if (!document.querySelector(":is(.scrim, .viewer, .lightbox):not([inert])")) { q.focus(); q.setSelectionRange(typed[1], typed[2]); }  // not from under an open window
 }
 
 // ------------------------------------------------------------------ series --
@@ -1115,12 +1206,12 @@ function epRow(e) {
 }
 
 async function seriesView() {
-  const c = $("content");
+  const c = $("content"), at = V;
   if (V.show == null || V.q) return go({name: "movies", show: null, cat: null});  // shows are on the folder's page
   let d;
   try { d = await api("/api/series?" + qs({topic: V.topic, show: V.show})); }
   catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load series</h2><p>${esc(e.message)}</p></div>`; }
-  if (V.name !== "series") return;
+  if (V !== at) return;
   if (d.posters_missing && !d.posters_running) api("/api/posters", {}).catch(() => 0);
   upNext(d.up_next);
   const key = JSON.stringify(["series", V.show, V.q, V.season]), y = key === movieKey ? c.scrollTop : 0;
@@ -1134,6 +1225,7 @@ async function seriesView() {
   const cont = d.continue && d.episodes.find(e => e.id === d.continue.id);
   const season = d.seasons.includes(V.season) ? V.season : cont ? cont.season : d.seasons[0];
   const list = d.episodes.filter(e => e.season === season);
+  const tab = () => c.querySelector('.tabs [aria-selected="true"]'), was = tab() && tab().getBoundingClientRect();
   c.innerHTML = `<div class="cinema-top shelf"><div class="showhead"><h2>${esc(V.show)}</h2>
       <span class="count">${plural(d.episodes.length, "episode")}</span><div class="spacer"></div>
       ${cont && !selecting ? `<button class="btn primary" id="cont">${icon("play_arrow")}${esc(d.continue.label)}</button>` : ""}</div>
@@ -1142,6 +1234,7 @@ async function seriesView() {
     ${selecting ? `<label class="chk selall"><input type="checkbox" id="all" ${list.every(e => sel.has(e.id)) ? "checked" : ""}> Select all of season ${season}</label>` : ""}
     <div class="eps">${list.map(epRow).join("")}</div></div>`;
   c.scrollTop = y;
+  slideFrom(was, tab());
   if ($("cont")) $("cont").onclick = () => playMovie(cont);
   c.querySelectorAll("[data-season]").forEach(b => b.onclick = () => go({season: +b.dataset.season}));
   const pick = (e, on) => { if (on) sel.set(e.id, `${e.title} ${e.label}`); else sel.delete(e.id); };
@@ -1169,7 +1262,7 @@ function upNext(u) {
     <footer><div class="spacer"></div><button class="btn" id="uno">Not now</button>
       <button class="btn primary" id="uyes">${icon("play_arrow")}Play ${esc(u.label)}</button></footer></div>`;
   document.body.appendChild(scrim);
-  const done = play => { scrim.remove(); api("/api/upnext/clear", {}).catch(() => 0); if (play) playMovie({id: u.id, title: `${u.show} ${u.label}`}); };
+  const done = play => { leave(scrim); api("/api/upnext/clear", {}).catch(() => 0); if (play) playMovie({id: u.id, title: `${u.show} ${u.label}`}); };
   $("uno").onclick = () => done(false);
   $("uyes").onclick = () => done(true);
   scrim.onkeydown = e => { if (e.key === "Escape") done(false); };
@@ -1192,7 +1285,7 @@ async function editSheet(ids) {
       <datalist id="eshows">${shows.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
     <footer><div class="spacer"></div><button class="btn" id="eno">Cancel</button><button class="btn primary" id="eyes">Save</button></footer></div>`;
   document.body.appendChild(scrim);
-  const close = () => scrim.remove();
+  const close = () => leave(scrim);
   $("eno").onclick = close;
   scrim.onkeydown = e => { if (e.key === "Escape") close(); };
   scrim.onclick = e => { if (e.target === scrim) close(); };
@@ -1220,6 +1313,8 @@ function selbar() {
     <div class="spacer"></div><button class="btn small" id="selmove" ${sel.size ? "" : "disabled"}>${noun === "episode" ? `${icon("settings")}Edit details…` : `${icon("folder_open")}Move to${noun === "photo" ? " Documents" : ""}…`}</button>
     <button class="btn small danger" id="seldel" ${sel.size ? "" : "disabled"}>${icon("trash")}Delete ${sel.size || ""}</button></div>` : "";
   if (!selecting) return;
+  if (barRises && !calm.matches) bar.animate([{opacity: 0, translate: "0 8px"}, {opacity: 1, translate: "none"}], {duration: 200, easing: EASE});
+  barRises = false;
   $("seldel").onclick = () => confirmDelete({ids: [...sel.keys()]}, [...sel.values()], noun);
   $("selmove").onclick = () => noun === "episode" ? editSheet([...sel.keys()]) : moveSheet([...sel.keys()], noun);
 }
@@ -1238,7 +1333,7 @@ async function moveSheet(ids, noun) {
       <p class="muted" style="margin:10px 0 0;font-size:13px">Only the name on Telegram changes; nothing is uploaded again.</p></div>
     <footer><div class="spacer"></div><button class="btn" id="mno">Cancel</button><button class="btn primary" id="myes">Move</button></footer></div>`;
   document.body.appendChild(scrim);
-  const close = () => scrim.remove();
+  const close = () => leave(scrim);
   $("mno").onclick = close;
   scrim.onkeydown = e => { if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.id === "mto") $("myes").click(); };
   scrim.onclick = e => { if (e.target === scrim) close(); };
@@ -1276,7 +1371,7 @@ function confirmDelete(what, names, noun, count) {
       <p class="muted" style="margin:0">If you removed ${n === 1 ? "it" : "them"} from this PC after uploading, Telegram has the only copy.</p></div>
     <footer><div class="spacer"></div><button class="btn" id="dno">Cancel</button><button class="btn danger" id="dyes">${icon("delete")}Delete</button></footer></div>`;
   document.body.appendChild(scrim);
-  const close = () => scrim.remove();
+  const close = () => leave(scrim);
   $("dno").onclick = close;
   scrim.onkeydown = e => { if (e.key === "Escape") close(); };
   scrim.onclick = e => { if (e.target === scrim) close(); };
@@ -1320,9 +1415,10 @@ async function libraryView() {
   };
   c.querySelectorAll("[data-stream]").forEach(b => b.onclick = async () => {
     const f = d.folders.find(x => x.topic === +b.dataset.stream), on = !f.stream;
-    b.disabled = true;
-    try { await after(await api("/api/library/stream", {topic: f.topic, stream: on}), `✓ Stream is ${on ? "on" : "off"} for ${f.name}.`); }
-    catch (e) { b.disabled = false; alert(e.message); }
+    b.disabled = true; b.setAttribute("aria-checked", on);
+    try { const [r] = await Promise.all([api("/api/library/stream", {topic: f.topic, stream: on}), sleep(200)]);  // let it slide over first
+      await after(r, `✓ Stream is ${on ? "on" : "off"} for ${f.name}.`); }
+    catch (e) { b.disabled = false; b.setAttribute("aria-checked", !on); alert(e.message); }
   });
   c.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
     const f = d.folders.find(x => x.topic === +b.dataset.remove);
@@ -1396,7 +1492,7 @@ function settingsView() {
       and Telethon (MIT) to talk to Telegram, mpv (GPL) to play movies, Python (PSF licence), and Google's Material Symbols icons (Apache 2.0). Settings live in %APPDATA%\\osc.</span></div></div></div>`;
   $("content").querySelector("h1").focus();
   if (signedOut) $("signin").onclick = () => signIn(true);
-  $("content").querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); settingsView(); });
+  $("content").querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => setTheme(b.dataset.themeSet));
   if ($("knew")) $("knew").onclick = () => keySheet(true);
   if ($("krestore")) $("krestore").onclick = () => keySheet(false);
   $("golib").onclick = () => go({name: "library", topic: null});
@@ -1435,7 +1531,7 @@ async function keySheet(fresh) {
     <footer><div class="spacer"></div><button class="btn" id="kno">Cancel</button>
       <button class="btn primary" id="kyes">${fresh ? "I've written it down" : "Use this code"}</button></footer></div>`;
   document.body.appendChild(scrim);
-  const close = () => scrim.remove();
+  const close = () => leave(scrim);
   $("kno").onclick = close;
   scrim.onkeydown = e => { if (e.key === "Escape") close(); if (e.key === "Enter" && e.target.id === "kin") $("kyes").click(); };
   let asking = !fresh;
@@ -1552,12 +1648,12 @@ function uploadSheet(files) {
     dest(row, f);
     row.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
       f.kind = b.dataset.k;
-      row.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b));
+      press(row.querySelectorAll("[data-k]"), b);
       row.querySelector(".fn svg").outerHTML = upIcon(f);
       dest(row, f);
     });
   });
-  const close = () => { scrim.remove(); $("upload").focus(); };
+  const close = () => { leave(scrim); $("upload").focus(); };
   scrim.querySelector("#cancel").onclick = close;
   scrim.querySelector("#sx").onclick = close;
   scrim.onclick = e => { if (e.target === scrim) close(); };
@@ -1598,22 +1694,41 @@ const STATE = {waiting: "Waiting", checking: "Checking", encrypting: "Encrypting
   verifying: "Checking the encrypted copy opens…", replacing: "Deleting the readable copy from Telegram…", preparing: "Preparing the next part…", uploading: "Uploading to Telegram…", confirming: "Confirming on Telegram…",
   removing: "Removing from this PC…", done: "Done", failed: "Failed", cancelled: "Cancelled"};
 function toggleUploads() {
-  if ($("uppop")) return $("uppop").remove();
+  if ($("uppop")) return leave($("uppop"));
   const p = document.createElement("div");
   p.className = "pop"; p.id = "uppop"; p.setAttribute("role", "dialog"); p.setAttribute("aria-label", "Uploads");
   document.body.appendChild(p); drawUploads();
 }
+function jobRow(j) {
+  return `<div class="job ${j.state}">${j.state === "done" ? TICK : icon(j.state === "failed" ? "error"
+      : ["waiting", "cancelled"].includes(j.state) ? "hourglass_top" : "cloud_upload")}<div class="grow"><div>${esc(j.name)}</div>
+      <div class="s">${esc(STATE[j.state] || j.state)}${["uploading", "preparing"].includes(j.state) ? ` <span class="pct"></span>${j.part ? ` · part ${j.part}` : ""}` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && (j.kept || j.remove_local)
+        ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div>
+      ${["preparing", "uploading", "confirming"].includes(j.state) ? `<div class="bar" role="progressbar" aria-label="${esc(j.name)}"><i></i></div>` : ""}</div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`;
+}
 function drawUploads() {
   const p = $("uppop");
-  p.innerHTML = `${ups.jobs.map(j => `<div class="job ${j.state}">${icon(j.state === "done" ? "check_circle" : j.state === "failed" ? "error"
-      : ["waiting", "cancelled"].includes(j.state) ? "hourglass_top" : "cloud_upload")}<div class="grow"><div>${esc(j.name)}</div>
-      <div class="s">${esc(STATE[j.state] || j.state)}${["uploading", "preparing"].includes(j.state) ? ` ${j.pct}%${j.part ? ` · part ${j.part}` : ""}` : ""}${j.error ? ": " + esc(j.error) : ""}${j.state === "done" && (j.kept || j.remove_local)
-        ? (j.kept ? ` · kept on this PC: ${esc(j.kept)}` : " · removed from this PC") : ""}</div>
-      ${["preparing", "uploading", "confirming"].includes(j.state) ? `<div class="bar" role="progressbar" aria-label="${esc(j.name)}" aria-valuenow="${j.pct}"><i style="width:${j.pct}%"></i></div>` : ""}</div><span class="muted" style="font-size:12px">${esc(j.size)}</span></div>`).join("")}
-    <div style="display:flex;justify-content:flex-end;padding:6px 14px 4px"><button class="btn small" id="clr" ${ups.running ? "disabled" : ""}>Clear finished</button></div>`;
-  $("clr").onclick = async () => { await api("/api/uploads/clear", {}); ups = await api("/api/uploads"); p.remove(); toolbar(); };
+  if (!p.firstChild) {
+    p.innerHTML = '<div></div><div style="display:flex;justify-content:flex-end;padding:6px 14px 4px"><button class="btn small" id="clr">Clear finished</button></div>';
+    $("clr").onclick = async () => { await api("/api/uploads/clear", {}); ups = await api("/api/uploads"); leave(p); toolbar(); };
+  }
+  const box = p.firstChild;
+  ups.jobs.forEach((j, i) => {
+    const key = JSON.stringify([j.id, j.state, j.part, j.error, j.kept]), old = box.children[i];
+    if (!old || old.key !== key) {  // a new state gets a new row; within one, only the numbers move
+      box.insertAdjacentHTML("beforeend", jobRow(j));
+      const row = box.lastElementChild;
+      row.key = key;
+      if (old) { old.replaceWith(row); drawTick(row); }
+    }
+    const row = box.children[i], bar = row.querySelector(".bar"), pct = row.querySelector(".pct");
+    if (pct) pct.textContent = `${j.pct}%`;
+    if (bar) { bar.setAttribute("aria-valuenow", j.pct); bar.firstChild.style.scale = `${j.pct / 100} 1`; }
+  });
+  while (box.children.length > ups.jobs.length) box.lastElementChild.remove();
+  $("clr").disabled = ups.running;
 }
-document.addEventListener("click", e => { const p = $("uppop"); if (p && !p.contains(e.target) && e.target.closest("#uppill") === null) p.remove(); });
+document.addEventListener("click", e => { const p = $("uppop"); if (p && !p.contains(e.target) && e.target.closest("#uppill") === null) leave(p); });
 
 boot();
 </script>
