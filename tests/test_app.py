@@ -409,8 +409,16 @@ class TdlTurnsTest(HomeCase):
 
 class CliTest(unittest.TestCase):
     def test_osc_opens_the_app_and_uninstall_needs_the_installer(self):
-        with mock.patch.object(cli.tools, "open_app") as open_app, contextlib.redirect_stdout(io.StringIO()) as out:
+        # Never this Python's own folder: in an installed copy that would start the real uninstaller.
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(cli.sys, "executable", str(Path(d) / "python" / "python.exe")), \
+                mock.patch.object(cli.subprocess, "Popen") as popen, mock.patch.object(cli.tools, "open_app") as open_app, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main([]), 0)
-            self.assertEqual(cli.main(["uninstall"]), 2)  # running from the repo, not an install
+            self.assertEqual(cli.main(["uninstall"]), 2)
+            popen.assert_not_called()
+            script = Path(d).resolve() / "uninstall.ps1"
+            script.touch()
+            self.assertEqual(cli.main(["uninstall"]), 0)
+            self.assertEqual(popen.call_args.args[0][-1], str(script))
         open_app.assert_called_once_with()
         self.assertIn("nothing to uninstall", out.getvalue())

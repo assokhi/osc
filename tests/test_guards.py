@@ -56,8 +56,8 @@ class ReleasePins(unittest.TestCase):
         self.assertIn(lock["python"][1], release)
         self.assertIn(f"/mpv-{lock['mpv'][0]}-x86_64.7z", install)
         self.assertIn(lock["mpv"][1], install)
-        gomod = (root / "ext" / "tdl-osc" / "go.mod").read_text(encoding="utf-8")
-        self.assertIn(f"github.com/iyear/tdl/extension v{lock['tdl'][0]}", gomod, "rebuild tdl-osc for the pinned tdl")
+        for f in ("pyproject.toml", ".github/workflows/ci.yml", ".github/workflows/release.yml"):  # tested = bundled
+            self.assertIn(f"telethon=={lock['telethon'][0]}", (root / f).read_text(encoding="utf-8"), f)
 
 
 class TelegramWriteGuard(unittest.TestCase):

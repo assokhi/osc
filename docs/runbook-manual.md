@@ -91,5 +91,5 @@ mpv --save-position-on-quit http://127.0.0.1:8765/3933153761/<msg>
 - **Smart App Control (on for this PC) blocks unsigned files with no reputation:** shinchiro's *daily* mpv build
   (GitHub, 2026-09-26) → "An Application Control policy has blocked this file" (CodeIntegrity events 3033/3077).
   The *stable* `mpv-0.41.0-x86_64.7z` from the official SourceForge project runs → that's what the installer pins.
-  Windows' built-in `tar.exe` (bsdtar 3.8.8) unpacks `.7z`. The locally built `tdl-osc.exe` ran here; whether a
-  downloaded copy passes on a family PC is **not verified yet**.
+  Windows' built-in `tar.exe` (bsdtar 3.8.8) unpacks `.7z`. Our own unsigned `tdl-osc.exe` was allowed at
+  first and blocked from December 2026, so 0.11.3 dropped it: ship no unsigned `.exe` or `.dll` of our own.

@@ -24,42 +24,32 @@ try {
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory "$stage\python", "$stage\app" | Out-Null
 
-$cache = "$env:LOCALAPPDATA\osc-build\$(Split-Path $PyUrl -Leaf)"
-if (-not (Test-Path $cache)) {
-    New-Item -ItemType Directory -Force (Split-Path $cache) | Out-Null
-    Invoke-WebRequest $PyUrl -OutFile $cache -UseBasicParsing
+function Get-Pinned($url, $sha) {  # download once, check every time
+    $file = "$env:LOCALAPPDATA\osc-build\$(Split-Path $url -Leaf)"
+    if (-not (Test-Path $file)) {
+        New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+        Invoke-WebRequest $url -OutFile $file -UseBasicParsing
+    }
+    if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $sha.ToUpper()) {
+        Remove-Item $file
+        throw "$(Split-Path $url -Leaf) failed its SHA-256 check: nothing built."
+    }
+    $file
 }
-if ((Get-FileHash $cache -Algorithm SHA256).Hash -ne $PySha.ToUpper()) {
-    Remove-Item $cache
-    throw 'The Python download failed its SHA-256 check: nothing built.'
-}
-Expand-Archive $cache "$stage\python"
-# Where the bundled Python looks for code: its stdlib, itself, and ..\app (the osc package).
+Expand-Archive (Get-Pinned $PyUrl $PySha) "$stage\python"
+# Where the bundled Python looks for code: its stdlib, itself, and ..\app (osc and Telethon).
 Set-Content "$stage\python\python314._pth" "python314.zip`r`n.`r`n..\app" -Encoding ascii
 robocopy "$Repo\osc" "$stage\app\osc" /E /XD __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null
-# osc's tdl extension (delete and edit on Telegram). Smart App Control judges every new unsigned binary afresh and
-# has refused fresh builds of unchanged code, so each release rebuilds the exact binary it already allows: ext\tdl-osc
-# at the commit pinned in tools.lock (Go stamps the commit into the binary), checked against the pinned SHA-256.
-# Changing ext\tdl-osc: commit, then pin that commit and its new hash (one new binary for Windows to judge).
-if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is needed to build ext\tdl-osc (winget install GoLang.Go): nothing built.' }
-$pin = (Select-String -Path "$Repo\tools.lock" -Pattern '^ext\s+(\S+)\s.*\s([0-9a-f]{64})\s*$').Matches[0].Groups
-$wt = Join-Path $env:TEMP ('osc-ext-' + [guid]::NewGuid())
-New-Item -ItemType Directory "$stage\extension" | Out-Null
-git -C $Repo worktree add --detach -q $wt $pin[1].Value
-if ($LASTEXITCODE) { throw "Checking out ext commit $($pin[1].Value) failed: nothing built." }
-Push-Location "$wt\ext\tdl-osc"
-try {
-    $env:CGO_ENABLED = '0'  # as on the machine that made the pinned binary; CI runners have a C compiler (default 1)
-    go build -trimpath -ldflags '-s -w' -o "$stage\extension\tdl-osc.exe" .
-    if ($LASTEXITCODE) { throw 'Building ext\tdl-osc failed: nothing built.' }
-} finally { Pop-Location; git -C $Repo worktree remove --force $wt }
-if ((Get-FileHash "$stage\extension\tdl-osc.exe").Hash -ne $pin[2].Value.ToUpper()) {
-    throw "ext\tdl-osc built differently from the pinned binary (another Go version?): nothing built. See tools.lock."
+# Telethon and what it needs: plain Python, no .exe or .dll that Smart App Control could block.
+foreach ($m in Select-String -Path "$Repo\tools.lock" -Pattern '(https://files\.pythonhosted\.org/\S+)\s+([0-9a-f]{64})\s*$') {
+    & "$env:SystemRoot\System32\tar.exe" -xf (Get-Pinned $m.Matches[0].Groups[1].Value $m.Matches[0].Groups[2].Value) -C "$stage\app"
+    if ($LASTEXITCODE) { throw "Unpacking $($m.Line) failed: nothing built." }
 }
+Move-Item "$stage\app\pyaes-*\pyaes" "$stage\app\pyaes"  # the only one published as source; its licence stays beside it
 Copy-Item "$PSScriptRoot\osc.cmd", "$PSScriptRoot\uninstall.ps1" $stage
 Set-Content "$stage\VERSION" $version -Encoding ascii
 
-& "$stage\python\python.exe" -c "import osc.app, osc.cli, osc.tg, sqlite3, tomllib; print('bundle ok')"
+& "$stage\python\python.exe" -c "import osc.app, osc.cli, osc.tg, pyaes, pyasn1, rsa, sqlite3, tomllib; print('bundle ok')"
 if ($LASTEXITCODE) { throw 'The bundled Python cannot import osc: nothing built.' }
 Get-ChildItem $stage -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
 

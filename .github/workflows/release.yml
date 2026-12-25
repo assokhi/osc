@@ -1,5 +1,5 @@
 # Publish to github.com/assokhi/osc-releases when a push to main brings a version (pyproject.toml) that isn't
-# released yet. The same release.ps1 as by hand: lint, tests, bundle check, pinned extension hash, then gh release.
+# released yet. The same release.ps1 as by hand: lint, tests, bundle check, then gh release.
 # Needs the secret RELEASES_TOKEN: a fine-grained token with Contents read+write on assokhi/osc-releases only.
 name: release
 on:
@@ -14,15 +14,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0  # release.ps1 builds the extension at its pinned commit
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
-      - uses: actions/setup-go@v6
-        with:
-          go-version: "1.27.0"  # = tools.lock 'ext': another Go makes another binary, and release.ps1 refuses it
-          cache: false  # one small build per release; go.sum lives in ext/tdl-osc, not at the root
       - run: python -m pip install telethon==1.46.0 ruff==0.16.9
       - name: Publish if this version isn't released yet
         shell: powershell

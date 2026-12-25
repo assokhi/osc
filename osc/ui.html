@@ -1353,7 +1353,7 @@ function settingsView() {
     <p class="caption">This PC</p><div class="group" id="checks"><div class="row"><span class="grow">Clock, Telegram helper and firewall</span>
       <button class="btn small" id="run">Run checks</button></div></div>
     <p class="caption">About</p><div class="group"><div class="row"><span class="grow">osc uses <a href="https://github.com/iyear/tdl">tdl</a> (AGPL-3.0)
-      to talk to Telegram, mpv (GPL) to play movies, Python (PSF licence), and Google's Material Symbols icons (Apache 2.0). Settings live in %APPDATA%\\osc.</span></div></div></div>`;
+      and Telethon (MIT) to talk to Telegram, mpv (GPL) to play movies, Python (PSF licence), and Google's Material Symbols icons (Apache 2.0). Settings live in %APPDATA%\\osc.</span></div></div></div>`;
   $("content").querySelector("h1").focus();
   $("content").querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); settingsView(); });
   if ($("knew")) $("knew").onclick = () => keySheet(true);

@@ -3,5 +3,9 @@
 tdl        0.20.4    github.com/iyear/tdl/releases (tdl_Windows_64bit.zip)   3f219779c07a4be628c34491b9910c18a3b0a0ca0b0aa4f283bb83ab33b007c8
 fzf        0.74.4    winget junegunn.fzf (official GitHub release zip)     winget-verified
 mpv        0.41.0    sourceforge.net/projects/mpv-player-windows (release/mpv-0.41.0-x86_64.7z)   ef86fde0959d789d77a3ad7c3c2dca51c6999695363f493a6154f2c518634c0f
-ext        28c0362   ext/tdl-osc at this commit, go1.27.0 build -trimpath -ldflags '-s -w' (Smart App Control allows this exact binary)   631c4c4965a47bf30e730fd6421fbfdbdba1be461ab3b78ce7e6e5e02f19ea0f
 python     3.14.7   python.org (python-3.14.7-embed-amd64.zip, bundled by release.ps1)   d297e5ff019966817ad8502465176139f2d3d840fa4ed84b13bed399a6ab1f15
+# Bundled by release.ps1, which reads these lines:
+telethon   1.46.0    https://files.pythonhosted.org/packages/82/33/30d84b58c52231ae6b3e6b918cee4a8a040338eef814e4e57217e849f18a/telethon-1.46.0-py3-none-any.whl   c56e55e4a1f95fde556fe13459a542fc758e8ba501c0bf76f2fc5d8409fa81cb
+pyaes      1.6.1     https://files.pythonhosted.org/packages/44/66/2c17bae31c906613795711fc78045c285048168919ace2220daa372c7d72/pyaes-1.6.1.tar.gz   02c1b1405c38d3c370b085fb952dd8bea3fadcee6411ad99f312cc129c536d8f
+rsa        4.9.1     https://files.pythonhosted.org/packages/64/8d/0133e4eb4beed9e425d9a98ed6e081a55d195481b7632472be1af08d2f6b/rsa-4.9.1-py3-none-any.whl   68635866661c6836b8d39430f97a996acbd61bfa49406748ea243539fe239762
+pyasn1     0.6.5     https://files.pythonhosted.org/packages/19/1f/3eefd5c84c35cae44549ce1c7f7e58f7945b34f5a6bce07a135438522073/pyasn1-0.6.5-py3-none-any.whl   4017b0fce125096b8573b39c989fdb1a4b19cf761e683398184550fea0e66587

@@ -10,4 +10,3 @@ osc.toml
 .tdl/
 .coverage
 coverage.json
-ext/tdl-osc/*.exe
