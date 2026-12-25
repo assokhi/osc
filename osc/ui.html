@@ -178,21 +178,38 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .banner { margin: 16px var(--gutter) 0; padding: 10px 14px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; }
 .banner.bad { background: color-mix(in srgb, var(--red) 12%, transparent); }
 
-/* movies: shelves of posters */
-.shelf { padding: 8px var(--gutter) 24px; }
-.shelf h2 { font: 600 18px var(--display); margin: 0; }
-.shelf header { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; }
-.shelf header .count { color: var(--text2); font-size: 13px; }
-.seeall { margin-left: auto; border: 0; background: none; color: var(--text2); cursor: pointer; font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px; }
-.seeall:hover { color: var(--text); background: var(--hover); }
-.cinema-top { padding-top: 24px; }
-.rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 280px); gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 4px; margin: 0 -4px; padding: 4px 4px 12px; } .rail .card { scroll-snap-align: start; }
-.shelf .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 24px 16px; padding: 4px 0; }
-.card { align-self: start; display: block; position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 12px; }
-.card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: var(--tile);
+/* movies: a banner for what's next, then rows of pictures */
+.cinema { padding: 24px 0 40px; }
+.cinema > h1, .cinema > .chk { margin: 0 var(--gutter) 20px; }
+.shelf { padding: 0 var(--gutter) 32px; }
+.shelf h2 { font: 600 20px/1.3 var(--display); margin: 0 0 12px; }
+.seeall { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: inherit; cursor: pointer; font: inherit; padding: 2px 6px; margin: -2px -6px; border-radius: 8px; }
+.seeall .i { color: var(--text2); transition: translate var(--fast) var(--ease); } .seeall:hover .i { translate: 3px 0; }
+.railbox { position: relative; }
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(190px, 21cqw, 300px); gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 var(--gutter);
+  margin: 0 calc(-1 * var(--gutter)); padding: 4px var(--gutter); scrollbar-width: none; } .rail .card { scroll-snap-align: start; }
+.turn { position: absolute; top: calc(50% - 32px); width: 40px !important; height: 40px !important; border-radius: 50% !important; box-shadow: var(--shadow); opacity: 0; }
+.turn.prev { left: -20px; } .turn.next { right: -20px; }
+.railbox:hover .turn { opacity: 1; } .railbox.start .prev, .railbox.end .next { opacity: 0 !important; pointer-events: none; }
+.shelf .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 24px 16px; padding: 4px 0; }
+.feature { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: clamp(250px, 34cqw, 420px); margin: 0 var(--gutter) 32px;
+  border-radius: 22px; background: #17171a; color: #fff; }  /* always dark: its text sits on a picture */
+.feature .fbg, .feature .fpic { position: absolute; top: 0; right: 0; height: 100%; object-fit: cover; z-index: -1; }
+.feature .fbg { width: 100%; scale: 1.3; filter: blur(48px) saturate(1.3) brightness(.5); }
+.feature .fpic { aspect-ratio: 16 / 9; max-width: 78%; mask-image: linear-gradient(to right, transparent, #000 60%); }
+.feature::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to right, rgba(0,0,0,.6), rgba(0,0,0,.25) 45%, transparent 70%); }
+.ftext { width: min(480px, 62%); padding: 32px; }
+.ftext .eyebrow { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: rgba(255,255,255,.75); }
+.ftext :is(h1, h2) { font: 700 clamp(28px, 4cqw, 44px)/1.1 var(--display); letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ftext .facts { margin: 10px 0 0; color: rgba(255,255,255,.8); }
+.ftext .bar2 { position: static; width: min(240px, 100%); margin-top: 14px; }
+.ftext .btn { margin-top: 20px; height: 40px; padding: 0 22px 0 16px; border: 0; border-radius: 20px; background: #fff; color: #1d1d1f; font-size: 15px; font-weight: 600; } .ftext .btn:hover { background: #e6e6ea; }
+.card { align-self: start; display: block; position: relative; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; border-radius: 14px; }
+.card .pic { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--tile);
   transition: scale var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 .card .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card .ph { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 12px; font: 600 16px/1.2 var(--display); color: #fff; }
+.card .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.35); } .card .ph .i { width: 40px; height: 40px; }
 .card:focus-visible .pic { box-shadow: 0 0 0 2px var(--win), 0 0 0 4px var(--accent); }  /* inside the row's padding: never clipped */
 .card .pic::after, .ep .pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; }
 .card .pic img, .ep .pic img { transition: filter var(--med) var(--ease); } :is(.card, .ep):hover .pic img { filter: brightness(.8); }  /* the play button stands out */
@@ -206,40 +223,29 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 .bar2 > i { display: block; height: 100%; background: #3d94ff; }  /* on a picture in both themes, so a fixed blue */
 .badge { background: var(--fill); color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; padding: 2px 8px; border-radius: 6px; } .badge.off { background: rgba(0,0,0,.72); }
 .pic .badge { position: absolute; top: 8px; left: 8px; }
-.card .t { display: flex; justify-content: space-between; gap: 8px; padding: 8px 2px 0; font-size: 14px; }
-.card .t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .sub { font-size: 12px; padding: 2px 2px 0; color: var(--text2); }
-.folder-tile .fshade { position: absolute; inset: 0; background: linear-gradient(transparent 35%, rgba(0,0,0,.78)); }
-.folder-tile .fname { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 8px;
-  color: #fff; font: 600 18px/1.2 var(--display); }
-.folder-tile .fname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.folder-tile .fname .i { fill: #fff; flex: none; }
-.folder-tile .t b { font-weight: 500; color: var(--text2); }
-.showhead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
-.showhead h2 { font: 600 24px var(--display); margin: 0; } .showhead .count { color: var(--text2); font-size: 13px; }
-.tabs { isolation: isolate; display: flex; gap: 6px; overflow-x: auto; margin: 0 0 14px; }
-.tabs button { position: relative; border: 1px solid var(--line); background: none; color: var(--text2); font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 16px; cursor: pointer; white-space: nowrap; }
-.tabs button[aria-selected="true"] { color: var(--win); border-color: transparent; font-weight: 600; }
-.tabs button[aria-selected="true"]::before { content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: 16px; background: var(--text); }
-.stitle { font: 600 15px var(--display); color: var(--text2); margin: 0 0 12px; }
-.selall { margin: 0 0 10px; }
-.eps { display: flex; flex-direction: column; gap: 6px; }
-.ep { display: flex; gap: 16px; align-items: center; width: calc(100% + 16px); margin: 0 -8px; border: 0; background: none; color: inherit; text-align: left; font: inherit; padding: 8px; border-radius: 10px; cursor: pointer; }
+.card .t { padding: 10px 2px 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs { isolation: isolate; display: flex; gap: 4px; overflow-x: auto; margin: 0 0 16px; scrollbar-width: none; }
+.tabs button { position: relative; flex: none; border: 0; background: none; color: var(--text2); font: inherit; font-weight: 500; height: 34px; padding: 0 16px; border-radius: 17px; cursor: pointer; white-space: nowrap; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
+.tabs button[aria-selected="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 17px; background: var(--sel); }
+.eps { display: flex; flex-direction: column; gap: 4px; }
+.ep { display: flex; gap: 20px; align-items: center; width: calc(100% + 20px); margin: 0 -10px; border: 0; background: none; color: inherit; text-align: left; font: inherit; padding: 10px; border-radius: 16px; cursor: pointer; }
 .ep:hover, .ep:focus-visible { background: var(--hover); outline: none; }
-.ep .pic { position: relative; flex: none; width: 176px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--tile); }
+.ep .pic { position: relative; flex: none; width: 168px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--tile); }
 .ep .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ep .ph { position: absolute; inset: 0; }
 .ep .playicon { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--fast) var(--ease); }
 .ep:hover .playicon, .ep:focus-visible .playicon { opacity: 1; }
 .ep .pick { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; accent-color: var(--accent); }
 .ep.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
-.ep .grow { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
-.ep .eh { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-.ep .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--green); } .wd .i { width: 15px; height: 15px; }
+.ep .grow { min-width: 0; flex: 1; font-size: 13px; }
+.ep .grow b { display: block; font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+.wd { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text2); padding-right: 8px; } .wd .i { color: var(--green); }
 .card .pick { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; accent-color: var(--accent); }
 .card.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
-@media (max-width: 720px) { .shelf { padding: 8px 16px 20px; } }
+.card.more .pic { display: flex; align-items: center; justify-content: center; color: var(--text2); font-weight: 600; } .card.more:hover .pic { color: var(--text); }
+@container (max-width: 620px) { .feature .fpic { max-width: none; opacity: .55; } .ftext { width: 100%; padding: 22px; } .ep .pic { width: 120px; } .ep { gap: 14px; } }
 
 /* photos: a gallery by month, and a dark full-size view */
 .months { padding: 8px var(--gutter) 40px; }
@@ -724,7 +730,7 @@ function sidebar() {
 function toolbar() {
   const crumbs = V.name === "docs" && V.q ? [[rootName(), ""], [`Results for “${V.q}”`, ""]]
     : V.name === "docs" ? [[rootName(), ""], ...(V.folder ? V.folder.split("/").map((p, i, a) => [p, a.slice(0, i + 1).join("/")]) : [])]
-    : V.name === "movies" && V.cat != null ? [[rootName(), "__movies"], [V.cat || "Other", ""]]
+    : V.name === "movies" && V.cat != null ? [[rootName(), "__movies"], [catName(V.cat), ""]]
     : V.name === "movies" ? [[rootName(), ""]]
     : V.name === "series" ? [[rootName(), "__movies"], [V.show || "", ""]]
     : [[{home: "Home", photos: "Photos", series: "Series", library: "Library folders", settings: "Settings"}[V.name], ""]];
@@ -786,7 +792,7 @@ function uploadPill() {
 // What a page looks like while its list is on the way.
 const shapes = (n, cls) => `<div class="sk ${cls}"></div>`.repeat(n);
 const loading = name => `<div class="loading" role="status"><span class="sr">Loading</span>${name === "photos" ? `<div class="months"><div class="pgrid" style="margin-top:16px">${shapes(18, "sq")}</div></div>`
-  : ["movies", "series"].includes(name) ? `<div class="shelf cinema-top"><div class="grid">${shapes(8, "tile")}</div></div>` : `<div class="pad">${shapes(8, "line")}</div>`}</div>`;
+  : ["movies", "series"].includes(name) ? `<div class="cinema"><div class="sk feature"></div><div class="shelf"><div class="grid">${shapes(8, "tile")}</div></div></div>` : `<div class="pad">${shapes(8, "line")}</div>`}</div>`;
 let shown = "", entering = false, waitTimer = null;
 
 async function go(v) {
@@ -986,29 +992,56 @@ const pctOf = m => m.resume && m.duration ? Math.min(100, m.resume / m.duration 
 const PLAY = icon("play_arrow");
 let movieTimer = null, shelf = [], movieKey = "";
 
-function card(m) {
-  return `<button class="card${sel.has(m.id) ? " picked" : ""}" data-movie="${m.id}"
-    aria-label="${selecting ? "Select" : m.resume ? "Resume" : "Play"} ${esc(titleOf(m))}${m.year ? ` (${m.year})` : ""}">
-    <div class="pic">${m.poster ? `<img src="${posterSrc(m)}" alt="" loading="lazy">` : `<div class="ph" style="${art(titleOf(m))}">${esc(titleOf(m))}</div>`}
+const fullName = m => m.label ? `${titleOf(m)} · ${m.label}` : titleOf(m);  // an episode says which one it is
+const catName = n => n || (topCats.length ? "Other" : "All movies");  // movies without a category
+const timeOf = m => !m.duration ? "" : m.resume ? `${fmtLen(Math.max(0, m.duration - m.resume))} left` : fmtLen(m.duration);
+
+function card(m) {  // a picture and a name; the rest is in the tooltip
+  const name = fullName(m);
+  return `<button class="card${sel.has(m.id) ? " picked" : ""}" data-movie="${m.id}" title="${esc([name, m.year, timeOf(m), m.size].filter(Boolean).join(" · "))}"
+    aria-label="${selecting ? "Select" : m.resume ? "Resume" : "Play"} ${esc(name)}${m.year ? ` (${m.year})` : ""}${m.resume && m.duration ? `, ${timeOf(m)}` : ""}">
+    <div class="pic">${m.poster ? `<img src="${posterSrc(m)}" alt="" loading="lazy">` : `<div class="ph" style="${art(titleOf(m))}">${icon("film")}</div>`}
       ${m.playing ? '<span class="badge">Now playing</span>' : m.missing ? '<span class="badge off">Incomplete</span>' : ""}
       ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(m.id) ? "checked" : ""}>` : `<div class="playicon"><span>${PLAY}</span></div>`}
       ${pctOf(m) ? `<div class="bar2"><i style="width:${pctOf(m)}%"></i></div>` : ""}</div>
-    <div class="t"><b>${esc(titleOf(m))}</b><span class="muted">${m.year || ""}</span></div>
-    ${m.resume ? `<div class="sub">Resume at ${fmtTime(m.resume)}${m.duration ? ` · ${fmtLen(Math.max(0, m.duration - m.resume))} left` : ""}</div>` : ""}</button>`;
+    <div class="t">${esc(name)}</div></button>`;
 }
 
-function row(title, items, cat) {
-  return `<section class="shelf"><header><h2>${esc(title)}</h2><span class="count">${items.length}</span>
-    ${cat !== undefined && items.length > 4 ? `<button class="seeall" data-see="${esc(cat)}">See all ›</button>` : ""}</header>
-    <div class="rail">${items.map(card).join("")}</div></section>`;
+// A row that scrolls sideways. With a category (see), its name opens that category's page.
+function row(title, cards, see, count) {
+  return `<section class="shelf"><h2>${see === undefined ? esc(title) : `<button class="seeall" data-see="${esc(see)}" title="Open ${esc(title)}: ${plural(count, "movie")}">${esc(title)}${icon("chevron_right")}</button>`}</h2>
+    <div class="railbox"><div class="rail" data-rail="${esc(title)}">${cards.join("")}${count > cards.length
+      ? `<button class="card more" data-see="${esc(see)}"><div class="pic">See all ${count}</div></button>` : ""}</div>
+      ${["prev", "next"].map(x => `<button class="btn icon turn ${x}" tabindex="-1" aria-hidden="true">${icon(x === "prev" ? "chevron_left" : "chevron_right")}</button>`).join("")}</div></section>`;
 }
 
-function folderTile(f) {
-  const name = f.name || "Other";
-  return `<button class="card folder-tile" data-see="${esc(f.name)}" aria-label="Open ${esc(name)}, ${plural(f.count, "movie")}">
-    <div class="pic">${f.cover ? `<img src="${posterSrc({id: f.cover})}" alt="" loading="lazy">` : `<div class="ph" style="${art(f.title)}"></div>`}
-      <div class="fshade"></div><div class="fname">${icon("folder")}<span>${esc(name)}</span></div></div>
-    <div class="t"><b>${plural(f.count, "movie")}</b><span class="muted">${esc(f.size)}</span></div></button>`;
+function wireRails(c, at) {  // at: how far each row was scrolled before a redraw
+  c.querySelectorAll(".railbox").forEach(b => {
+    const r = b.querySelector(".rail"), ends = () => { b.classList.toggle("start", r.scrollLeft < 8); b.classList.toggle("end", r.scrollLeft + r.clientWidth > r.scrollWidth - 8); };
+    r.scrollLeft = at[r.dataset.rail] || 0;
+    r.onscroll = ends; new ResizeObserver(ends).observe(r);
+    b.querySelectorAll(".turn").forEach(t => t.onclick = () => r.scrollBy({left: r.clientWidth * (t.classList.contains("prev") ? -.8 : .8), behavior: calm.matches ? "auto" : "smooth"}));
+  });
+}
+
+// The banner: what to play next. Its frame is small (640 px), so it sits sharp on the right over a blur of itself.
+function feature(m, {up, title, facts, label, tag = "h2", pic = m}) {
+  const src = pic.poster && posterSrc(pic);
+  return `<section class="feature" style="${src ? "" : art(title)}">${src ? `<img class="fbg" src="${src}" alt=""><img class="fpic" src="${src}" alt="">` : ""}
+    <div class="ftext"><p class="eyebrow">${m.playing ? "Now playing" : up}</p><${tag}>${esc(title)}</${tag}>
+      <p class="facts">${esc(facts.filter(Boolean).join(" · "))}</p>${pctOf(m) ? `<div class="bar2"><i style="width:${pctOf(m)}%"></i></div>` : ""}
+      <button class="btn" id="fplay" title="Plays in its own window, straight from Telegram" ${m.playing ? "disabled" : ""}>${PLAY}${esc(label)}</button></div></section>`;
+}
+
+// Puts a page's html in, unless it's what is already there (a refresh with nothing new): then the focus and the rows stay.
+function draw(c, html) {
+  if (c.firstElementChild && c.firstElementChild.drawn === html) return false;
+  const at = {};
+  c.querySelectorAll(".rail").forEach(r => at[r.dataset.rail] = r.scrollLeft);
+  c.innerHTML = html;
+  c.firstElementChild.drawn = html;
+  wireRails(c, at);
+  return true;
 }
 
 async function moviesView() {
@@ -1021,17 +1054,18 @@ async function moviesView() {
       V.cat != null && !V.q ? tv : api("/api/series?" + qs({topic: V.topic, q: V.q}))]);
   } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load ${esc(rootName())}</h2><p>${esc(e.message)}</p></div>`; }
   if (V !== at) return;
-  const showsH = tv.shows.length ? `<section class="shelf"><header><h2>Shows</h2><span class="count">${tv.shows.length}</span></header>
-    <div class="grid">${tv.shows.map(showTile).join("")}</div></section>` : "";
   upNext(tv.up_next);
   if (tv.posters_missing && !tv.posters_running) api("/api/posters", {}).catch(() => 0);
   topCats = d.categories;
   sidebar();
-  shelf = [...d.items, ...d.continue];
+  // left midway, newest first: movies, and each show's episode. The first one gets the banner.
+  const started = [...d.continue, ...tv.shows.map(x => x.next.episode).filter(e => e.resumed_at && !selecting)].sort((a, b) => b.resumed_at - a.resumed_at);
+  const top = !inside && !selecting && (started[0] || d.items[0] || (tv.shows[0] && tv.shows[0].next.episode));
+  shelf = [...d.items, ...started, ...d.folders.flatMap(f => f.items), ...(top ? [top] : [])];
   if (d.posters_missing && !d.posters_running && !d.poster_error) api("/api/posters", {}).catch(() => 0);
   if ((inside ? !d.items.length : !d.folders.length) && !tv.shows.length) {
     c.innerHTML = V.q ? `<div class="empty">${icon("search")}<h2>Nothing matches “${esc(V.q)}”</h2></div>`
-      : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(V.cat || "Other")} yet</h2><p>Choose this category when you upload a movie, or use Select → Move to… in another category.</p></div>`
+      : inside ? `<div class="empty">${icon("film")}<h2>Nothing in ${esc(catName(V.cat))} yet</h2><p>Choose this category when you upload a movie, or use Select → Move to… in another category.</p></div>`
       : `<div class="empty">${icon("video_library")}<h2>Nothing in ${esc(rootName())} yet</h2><p>Upload videos into this folder. Names like Friends S01E02 become episodes of a show; other videos become movies.
          Videos sent to this topic from the Telegram app show up here too.</p>
          <button class="btn primary" id="emptyup">${icon("up")}Upload</button></div>`;
@@ -1041,23 +1075,27 @@ async function moviesView() {
   }
   const key = JSON.stringify([V.cat, V.q, V.page]), y = key === movieKey ? c.scrollTop : 0;  // same page: stay put
   movieKey = key;
-  c.innerHTML = inside
-    ? `<div class="cinema-top">${V.q ? showsH : ""}${d.items.length ? `<section class="shelf"><header><h2>${V.q ? "Movies" : esc(V.cat || "Other")}</h2>
-        <span class="count">${plural(d.total, "movie")}</span></header><div class="grid">${d.items.map(card).join("")}</div></section>` : ""}</div>`
-    : `<div class="cinema-top">${d.continue.length ? row("Continue watching", d.continue) : ""}${showsH}
-        ${d.folders.length ? `<section class="shelf"><header><h2>Movies</h2><span class="count">${plural(d.folders.reduce((n, f) => n + f.count, 0), "movie")}</span></header>
-        <div class="grid">${d.folders.map(folderTile).join("")}</div></section>` : ""}</div>`;
-  c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", topic: +b.dataset.topic, show: b.dataset.show, season: null, q: ""}));
-  c.scrollTop = y;
-  c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see, q: "", page: 1}));
-  c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
-    const m = shelf.find(x => x.id === +b.dataset.movie);
-    if (!selecting) return playMovie(m);
-    if (sel.has(m.id)) sel.delete(m.id); else sel.set(m.id, titleOf(m));
-    c.querySelectorAll(`[data-movie="${m.id}"]`).forEach(x => { x.classList.toggle("picked", sel.has(m.id)); x.querySelector(".pick").checked = sel.has(m.id); });
-    selbar();
-  });
-  if (d.poster_error && !d.posters_running) c.insertAdjacentHTML("beforeend", `<p class="muted shelf" style="font-size:13px">Some posters couldn't be made: ${esc(d.poster_error)}</p>`);
+  const grid = (title, tiles) => tiles.length ? `<section class="shelf">${title ? `<h2>${title}</h2>` : ""}<div class="grid">${tiles.join("")}</div></section>` : "";
+  const rest = started.filter(x => x !== top), shows = tv.shows.map(showTile);
+  const html = `<div class="cinema"><h1 tabindex="-1">${V.q ? `Results for “${esc(V.q)}”` : inside ? esc(catName(V.cat)) : esc(rootName())}</h1>${inside
+    ? (V.q ? grid("Shows", shows) : "") + grid(V.q ? "Movies" : "", d.items.map(card))
+    : (top ? feature(top, {up: top.resume ? "Continue watching" : top.label ? "Start watching" : "Just added", title: titleOf(top), facts: [top.label, top.year, timeOf(top)], label: top.resume ? "Resume" : "Play"}) : "")
+      + (rest.length ? row("Continue watching", rest.map(card)) : "") + (shows.length ? row("Shows", shows) : "")
+      + d.folders.map(f => row(catName(f.name), f.items.map(card), f.name, f.count)).join("")}
+    ${d.poster_error && !d.posters_running ? `<p class="muted shelf" style="font-size:13px">Some pictures couldn't be made: ${esc(d.poster_error)}</p>` : ""}</div>`;
+  if (draw(c, html)) {
+    if ($("fplay")) $("fplay").onclick = () => playMovie(top);
+    c.querySelectorAll("[data-show]").forEach(b => b.onclick = () => go({name: "series", topic: +b.dataset.topic, show: b.dataset.show, season: null, q: ""}));
+    c.scrollTop = y;
+    c.querySelectorAll("[data-see]").forEach(b => b.onclick = () => go({cat: b.dataset.see, q: "", page: 1}));
+    c.querySelectorAll("[data-movie]").forEach(b => b.onclick = () => {
+      const m = shelf.find(x => x.id === +b.dataset.movie);
+      if (!selecting) return playMovie(m);
+      if (sel.has(m.id)) sel.delete(m.id); else sel.set(m.id, titleOf(m));
+      c.querySelectorAll(`[data-movie="${m.id}"]`).forEach(x => { x.classList.toggle("picked", sel.has(m.id)); x.querySelector(".pick").checked = sel.has(m.id); });
+      selbar();
+    });
+  }
   $("pager").innerHTML = '<div id="selbar"></div>' + (inside && d.pages > 1 ? `<div class="pager">
     <button class="btn small" id="prev" ${d.page <= 1 ? "disabled" : ""} aria-label="Previous page">${icon("chevron_left")}</button>
     <span>Page ${d.page} of ${d.pages}</span>
@@ -1227,23 +1265,20 @@ async function homeView() {
 
 // ------------------------------------------------------------------ series --
 function showTile(s) {
-  return `<button class="card folder-tile" data-show="${esc(s.name)}" data-topic="${s.topic}" aria-label="Open ${esc(s.name)}, ${plural(s.count, "episode")}">
-    <div class="pic">${s.cover ? `<img src="${posterSrc({id: s.cover})}" alt="" loading="lazy">` : `<div class="ph" style="${art(s.name)}"></div>`}
-      ${s.playing ? '<span class="badge">Now playing</span>' : ""}
-      <div class="fshade"></div><div class="fname">${icon("video_library")}<span>${esc(s.name)}</span></div></div>
-    <div class="t"><b>${plural(s.count, "episode")}${s.seasons > 1 ? ` · ${s.seasons} seasons` : ""}</b><span class="muted">${esc(s.size)}</span></div>
-    ${s.next ? `<div class="sub">${esc(s.next.label)}</div>` : ""}</button>`;
+  const facts = `${plural(s.count, "episode")}${s.seasons > 1 ? ` · ${s.seasons} seasons` : ""}`;
+  return `<button class="card" data-show="${esc(s.name)}" data-topic="${s.topic}" title="${esc(s.name)} · ${facts} · ${esc(s.size)}" aria-label="Open ${esc(s.name)}, ${facts}">
+    <div class="pic">${s.cover ? `<img src="${posterSrc({id: s.cover})}" alt="" loading="lazy">` : `<div class="ph" style="${art(s.name)}">${icon("video_library")}</div>`}
+      ${s.playing ? '<span class="badge">Now playing</span>' : ""}</div>
+    <div class="t">${esc(s.name)}</div></button>`;
 }
 
 function epRow(e) {
-  const facts = [e.duration ? fmtLen(e.duration) : "", e.resume ? `stopped at ${fmtTime(e.resume)}` : "", e.size].filter(Boolean);
-  return `<button class="ep${sel.has(e.id) ? " picked" : ""}" data-ep="${e.id}" title="${esc(e.name)}" aria-label="${selecting ? "Select" : e.resume ? "Resume" : "Play"} episode ${e.episode}${e.watched ? ", watched" : ""}">
+  return `<button class="ep${sel.has(e.id) ? " picked" : ""}" data-ep="${e.id}" title="${esc(e.name)} · ${esc(e.size)}" aria-label="${selecting ? "Select" : e.resume ? "Resume" : "Play"} episode ${e.episode}${e.watched ? ", watched" : ""}">
     <div class="pic">${e.poster ? `<img src="${posterSrc(e)}" alt="" loading="lazy">` : `<div class="ph" style="${art(e.title + e.episode)}"></div>`}
       ${selecting ? `<input type="checkbox" class="pick" tabindex="-1" aria-hidden="true" ${sel.has(e.id) ? "checked" : ""}>` : `<div class="playicon"><span>${PLAY}</span></div>`}
       ${pctOf(e) ? `<div class="bar2"><i style="width:${pctOf(e)}%"></i></div>` : ""}</div>
-    <div class="grow"><div class="eh"><b>Episode ${e.episode}</b>${e.watched ? `<span class="wd">${icon("check_circle")}Watched</span>` : ""}
-      ${e.playing ? '<span class="badge">Playing</span>' : e.missing ? '<span class="badge off">Incomplete</span>' : ""}</div>
-      <div class="muted">${esc(facts.join(" · "))}</div></div></button>`;
+    <div class="grow"><b>Episode ${e.episode}</b><span class="muted">${timeOf(e)}</span></div>
+    ${e.playing ? '<span class="badge">Now playing</span>' : e.missing ? '<span class="badge off">Incomplete</span>' : e.watched ? `<span class="wd">${icon("check_circle")}Watched</span>` : ""}</button>`;
 }
 
 async function seriesView() {
@@ -1267,16 +1302,16 @@ async function seriesView() {
   const season = d.seasons.includes(V.season) ? V.season : cont ? cont.season : d.seasons[0];
   const list = d.episodes.filter(e => e.season === season);
   const tab = () => c.querySelector('.tabs [aria-selected="true"]'), was = tab() && tab().getBoundingClientRect();
-  c.innerHTML = `<div class="cinema-top shelf"><div class="showhead"><h2>${esc(V.show)}</h2>
-      <span class="count">${plural(d.episodes.length, "episode")}</span><div class="spacer"></div>
-      ${cont && !selecting ? `<button class="btn primary" id="cont">${icon("play_arrow")}${esc(d.continue.label)}</button>` : ""}</div>
-    ${d.seasons.length > 1 ? `<div class="tabs" role="tablist" aria-label="Seasons">${d.seasons.map(n =>
-      `<button role="tab" aria-selected="${n === season}" data-season="${n}">Season ${n}</button>`).join("")}</div>` : `<h3 class="stitle">Season ${season}</h3>`}
+  const facts = [plural(d.episodes.length, "episode"), d.seasons.length > 1 && `${d.seasons.length} seasons`, cont && cont.resume && timeOf(cont)];
+  c.innerHTML = `<div class="cinema">${cont && !selecting ? feature(cont, {up: cont.resume ? "Continue watching" : "Series", title: V.show, facts, label: d.continue.label, tag: "h1",
+      pic: cont.poster ? cont : d.episodes.find(e => e.poster) || cont}) : `<h1 tabindex="-1">${esc(V.show)}</h1>`}
+    <div class="shelf">${d.seasons.length > 1 ? `<div class="tabs" role="tablist" aria-label="Seasons">${d.seasons.map(n =>
+      `<button role="tab" aria-selected="${n === season}" data-season="${n}">Season ${n}</button>`).join("")}</div>` : `<h2>Season ${season}</h2>`}
     ${selecting ? `<label class="chk selall"><input type="checkbox" id="all" ${list.every(e => sel.has(e.id)) ? "checked" : ""}> Select all of season ${season}</label>` : ""}
-    <div class="eps">${list.map(epRow).join("")}</div></div>`;
+    <div class="eps">${list.map(epRow).join("")}</div></div></div>`;
   c.scrollTop = y;
   slideFrom(was, tab());
-  if ($("cont")) $("cont").onclick = () => playMovie(cont);
+  if ($("fplay")) $("fplay").onclick = () => playMovie(cont);
   c.querySelectorAll("[data-season]").forEach(b => b.onclick = () => go({season: +b.dataset.season}));
   const pick = (e, on) => { if (on) sel.set(e.id, `${e.title} ${e.label}`); else sel.delete(e.id); };
   c.querySelectorAll("[data-ep]").forEach(b => b.onclick = () => {
