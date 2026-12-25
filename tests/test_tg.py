@@ -152,9 +152,18 @@ class SendTest(TgCase):
         self.assertEqual({(r.channel.channel_id, r.channel.access_hash) for r in sent}, {(123, 246)})
 
     def test_edit_sends_the_caption_as_it_is(self):
-        [r] = self.run_with(lambda: tools.edit_caption("123", 9, "R&D <b>/ünï 📄.pdf"))
+        [r] = self.run_with(lambda: tools.edit_captions("123", {9: "R&D <b>/ünï 📄.pdf"}, id))
         self.assertEqual((r.peer.channel_id, r.peer.access_hash, r.id, r.message), (123, 246, 9, "R&D <b>/ünï 📄.pdf"))
-        self.run_with(lambda: tools.edit_caption("123", 9, "same"), errors.MessageNotModifiedError)  # not a failure
+
+    def test_a_move_is_one_connection_and_knows_how_far_it_got(self):
+        done, caps = [], {i: f"New/{i}.pdf" for i in range(1, 6)}
+        sent = self.run_with(lambda: tools.edit_captions("123", caps, done.append), errors.MessageNotModifiedError)
+        self.assertEqual({r.id: r.message for r in sent}, caps, "one that already has the caption doesn't stop the rest")
+        self.assertEqual(done, [1, 2, 3, 4, 5])
+        done.clear()
+        self.run_with(lambda: self.assertRaisesRegex(tools.ToolError, "2 minutes", tools.edit_captions, "123", caps, done.append),
+                      None, None, errors.FloodWaitError(None, 90))
+        self.assertEqual(done, [1, 2])
 
     def test_failures_say_what_to_do(self):
         for e, text in ((errors.FloodWaitError(None, 21), "again in 1 minute."), (errors.FloodWaitError(None, 3601), "in 61 minutes."),

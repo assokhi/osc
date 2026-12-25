@@ -1,8 +1,9 @@
 """The two things tdl can't do on Telegram: delete messages and change a caption. Telethon does them with the sign-in
 tdl already saved on this PC. That sign-in opens the whole account: it stays in memory, never printed or saved.
-Call these through tools.delete_messages and tools.edit_caption, which wait for osc's turn to use the sign-in."""
+Call these through tools.delete_messages and tools.edit_captions, which wait for osc's turn to use the sign-in."""
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import struct
@@ -25,10 +26,10 @@ def delete(chat: int, ids: list[int]) -> None:
                           for i in range(0, len(ids), 100)])  # Telegram takes at most 100 per call
 
 
-def edit(chat: int, msg_id: int, caption: str) -> None:
-    # ponytail: one connection per caption, as with tdl; send a whole move over one if moving many files is slow
-    _ask(chat, lambda g: [functions.messages.EditMessageRequest(types.InputPeerChannel(g.id, g.access_hash), msg_id,
-                                                                message=caption)])
+def edit(chat: int, captions: dict[int, str], done) -> None:
+    """All over one connection: Telegram asks osc to wait after about ten in half a minute. done(id) after each."""
+    _ask(chat, lambda g: [functions.messages.EditMessageRequest(types.InputPeerChannel(g.id, g.access_hash), i, message=c)
+                          for i, c in captions.items()], lambda r: done(r.id))
 
 
 def _bucket(data: bytes, name: bytes) -> dict[bytes, bytes]:
@@ -79,7 +80,7 @@ def _login() -> tuple[int, bytes]:
     raise tools.ToolError(SIGNED_OUT)
 
 
-async def _send(chat: int, requests) -> None:
+async def _send(chat: int, requests, done) -> None:
     dc, key = _login()
     session = MemorySession()
     session.set_dc(dc, SERVERS[dc], 443)
@@ -101,17 +102,17 @@ async def _send(chat: int, requests) -> None:
                 raise tools.ToolError("Your Telegram account can't see osc's group any more. Are you still in it?")
             for r in requests(d.entity):
                 limit.reschedule(asyncio.get_running_loop().time() + STEP)
-                await client(r)
+                with contextlib.suppress(errors.MessageNotModifiedError):  # the same caption again: nothing to do
+                    await client(r)
+                done(r)
     finally:
         await client.disconnect()
 
 
-def _ask(chat: int, requests) -> None:
+def _ask(chat: int, requests, done=lambda r: None) -> None:
     """Send requests(group) one after another. Every failure is a ToolError that says what to do."""
     try:
-        asyncio.run(_send(chat, requests))
-    except errors.MessageNotModifiedError:
-        pass  # the same caption again: nothing to do
+        asyncio.run(_send(chat, requests, done))
     except (errors.UnauthorizedError, errors.AuthKeyError, errors.AuthKeyNotFound):
         raise tools.ToolError(SIGNED_OUT) from None
     except (errors.FloodError, errors.InvalidBufferError) as e:  # the second: 429, refused before it was read

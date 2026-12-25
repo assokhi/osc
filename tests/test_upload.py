@@ -115,10 +115,12 @@ class UploadCase(unittest.TestCase):
         state["messages"] = [m for m in state["messages"] if m["id"] not in set(ids)]
         self.state.write_text(json.dumps(state), encoding="utf-8")
 
-    def tg_edit(self, chat, msg_id, caption):
-        state = json.loads(self.state.read_text(encoding="utf-8"))
-        next(m for m in state["messages"] if m["id"] == msg_id)["text"] = caption
-        self.state.write_text(json.dumps(state), encoding="utf-8")
+    def tg_edit(self, chat, captions, done):
+        for msg_id, caption in captions.items():
+            state = json.loads(self.state.read_text(encoding="utf-8"))
+            next(m for m in state["messages"] if m["id"] == msg_id)["text"] = caption
+            self.state.write_text(json.dumps(state), encoding="utf-8")
+            done(msg_id)
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

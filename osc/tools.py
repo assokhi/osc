@@ -428,12 +428,13 @@ def delete_messages(chat: str, ids: list[int]) -> None:
         tg.delete(int(chat), ids)
 
 
-def edit_caption(chat: str, msg_id: int, caption: str) -> None:
-    """Replace one message's caption (a move: folders and categories live in captions). The file stays.
+def edit_captions(chat: str, captions: dict[int, str], done) -> None:
+    """Replace messages' captions (a move: folders and categories live in captions), calling done(id) after each.
+    The files stay.
     The ONLY place osc edits anything on Telegram; the app passes only ids from its own catalog."""
     from osc import tg
     with _one_tdl(60):
-        tg.edit(int(chat), msg_id, caption)
+        tg.edit(int(chat), captions, done)
 
 
 # --- movies (docs/plan 09, G-7) ----------------------------------------------------------------------------------

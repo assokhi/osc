@@ -780,16 +780,14 @@ class App:
         long = next((r["name"] for r in rows if pipeline.too_long(caps[r["msg_id"]])), None)
         if long:  # before the first edit, so nothing is half moved
             raise ValueError(f"{long}: the folder and name are too long for Telegram. Nothing was moved.")
-        chat, moved = config.load()["tg_chat"], 0
+        moved = []
         try:
-            for mid, cap in caps.items():
-                tools.edit_caption(chat, mid, cap)
-                moved += 1
+            tools.edit_captions(config.load()["tg_chat"], caps, moved.append)
         finally:
             if moved:  # the catalog follows the captions, even after a partial move
                 with contextlib.suppress(tools.ToolError):  # else the next refresh catches up
                     self.refresh({"force": 1})
-        return {"moved": moved}
+        return {"moved": len(moved)}
 
     @staticmethod
     def _key() -> bytes:

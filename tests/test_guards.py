@@ -65,8 +65,8 @@ class TelegramWriteGuard(unittest.TestCase):
         """App.delete -> tools.delete_messages -> tg.delete -> Telegram, and the same for edits: nothing else."""
         want = {"DeleteMessagesRequest": ("tg.py", "delete"), "tg.delete": ("tools.py", "delete_messages"),
                 "delete_messages": ("app.py", "delete"),
-                "EditMessageRequest": ("tg.py", "edit"), "tg.edit": ("tools.py", "edit_caption"),
-                "edit_caption": ("app.py", "move")}
+                "EditMessageRequest": ("tg.py", "edit"), "tg.edit": ("tools.py", "edit_captions"),
+                "edit_captions": ("app.py", "move")}
         found = {k: set() for k in want}
         for f in SRC.glob("*.py"):
             for fn in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
