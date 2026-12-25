@@ -3,6 +3,7 @@ import http.client
 import os
 import struct
 import tempfile
+import time
 import unittest
 import zlib
 from pathlib import Path
@@ -36,7 +37,18 @@ class PhotoCaptionTest(unittest.TestCase):
                          "only the documents topic holds photos")
 
 
-class PhotoUploadTest(UploadCase):
+class SignedIn(UploadCase):
+    def setUp(self):
+        super().setUp()
+        login = Path(self._tmp.name) / "tdl-data"
+        login.mkdir()
+        (login / "default").write_bytes(b"session")
+        patcher = mock.patch.object(tools, "TDL_DATA", login)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+class PhotoUploadTest(SignedIn):
     def setUp(self):
         super().setUp()
         crypt.save_key(K)
@@ -188,7 +200,7 @@ class PdfPageTest(unittest.TestCase):
         self.assertFalse(out.with_name("8.jpg").exists())
 
 
-class DocPreviewTest(UploadCase):
+class DocPreviewTest(SignedIn):
     def setUp(self):
         super().setUp()
         crypt.save_key(K)
@@ -214,8 +226,62 @@ class DocPreviewTest(UploadCase):
         self.assertEqual({i["name"]: i["thumb"] for i in page["items"]}, {"a.pdf": True, "b.docx": False, "c.pdf": False})
         self.assertTrue(page["thumbs_missing"], "c.pdf")
         self.assertFalse(any((app.LOCAL / "temp").iterdir()), "the decrypted copy is removed")
+        self.assertFalse((app.LOCAL / "preview-login").exists(), "and the copy of the sign-in")
         self.a.delete({"ids": [self.ids["a.pdf"]]})
         self.assertEqual(list(self.a.thumbs.iterdir()), [], "the preview goes with the document")
+
+    def drawn(self):
+        """A pdf_jpeg that always works."""
+        def draw(_src, out):
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"\xff\xd8")
+        return mock.patch.object(tools, "pdf_jpeg", side_effect=draw)
+
+    def test_a_page_comes_over_one_connection_while_an_upload_waits_for_nothing(self):
+        runs = Path(f"{self.state}.dl")
+        real = tools.download_all
+
+        def busy(*args):  # from here on something else has the sign-in, as an upload does for minutes
+            turn = tools._one_tdl(1)
+            turn.__enter__()
+            self.addCleanup(turn.__exit__, None, None, None)
+            return real(*args)
+        with self.drawn(), mock.patch.object(tools, "download_all", side_effect=busy):
+            self.make_previews(list(self.ids.values()))
+        self.assertEqual(runs.read_text(encoding="utf-8").split(), ["2"], "both PDFs in one go")
+        self.assertEqual(len(list(self.a.thumbs.iterdir())), 2)
+
+    def test_a_deleted_file_doesnt_hold_up_the_rest_or_loop(self):
+        self.tg_delete(123, [self.ids["a.pdf"]])
+        with self.drawn():
+            self.make_previews(list(self.ids.values()))
+        self.assertEqual(self.a._thumb_failed, {self.ids["a.pdf"]})
+        self.assertTrue((self.a.thumbs / f"{self.ids['c.pdf']}.jpg").is_file())
+
+    def test_a_hung_download_is_given_up(self):
+        self.tg_delete(123, [self.ids["a.pdf"]])
+        with self.drawn(), mock.patch.object(app, "STALL", 1), mock.patch.dict(os.environ, {"FAKE_TDL_LINGER": "30"}):
+            start = time.monotonic()
+            self.make_previews(list(self.ids.values()))  # c.pdf comes; a.pdf doesn't, twice: once more on a new connection
+        self.assertLess(time.monotonic() - start, 15)
+        self.assertEqual(self.a._thumb_failed, {self.ids["a.pdf"]})
+        self.assertEqual(len(Path(f"{self.state}.dl").read_text(encoding="utf-8").split()), 2)
+        self.a.refresh({"force": True})
+        self.assertEqual(self.a._thumb_failed, set(), "Refresh tries again")
+
+    def test_another_page_or_closing_stops_the_download(self):
+        with self.drawn(), mock.patch.dict(os.environ, {"FAKE_TDL_LINGER": "30"}):
+            self.tg_delete(123, [self.ids["a.pdf"]])  # never lands, so the download would go on
+            start = time.monotonic()
+            self.a.thumbs_start({"ids": [self.ids["a.pdf"]]})
+            time.sleep(1)
+            self.a.thumbs_start({"ids": [self.ids["c.pdf"]]})
+            while time.monotonic() - start < 20 and not (self.a.thumbs / f"{self.ids['c.pdf']}.jpg").is_file():
+                time.sleep(0.05)
+            self.assertLess(time.monotonic() - start, 15, "the new page didn't wait for the old one")
+            self.assertEqual(self.a._thumb_failed, set(), "leaving a page isn't a failure")
+            self.a.stop()
+        self.assertFalse((app.LOCAL / "preview-login").exists())
 
     def test_a_pdf_that_cant_be_drawn_is_not_retried(self):
         self.make_previews(list(self.ids.values()))  # UploadCase: pdf_jpeg always fails

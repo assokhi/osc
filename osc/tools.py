@@ -415,6 +415,16 @@ def serve(chat: str, msg_ids: list[int], port: int, login: Path) -> subprocess.P
                             creationflags=NO_WINDOW)
 
 
+def download_all(chat: str, msg_ids: list[int], folder: Path, login: Path) -> subprocess.Popen:
+    """Many messages' files over one connection, each saved as folder/<msg id> once it's whole (.tmp until then). On a
+    login copy, like serve(). A deleted message is skipped. --restart: never a question about an unfinished download."""
+    urls = [a for mid in msg_ids for a in ("-u", f"https://t.me/c/{chat}/{mid}")]
+    return subprocess.Popen(_tdl() + ["dl", *urls, "-d", str(folder), "--template", "{{ .MessageID }}", "--restart",
+                                      "--storage", f"type=bolt,path={login}"],
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=NO_WINDOW)
+
+
 def stop_orphan_streams(marker: str) -> None:
     """A stream server left over from a crash still holds the port: stop the tdl whose login copy is `marker`."""
     with contextlib.suppress(ToolError):

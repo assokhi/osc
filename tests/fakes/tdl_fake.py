@@ -76,15 +76,21 @@ elif args[:1] == ["dl"]:
     p.add_argument("--serve", action="store_true")
     p.add_argument("--port", type=int)
     p.add_argument("--storage")
+    p.add_argument("--restart", action="store_true")
     a = p.parse_args(args[1:])
-    msg = int(a.u[0].rsplit("/", 1)[1])
-    if not a.serve:
-        if not any(m["id"] == msg for m in load()["messages"]):  # real tdl 0.20.4: a deleted message is skipped, exit 0
-            sys.exit(0)
-        shutil.copy(f"{state_path}.{msg}", os.path.join(a.d, str(msg)))  # --template "{{ .MessageID }}"
-        sys.exit(0)
     if a.storage and not os.path.isdir(a.storage.split("path=", 1)[1]):
         sys.exit("storage: login copy missing")
+    if not a.serve:
+        there = {m["id"] for m in load()["messages"]}
+        with open(state_path + ".dl", "a", encoding="utf-8") as f:  # one line per run, for tests that count them
+            f.write(f"{len(a.u)}\n")
+        for msg in (int(u.rsplit("/", 1)[1]) for u in a.u):
+            if msg in there:  # real tdl 0.20.4: a deleted message is skipped, exit 0
+                part = os.path.join(a.d, f"{msg}.tmp")
+                shutil.copy(f"{state_path}.{msg}", part)
+                os.rename(part, part.removesuffix(".tmp"))  # --template "{{ .MessageID }}"
+        time.sleep(float(os.environ.get("FAKE_TDL_LINGER", "0")))
+        sys.exit(0)
     files = {}  # like real tdl 0.20.4: every -u message at /<chat>/<msg id>
     for u in a.u:
         chat, mid = u.rsplit("/", 2)[1:]

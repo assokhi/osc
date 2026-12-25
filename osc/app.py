@@ -30,6 +30,8 @@ from pathlib import Path
 
 from osc import config, crypt, index, pipeline, tools
 
+STALL = 120  # seconds without a byte before a preview download is given up. tdl itself needs about 70 to notice a
+# dropped connection and make a new one
 LOCAL = tools.LOCAL  # machine-local: lock, Edge profile, stream login copy, temporary copies
 RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 MOVIE_PAGE = 24  # posters per page: a few screens of a category, fast however big the library gets
@@ -274,11 +276,13 @@ class App:
         self._thumb_worker: threading.Thread | None = None
         self._thumb_failed: set[int] = set()
         self._thumb_ids: list[int] | None = None  # the documents on screen, whose previews are wanted; None: every photo
+        self._thumb_login, self._closing = LOCAL / "preview-login", False
         self._photo_lock = threading.Lock()
         self._new_key: tuple[bytes, int] | None = None  # (key, group to type back) until the person confirms it
-        if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
-            tools.stop_orphan_streams(self.stream.login.name)
-            tools.remove_own(self.stream.login)
+        for login in (self.stream.login, self._thumb_login):
+            if login.exists():  # osc didn't close properly last time: the tdl using it may still be running
+                tools.stop_orphan_streams(login.name)
+                tools.remove_own(login)
         tools.remove_own(LOCAL / "temp")  # copies opened last time
         index.connect(config.home() / "osc.db", check=True).close()
 
@@ -342,11 +346,13 @@ class App:
         rows, total = index.docs(db, folder, search, page, topic)
         subs = [] if search else index.subfolders(db, folder, topic)
         info = {f: index.folder_info(db, f, topic) for f in subs}
+        drawing = {r["msg_id"] for r in self._thumbless([r["msg_id"] for r in rows])}  # its preview is still to come
         keyless = crypt.status() != "on"
         return {"folder": folder, "search": search, "page": page, "pages": max(1, -(-total // index.PAGE)),
                 "total": total, "subfolders": subs,
-                "items": [{**_listed(r, keyless), "thumb": (self.thumbs / f"{r['msg_id']}.jpg").is_file()} for r in rows],
-                "thumbs_missing": bool(self._thumbless([r["msg_id"] for r in rows])),
+                "items": [{**_listed(r, keyless), "thumb": (self.thumbs / f"{r['msg_id']}.jpg").is_file(),
+                           "drawing": r["msg_id"] in drawing} for r in rows],
+                "thumbs_missing": bool(drawing),
                 "folder_info": {f: {"files": i["n"], "size": pipeline.human(i["bytes"]), "date": i["date"]}
                                 for f, i in info.items()}}
 
@@ -607,6 +613,8 @@ class App:
                 return {"ok": True}
             pipeline.refresh(self._db(), config.load(), wait=20)
             self.refreshed = time.time()
+            if (body or {}).get("force"):  # the person pressed Refresh: try the previews that failed again
+                self._thumb_failed = set()
         return {"ok": True}
 
     def pick(self, _body) -> dict:
@@ -915,7 +923,7 @@ class App:
             self._poster_worker = None
 
     def thumbs_start(self, body=None) -> dict:
-        """Make missing thumbnails in the background, one at a time: of the photos, or (ids) of these documents."""
+        """Make missing thumbnails in the background: of the photos, or (ids) of these documents."""
         ids = (body or {}).get("ids")
         if ids is not None and (not isinstance(ids, list) or len(ids) > index.PAGE or any(type(i) is not int for i in ids)):
             raise ValueError("Which documents?")
@@ -936,21 +944,79 @@ class App:
                 and not (self.thumbs / f"{r['msg_id']}.jpg").is_file()]
 
     def _make_thumbs(self):
-        """A photo or document uploaded from another PC (or before osc made thumbnails) is downloaded, decrypted into osc's
-        temporary folder, shrunk to a thumbnail there and removed again. Newest first."""
+        """Pictures of photos and documents uploaded from another PC (or before osc made thumbnails). One tdl brings the
+        whole page over one connection, on its own copy of the sign-in: uploads and opening a file don't wait for it,
+        nor it for them."""
+        tmp = LOCAL / "temp" / "previews"
         try:
-            while missing := self._thumbless(self._thumb_ids):
-                mid, tmp = missing[0]["msg_id"], LOCAL / "temp" / f"thumb-{missing[0]['msg_id']}"
+            chat = config.load()["tg_chat"]
+            while not self._closing:
+                ids = self._thumb_ids
+                rows = {r["msg_id"]: r for r in sorted(self._thumbless(ids)[:index.PAGE], key=lambda r: r["size"] or 0)}
+                if not rows:
+                    break
+                tools.remove_own(tmp)
+                tmp.mkdir(parents=True)
                 try:
-                    pipeline.preview(self._fetch(missing[0], tmp), self.thumbs / f"{mid}.jpg")
-                except (ValueError, tools.ToolError, OSError, crypt.CryptError):
-                    self._thumb_failed.add(mid)  # don't retry in a loop; the next start tries again
-                finally:
-                    tools.remove_own(tmp)
+                    tools.copy_login(self._thumb_login)
+                    proc = tools.download_all(chat, list(rows), tmp, self._thumb_login)
+                except tools.ToolError:  # an upload has the sign-in right now: the page asks again in a moment
+                    break
+                except OSError:  # not signed in
+                    self._thumb_failed |= rows.keys()
+                    break
+                left = self._draw_landed(proc, rows, tmp, ids)
+                if left and (len(left) == len(rows) or not proc.returncode):  # none came, or tdl skipped these
+                    self._thumb_failed |= left  # don't retry in a loop; Refresh or the next start tries again
         except config.ConfigError:
             pass
         finally:
+            tools.remove_own(tmp)
+            tools.remove_own(self._thumb_login)
             self._thumb_worker = None
+
+    def _draw_landed(self, proc: subprocess.Popen, rows: dict, tmp: Path, ids: list[int] | None) -> set[int]:
+        """Draw each file as soon as it's whole. Returns those that never came; none when the person went to another
+        page (or closed osc), which stops the download. So does STALL seconds of nothing arriving."""
+        left, seen, since = set(rows), None, time.monotonic()
+        while left:
+            ended = proc.poll() is not None  # asked before looking, so what landed last is still drawn
+            for mid in [m for m in rows if m in left and (tmp / str(m)).is_file()]:
+                if self._closing or self._thumb_ids != ids:
+                    break
+                left.discard(mid)
+                self._draw(rows[mid], tmp / str(mid))
+            if self._closing or self._thumb_ids != ids:
+                left = set()
+            elif ended:
+                break
+            else:
+                try:
+                    now = len(left), [(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in tmp.glob("*.tmp")]
+                except OSError:
+                    continue  # renamed just now: it's whole
+                if now != seen:
+                    seen, since = now, time.monotonic()
+                elif time.monotonic() - since > STALL:
+                    break
+                time.sleep(0.1)
+        proc.kill()  # nothing more to come from it (no effect if it ended by itself); its login copy goes next
+        proc.wait()
+        return left
+
+    def _draw(self, row, got: Path) -> None:
+        plain = got.with_name(f"{got.name}-plain{Path(row['name']).suffix.lower()}")
+        try:
+            if row["enc"]:
+                crypt.decrypt_file(self._key(), got, plain)
+            else:
+                got.rename(plain)
+            pipeline.preview(plain, self.thumbs / f"{row['msg_id']}.jpg")
+        except (ValueError, tools.ToolError, OSError, crypt.CryptError):
+            self._thumb_failed.add(row["msg_id"])
+        finally:
+            tools.remove_own(plain)
+            tools.remove_own(got)
 
     def play(self, body) -> dict:
         """Stream a movie into mpv's window. One at a time; resume points are mpv's own (osc picks the folder)."""
@@ -1072,6 +1138,9 @@ class App:
         if self._playing():
             self.player.wait()
         self.stream.close()
+        self._closing = True
+        if thumbs := self._thumb_worker:
+            thumbs.join(10)
         with self._queue:
             for j in self.uploads:
                 if j["state"] == "waiting":
