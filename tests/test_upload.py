@@ -133,6 +133,7 @@ class UploadCase(unittest.TestCase):
         for patcher in (mock.patch.dict(os.environ, env), mock.patch.object(app, "LOCAL", root / "local"),
                         mock.patch.object(app.tools, "LOCAL", root / "local"),
                         mock.patch.object(app.tools, "TDL_DATA", root / "no-login"),  # never this PC's real sign-in
+                        mock.patch.object(app.tools, "pdf_jpeg", side_effect=app.tools.ToolError("not in tests")),  # PowerShell is slow
                         mock.patch.multiple(tg, delete=self.tg_delete, edit=self.tg_edit)):
             patcher.start()
             self.addCleanup(patcher.stop)

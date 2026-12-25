@@ -502,6 +502,45 @@ def to_jpeg(src, out: Path, box: int, fill: bool = True) -> None:
         shutil.move(img, out)
 
 
+# Windows' own PDF reader draws the page, so there's nothing to install. The paths go in as environment variables:
+# a file name can hold any quote PowerShell knows.
+PDF_PAGE = """$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+$null = [Windows.Data.Pdf.PdfDocument, Windows.Data.Pdf, ContentType = WindowsRuntime]
+$null = [Windows.Storage.Streams.InMemoryRandomAccessStream, Windows.Storage.Streams, ContentType = WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapEncoder, Windows.Graphics.Imaging, ContentType = WindowsRuntime]
+$as = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
+$op = $as | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }
+$act = $as | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' }
+$file = $op.MakeGenericMethod([Windows.Storage.StorageFile]).Invoke($null, @([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:OSC_SRC))).Result
+$pdf = $op.MakeGenericMethod([Windows.Data.Pdf.PdfDocument]).Invoke($null, @([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file))).Result
+$page = $pdf.GetPage(0)
+$how = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+$how.DestinationWidth = 480
+$how.BitmapEncoderId = [Windows.Graphics.Imaging.BitmapEncoder]::JpegEncoderId
+$mem = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+$act.Invoke($null, @($page.RenderToStreamAsync($mem, $how))).Wait()
+$to = [IO.File]::Create($env:OSC_OUT)
+[IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($mem.GetInputStreamAt(0)).CopyTo($to)
+$to.Close()"""
+
+
+def pdf_jpeg(src, out: Path) -> None:
+    """The first page of a PDF as a JPEG. One with a password, or damaged, is a ToolError."""
+    with tempfile.TemporaryDirectory() as d:
+        img = Path(d) / "page.jpg"
+        try:
+            p = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PDF_PAGE], capture_output=True, timeout=60,
+                               check=False, creationflags=NO_WINDOW, env={**os.environ, "OSC_SRC": str(Path(src).resolve()), "OSC_OUT": str(img)})
+        except (subprocess.TimeoutExpired, OSError):
+            raise ToolError("Windows couldn't draw this PDF.") from None
+        if p.returncode or not img.is_file() or not img.stat().st_size:
+            raise ToolError("Windows couldn't draw this PDF.")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(img, out)
+
+
 def play(url: str, title: str, watch_later: Path) -> subprocess.Popen:
     """The movie in mpv's own window. osc picks where mpv keeps resume points, so it can read them back."""
     watch_later.mkdir(parents=True, exist_ok=True)

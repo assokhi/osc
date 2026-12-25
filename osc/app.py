@@ -273,6 +273,7 @@ class App:
         self.poster_error: str | None = None
         self._thumb_worker: threading.Thread | None = None
         self._thumb_failed: set[int] = set()
+        self._thumb_ids: list[int] | None = None  # the documents on screen, whose previews are wanted; None: every photo
         self._photo_lock = threading.Lock()
         self._new_key: tuple[bytes, int] | None = None  # (key, group to type back) until the person confirms it
         if self.stream.login.exists():  # osc didn't close properly last time: its stream may still be running
@@ -344,7 +345,8 @@ class App:
         keyless = crypt.status() != "on"
         return {"folder": folder, "search": search, "page": page, "pages": max(1, -(-total // index.PAGE)),
                 "total": total, "subfolders": subs,
-                "items": [_listed(r, keyless) for r in rows],
+                "items": [{**_listed(r, keyless), "thumb": (self.thumbs / f"{r['msg_id']}.jpg").is_file()} for r in rows],
+                "thumbs_missing": bool(self._thumbless([r["msg_id"] for r in rows])),
                 "folder_info": {f: {"files": i["n"], "size": pipeline.human(i["bytes"]), "date": i["date"]}
                                 for f, i in info.items()}}
 
@@ -912,28 +914,35 @@ class App:
         finally:
             self._poster_worker = None
 
-    def thumbs_start(self, _body=None) -> dict:
-        """Make missing photo thumbnails in the background, one at a time."""
+    def thumbs_start(self, body=None) -> dict:
+        """Make missing thumbnails in the background, one at a time: of the photos, or (ids) of these documents."""
+        ids = (body or {}).get("ids")
+        if ids is not None and (not isinstance(ids, list) or len(ids) > index.PAGE or any(type(i) is not int for i in ids)):
+            raise ValueError("Which documents?")
         with self._queue:
+            self._thumb_ids = ids  # what's on screen now: the worker leaves the rest of the last page
             if self._thumb_worker is None:
                 self._thumb_worker = threading.Thread(target=self._make_thumbs, daemon=True)
                 self._thumb_worker.start()
         return {"ok": True}
 
-    def _thumbless(self) -> list:
-        """Photos with no thumbnail yet that this PC can open (an encrypted one needs the key)."""
-        keyed = crypt.status() == "on"
-        return [r for r in index.photos(self._db()) if r["msg_id"] not in self._thumb_failed and (keyed or not r["enc"])
+    def _thumbless(self, ids: list[int] | None = None) -> list:
+        """Photos, or the documents in ids that can have a preview, with none yet that this PC can open (an encrypted
+        one needs the key)."""
+        db, keyed = self._db(), crypt.status() == "on"
+        rows = index.photos(db) if ids is None else [r for r in (index.get(db, i) for i in ids)
+                                                     if r is not None and r["kind"] == "doc" and pipeline.previewable(r["name"], r["size"] or 0)]
+        return [r for r in rows if r["msg_id"] not in self._thumb_failed and (keyed or not r["enc"])
                 and not (self.thumbs / f"{r['msg_id']}.jpg").is_file()]
 
     def _make_thumbs(self):
-        """A photo uploaded from another PC (or before osc made thumbnails) is downloaded, decrypted into osc's
+        """A photo or document uploaded from another PC (or before osc made thumbnails) is downloaded, decrypted into osc's
         temporary folder, shrunk to a thumbnail there and removed again. Newest first."""
         try:
-            while missing := self._thumbless():
+            while missing := self._thumbless(self._thumb_ids):
                 mid, tmp = missing[0]["msg_id"], LOCAL / "temp" / f"thumb-{missing[0]['msg_id']}"
                 try:
-                    tools.to_jpeg(self._fetch(missing[0], tmp), self.thumbs / f"{mid}.jpg", pipeline.THUMB)
+                    pipeline.preview(self._fetch(missing[0], tmp), self.thumbs / f"{mid}.jpg")
                 except (ValueError, tools.ToolError, OSError, crypt.CryptError):
                     self._thumb_failed.add(mid)  # don't retry in a loop; the next start tries again
                 finally:

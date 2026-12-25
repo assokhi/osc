@@ -2,8 +2,11 @@
 import http.client
 import os
 import struct
+import tempfile
 import unittest
 import zlib
+from pathlib import Path
+from unittest import mock
 
 from osc import app, crypt, index, pipeline, tools
 from tests.test_crypt import K
@@ -154,6 +157,75 @@ class PhotoUploadTest(UploadCase):
         out, ctype = self.a.photo_file(mid)
         self.assertEqual((ctype, out.read_bytes()[:2]), ("image/jpeg", b"\xff\xd8"))
         self.assertFalse((out.parent / "src").exists(), "the decrypted original is removed")
+
+
+def pdf(text: str = "Hello") -> bytes:
+    """A real one-page PDF, so Windows has something to draw."""
+    body = f"BT /F1 48 Tf 40 700 Td ({text}) Tj ET".encode()
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            b"<</Length %d>>stream\n%s\nendstream" % (len(body), body), b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    out, at = b"%PDF-1.4\n", []
+    for n, o in enumerate(objs, 1):
+        at.append(len(out))
+        out += b"%d 0 obj%s\nendobj\n" % (n, o)
+    return out + b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % a for a in at) + \
+        b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(out)
+
+
+@unittest.skipUnless((Path(os.environ["SystemRoot"]) / "System32/Windows.Data.Pdf.dll").is_file(), "needs Windows' PDF reader")
+class PdfPageTest(unittest.TestCase):
+    def test_first_page_whatever_the_name(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        src, bad, out = Path(tmp.name) / "it’s $(1) `a' & b.pdf", Path(tmp.name) / "broken.pdf", Path(tmp.name) / "out" / "7.jpg"
+        src.write_bytes(pdf())
+        bad.write_bytes(b"%PDF")
+        tools.pdf_jpeg(src, out)
+        self.assertEqual(out.read_bytes()[:2], b"\xff\xd8")
+        with self.assertRaises(tools.ToolError):
+            tools.pdf_jpeg(bad, out.with_name("8.jpg"))
+        self.assertFalse(out.with_name("8.jpg").exists())
+
+
+class DocPreviewTest(UploadCase):
+    def setUp(self):
+        super().setUp()
+        crypt.save_key(K)
+        self.a = app.App()
+        for name in ("a.pdf", "b.docx", "c.pdf"):
+            pipeline.upload(self.cfg, app._job({"path": str(self.make(name, name.encode())), "kind": "doc"}, False))
+        self.a.refresh({"force": 1})
+        self.ids = {i["name"]: i["id"] for i in self.a.docs({})["items"]}
+
+    def make_previews(self, ids):
+        self.a.thumbs_start({"ids": ids})
+        self.a._thumb_worker.join(60)
+
+    def test_previews_only_of_the_documents_asked_for(self):
+        def draw(src, out):
+            self.assertEqual(Path(src).read_bytes(), b"a.pdf", "decrypted first")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(b"\xff\xd8")
+        with mock.patch.object(tools, "pdf_jpeg", side_effect=draw) as d:
+            self.make_previews([self.ids["a.pdf"], self.ids["b.docx"]])
+        self.assertEqual(d.call_count, 1, "Word has no preview, and c.pdf wasn't on screen")
+        page = self.a.docs({})
+        self.assertEqual({i["name"]: i["thumb"] for i in page["items"]}, {"a.pdf": True, "b.docx": False, "c.pdf": False})
+        self.assertTrue(page["thumbs_missing"], "c.pdf")
+        self.assertFalse(any((app.LOCAL / "temp").iterdir()), "the decrypted copy is removed")
+        self.a.delete({"ids": [self.ids["a.pdf"]]})
+        self.assertEqual(list(self.a.thumbs.iterdir()), [], "the preview goes with the document")
+
+    def test_a_pdf_that_cant_be_drawn_is_not_retried(self):
+        self.make_previews(list(self.ids.values()))  # UploadCase: pdf_jpeg always fails
+        self.assertFalse(self.a.docs({})["thumbs_missing"])
+
+    def test_big_files_and_bad_ids_are_refused(self):
+        self.assertFalse(pipeline.previewable("a.pdf", pipeline.PREVIEW_MAX + 1))
+        for bad in ("1", ["1"], [True], [1] * 51):
+            with self.assertRaises(ValueError):
+                self.a.thumbs_start({"ids": bad})
 
 
 if __name__ == "__main__":

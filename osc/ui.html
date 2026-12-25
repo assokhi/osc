@@ -61,7 +61,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: currentColor; }
 ::view-transition-group(root) { animation-duration: var(--med); }  /* light <-> dark */
 .tick { fill: none !important; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .tick path { stroke-dasharray: 1; }
 .sk { background: var(--tile); border-radius: var(--r1); animation: breathe 1.4s ease-in-out infinite alternate; } @keyframes breathe { to { opacity: .5; } }
-.sk.line { height: 16px; margin-bottom: 28px; width: 46%; border-radius: 6px; } .sk.line:nth-child(3n) { width: 34%; } .sk.line:nth-child(3n+1) { width: 58%; } .sk.feature { background: var(--tile); } .sk.tile { aspect-ratio: 16 / 9; } .sk.sq { aspect-ratio: 1; border-radius: 4px; }
+.sk.line { height: 16px; margin-bottom: 28px; width: 46%; border-radius: 6px; } .sk.line:nth-child(3n) { width: 34%; } .sk.line:nth-child(3n+1) { width: 58%; } .sk.feature { background: var(--tile); } .sk.tile { aspect-ratio: 16 / 9; } .sk.page { aspect-ratio: 4 / 3; border-radius: 14px; } .sk.sq { aspect-ratio: 1; border-radius: 4px; }
 .loading { animation: fade var(--med) var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
@@ -159,6 +159,21 @@ table.list { width: calc(100% + 24px); margin: 0 -12px; border-collapse: separat
   font-size: 13px; color: var(--text2); font-variant-numeric: tabular-nums; }
 .list .name[data-item] { cursor: pointer; }
 .list .name[data-item]:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+/* documents as pictures: a first page, or a big icon of the type */
+.files { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 24px 18px; } .files + .files { margin-top: 24px; } .files.dirs { gap: 12px; }
+.file { position: relative; min-width: 0; } .fopen { cursor: pointer; border-radius: 14px; } .fopen:focus-visible { outline-offset: 3px; border-radius: 14px; }
+.file .pic { position: relative; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: var(--card); transition: background-color var(--fast) var(--ease); }
+.file .pic img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.file .pic::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line-soft); background: light-dark(transparent, rgba(0,0,0,.12)); transition: background-color var(--fast) var(--ease); }
+.file:hover .pic::after { background: var(--hover); }
+.big { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--text2); } .big .i { width: 48px; height: 48px; }
+.file .fn { padding: 10px 2px 0; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.file .fs { display: flex; align-items: center; gap: 5px; padding: 3px 2px 0; font-size: 13px; color: var(--text2); } .file .fs .i { width: 14px; height: 14px; } .file .fs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .act { position: absolute; top: 8px; right: 8px; border-radius: 15px; background: var(--raise); box-shadow: var(--soft); opacity: 0; transition: opacity var(--fast) var(--ease); } .file .act > .muted { display: block; padding: 5px 12px; }
+.file:hover .act, .file .act:focus-within, .file .act:has(.keep, .spin) { opacity: 1; }
+.file .pick { position: absolute; top: 10px; right: 10px; z-index: 1; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); } .file.picked .pic { box-shadow: 0 0 0 3px var(--accent); }
+.dir { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: var(--card); min-width: 0; transition: background-color var(--fast) var(--ease); } .dir:hover { background: var(--tile); }
+.dir .fopen { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; } .dir .i { color: var(--text2); } .dir .quiet-danger .i { color: inherit; } .dir b, .dir small { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dir small { font-size: 13px; font-weight: 400; color: var(--text2); }
 .viewer { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; padding: 22px; }
 .vwin { background: var(--raise); border-radius: var(--r3); box-shadow: var(--shadow); width: min(1180px, 100%); height: 100%; max-height: 94vh;
   display: flex; flex-direction: column; overflow: hidden; }
@@ -231,6 +246,7 @@ table.list { width: calc(100% + 24px); margin: 0 -12px; border-collapse: separat
 .tabs button:hover { color: var(--text); }
 .tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; }
 .tabs button[aria-selected="true"]::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 17px; background: var(--sel); }
+.chk.selall { margin: 0 0 16px; }
 .eps { display: flex; flex-direction: column; gap: 4px; }
 .ep { display: flex; gap: 20px; align-items: center; width: calc(100% + 20px); margin: 0 -10px; border: 0; background: none; color: inherit; text-align: left; font: inherit; padding: 10px; border-radius: 16px; cursor: pointer; }
 .ep:hover, .ep:focus-visible { background: var(--hover); outline: none; }
@@ -486,12 +502,16 @@ const KIND = {pdf: "PDF", doc: "Word", docx: "Word", xls: "Excel", xlsx: "Excel"
   rar: "Archive", "7z": "Archive", mp3: "Audio", m4a: "Audio", wav: "Audio", mp4: "Video", mkv: "Video", mov: "Video"};
 const FICON = {PDF: "picture_as_pdf", Excel: "table", CSV: "table", PowerPoint: "co_present", Image: "image", Archive: "folder_zip", Audio: "music_note", Video: "movie"};
 const fileIcon = name => icon(FICON[KIND[name.split(".").pop().toLowerCase()]] || "doc");  // a document's icon, by its type
+// The colours people know these files by, on their big icons. [light, dark]
+const TINT = {PDF: ["#d0342c", "#ff6b62"], Word: ["#1f5fbf", "#6ba6ff"], Excel: ["#1e7f45", "#4cc38a"], CSV: ["#1e7f45", "#4cc38a"], PowerPoint: ["#b9480b", "#ff9457"], Audio: ["#8a3fc0", "#c58cf0"]};
 const kindOf = ext => KIND[ext] || (ext ? ext.toUpperCase() : "Document");
 const when = s => s ? new Date(s * 1000).toLocaleDateString(undefined, {day: "numeric", month: "short", year: "numeric"}) : "";
 
 let sel = new Map();  // selected ids -> names
 let barRises = false;  // the select bar comes in once, not at every redraw
 let selecting = false;  // Delete… pressed: tick boxes shown
+let asList = false;  // Documents as a list instead of pictures (⋯ menu)
+try { asList = localStorage.getItem("osc-files") === "list"; } catch (e) {}
 let topCats = [];  // movie categories: [{name, count}]
 const folderOf = t => ((S.config || {}).folders || []).find(f => f.topic === t);  // a Library folder (a Telegram topic)
 const rootName = () => (folderOf(V.topic) || {}).name || (V.name === "docs" ? "Documents" : "Movies");
@@ -778,6 +798,11 @@ function toolbar() {
   }
 }
 
+function showFiles(list) {
+  asList = list;
+  try { localStorage.setItem("osc-files", list ? "list" : "grid"); } catch (e) {}
+  go(V);
+}
 function select(on) { selecting = barRises = on; sel.clear(); go(V); }
 async function newFolder() {
   const name = (await ask({title: `New folder in ${(V.folder || rootName()).split("/").pop()}`, ic: "folder", input: "Folder name", ok: "Create",
@@ -790,7 +815,9 @@ $("more").addEventListener("beforetoggle", e => {
   const box = $("more"), at = $("morebtn").getBoundingClientRect(), noun = {movies: "movies", series: "episodes", photos: "photos"}[V.name] || "files";
   const items = [["refresh", "Refresh", "Get the latest list from Telegram", () => refreshFromTelegram(true)],
     ...(!$("content").querySelector(".grid [data-movie], .ep, .pt, [data-pick], [data-open]") ? [] : [["check_circle", "Select", `Pick several ${noun} to ${V.name === "series" ? "edit" : "move"} or delete`, () => { select(true); $("selmode").focus(); }]]),
-    ...(V.name === "docs" ? [["folder", "New folder", `Inside ${esc(V.folder.split("/").pop() || rootName())}. For one in the sidebar, make a topic in the Telegram app.`, newFolder]] : [])];
+    ...(V.name === "docs" ? [asList ? ["image", "Show as pictures", "Big previews of PDFs and pictures, made and kept on this PC", () => showFiles(false)]
+      : ["table", "Show as a list", "Small rows with size, kind and date", () => showFiles(true)],
+      ["folder", "New folder", `Inside ${esc(V.folder.split("/").pop() || rootName())}. For one in the sidebar, make a topic in the Telegram app.`, newFolder]] : [])];
   box.innerHTML = items.map(([ic, label, hint]) => `<button>${icon(ic)}<span>${label}<small>${hint}</small></span></button>`).join("");
   box.querySelectorAll("button").forEach((b, i) => b.onclick = () => { box.hidePopover(); items[i][3](); });
   box.style.top = `${at.bottom + 8}px`; box.style.right = `${innerWidth - at.right}px`;
@@ -818,7 +845,7 @@ function uploadPill() {
 // What a page looks like while its list is on the way.
 const shapes = (n, cls) => `<div class="sk ${cls}"></div>`.repeat(n);
 const loading = name => `<div class="loading" role="status"><span class="sr">Loading</span>${name === "photos" ? `<div class="months"><div class="pgrid" style="margin-top:16px">${shapes(18, "sq")}</div></div>`
-  : ["movies", "series"].includes(name) ? `<div class="cinema"><div class="sk feature"></div><div class="shelf"><div class="grid">${shapes(8, "tile")}</div></div></div>` : `<div class="pad">${shapes(8, "line")}</div>`}</div>`;
+  : ["movies", "series"].includes(name) ? `<div class="cinema"><div class="sk feature"></div><div class="shelf"><div class="grid">${shapes(8, "tile")}</div></div></div>` : name === "docs" && !asList ? `<div class="pad"><div class="files">${shapes(8, "page")}</div></div>` : `<div class="pad">${shapes(8, "line")}</div>`}</div>`;
 let shown = "", entering = false, waitTimer = null;
 
 async function go(v) {
@@ -882,6 +909,34 @@ async function connection(fresh) {
 }
 
 // --------------------------------------------------------------- documents --
+const bigIcon = i => { const k = kindOf(i.ext), t = TINT[k]; return `<div class="big">${`<span style="display:flex;${t ? `color:light-dark(${t})` : ""}">${i.locked ? icon("lock") : fileIcon(i.name)}</span>`}<span>${i.locked ? "Locked" : esc(k)}</span></div>`; };
+const pageImg = i => `<img src="${thumbSrc(i)}" alt="" loading="lazy">`;
+// Folders, then files as pictures. The same data- names as the list's rows, so docsView wires both alike.
+function docsGrid(d) {
+  return `${selecting && d.items.length ? '<label class="chk selall"><input type="checkbox" id="all"> Select all files on this page</label>' : ""}
+    ${d.subfolders.length ? `<div class="files dirs">${d.subfolders.map(f => { const n = esc(f.split("/").pop()), i = d.folder_info[f]; return `<div class="dir"><div class="fopen" role="button" tabindex="0" data-open="${esc(f)}" title="Open ${n}">
+      ${icon("folder_fill")}<span style="min-width:0"><b>${n}</b><small>${plural(i.files, "file")} · ${esc(i.size)}</small></span></div>${selecting
+        ? `<button class="btn icon small quiet-danger" data-delf="${esc(f)}" title="Delete folder" aria-label="Delete folder ${n}">${icon("trash")}</button>` : ""}</div>`; }).join("")}</div>` : ""}
+    ${d.items.length ? `<div class="files">${d.items.map(i => { const n = esc(i.name); return `<div class="file${sel.has(i.id) ? " picked" : ""}">
+      <div class="fopen"${selecting ? "" : ` role="button" tabindex="0" data-item="${i.id}" aria-label="Open ${n}"`} title="${n}">
+        <div class="pic" data-pic="${i.id}">${i.thumb && !i.locked ? pageImg(i) : bigIcon(i)}</div><div class="fn">${n}</div>
+        <div class="fs">${i.enc && !i.locked ? `<span title="Encrypted: Telegram can't read it" style="display:flex;flex:none">${icon("lock")}<span class="sr">Encrypted</span></span>` : ""}<span>${V.q ? esc(i.folder || rootName()) : `${esc(i.size)} · ${esc(when(i.date))}`}</span></div></div>
+      ${selecting ? `<input type="checkbox" class="pick" data-pick="${i.id}" data-name="${n}" ${sel.has(i.id) ? "checked" : ""} aria-label="Select ${n}">`
+        : i.locked ? "" : `<div class="act" id="a-${i.id}"><button class="btn icon small" data-dl="${i.id}" data-name="${n}" title="Download" aria-label="Download ${n}">${icon("down")}</button></div>`}</div>`; }).join("")}</div>` : ""}`;
+}
+// Previews are made one by one in the background; each goes in when it's ready, and nothing else on the page moves.
+async function docPreviews(at, d) {
+  if (V !== at || asList || !d.thumbs_missing) return;
+  await api("/api/thumbs", {ids: d.items.map(i => i.id)}).catch(() => 0);
+  if (V !== at) return;
+  movieTimer = setTimeout(async () => {
+    const n = await api("/api/docs?" + qs({topic: at.topic, folder: at.folder, q: at.q, page: at.page})).catch(() => null);
+    if (!n || V !== at) return;
+    n.items.forEach(i => { const p = i.thumb && !i.locked && document.querySelector(`[data-pic="${i.id}"]`); if (p && !p.querySelector("img")) p.innerHTML = pageImg(i); });
+    docPreviews(at, n);
+  }, 1500);
+}
+
 async function docsView() {
   const c = $("content"), at = V;
   let d;
@@ -898,7 +953,7 @@ async function docsView() {
     return;
   }
   const facts = [d.subfolders.length && plural(d.subfolders.length, "folder"), d.total && plural(d.total, "file")].filter(Boolean).join(", ");
-  c.innerHTML = `<div class="pad"><h1 tabindex="-1">${V.q ? `Results for “${esc(V.q)}”` : esc(V.folder.split("/").pop() || rootName())}</h1><p class="lead">${facts}</p><table class="list${selecting ? " picking" : ""}"><thead><tr><th class="sel">${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
+  c.innerHTML = `<div class="pad"><h1 tabindex="-1">${V.q ? `Results for “${esc(V.q)}”` : esc(V.folder.split("/").pop() || rootName())}</h1><p class="lead">${facts}</p>${!asList ? docsGrid(d) : `<table class="list${selecting ? " picking" : ""}"><thead><tr><th class="sel">${d.items.length ? '<input type="checkbox" id="all" aria-label="Select all files on this page">' : ""}</th><th scope="col">Name</th>${V.q ? '<th scope="col" class="hide-s">Folder</th>' : ""}
     <th scope="col">Size</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="hide-s">Added</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
     ${d.subfolders.map(f => `<tr class="folder"><td class="sel"></td><td class="nm"><span class="name" role="button" tabindex="0" data-open="${esc(f)}" title="${esc(f)}">${icon("folder_fill")}<span>${esc(f.split("/").pop())}</span></span></td>
       <td class="num">${esc(d.folder_info[f].size)}</td><td class="num hide-s">${plural(d.folder_info[f].files, "file")}</td><td class="num hide-s">${esc(when(d.folder_info[f].date))}</td>
@@ -907,7 +962,8 @@ async function docsView() {
         ? `<span class="enc" title="Encrypted: Telegram can't read it">${icon("lock")}<span class="sr">(encrypted)</span></span>` : ""}</span></td>${V.q ? `<td class="loc hide-s">${esc(i.folder || "Documents")}</td>` : ""}
       <td class="num">${esc(i.size)}</td><td class="num hide-s">${esc(kindOf(i.ext))}</td><td class="num hide-s">${esc(when(i.date))}</td>
       <td class="act${selecting ? " off" : ""}" id="a-${i.id}">${i.locked ? "" : `<button class="btn small" data-dl="${i.id}" data-name="${esc(i.name)}" aria-label="Download ${esc(i.name)}">${icon("down")}Download</button>`}</td></tr>`).join("")}
-    </tbody></table></div>`;
+    </tbody></table>`}</div>`;
+  docPreviews(at, d);
   c.querySelectorAll("[data-open]").forEach(el => {
     const open = () => go({folder: el.dataset.open, q: "", page: 1});
     el.onclick = open; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
@@ -920,12 +976,12 @@ async function docsView() {
   });
   const boxes = [...c.querySelectorAll("[data-pick]")];
   const sync = () => {
-    boxes.forEach(x => x.closest("tr").classList.toggle("picked", x.checked));
+    boxes.forEach(x => x.closest("tr, .file").classList.toggle("picked", x.checked));
     if ($("all")) $("all").checked = boxes.length > 0 && boxes.every(x => x.checked);
     selbar();
   };
   boxes.forEach(x => x.onchange = () => { if (x.checked) sel.set(+x.dataset.pick, x.dataset.name); else sel.delete(+x.dataset.pick); sync(); });
-  if (selecting) boxes.forEach(x => x.closest("tr").onclick = e => { if (e.target !== x) { x.checked = !x.checked; x.onchange(); } });
+  if (selecting) boxes.forEach(x => x.closest("tr, .file").onclick = e => { if (e.target !== x) { x.checked = !x.checked; x.onchange(); } });
   if ($("all")) $("all").onchange = () => boxes.forEach(x => { x.checked = $("all").checked; x.onchange(); });
   c.querySelectorAll("[data-delf]").forEach(b => b.onclick = () => deleteFolder(b.dataset.delf));
   $("pager").innerHTML = '<div id="selbar"></div>';
@@ -1159,8 +1215,8 @@ async function photosView() {
   let d;
   try { d = await api("/api/photos"); } catch (e) { return c.innerHTML = `<div class="empty"><h2>Couldn't load photos</h2><p>${esc(e.message)}</p></div>`; }
   if (V.name !== "photos") return;
-  if (d.thumbs_missing && !d.thumbs_running) api("/api/thumbs", {}).catch(() => 0);
-  if (d.thumbs_running) movieTimer = setTimeout(() => { if (V.name === "photos") photosView(); }, 3000);
+  if (d.thumbs_missing) api("/api/thumbs", {}).catch(() => 0);
+  if (d.thumbs_missing || d.thumbs_running) movieTimer = setTimeout(() => { if (V.name === "photos") photosView(); }, 3000);
   const key = JSON.stringify([selecting, d.items.map(p => p.id), d.in_docs.length]);
   if (key === photoKey && c.querySelector(".months")) {  // the same photos: just fill in thumbnails made since
     return d.items.forEach(p => { const t = p.thumb && c.querySelector(`[data-photo="${p.id}"] .noimg`); if (t) t.outerHTML = `<img src="${thumbSrc(p)}" alt="" loading="lazy">`; });

@@ -16,6 +16,7 @@ PART = re.compile(r"\nosc-part (\d+)/(\d+) ([0-9a-f]{8}) (\d+)$")
 EP = re.compile(r"\nosc-ep (\d{1,3}) (\d{1,4})$")  # a series episode, in a Stream folder's topic
 PHOTO = re.compile(r"\nosc-photo (-?\d{1,12})$")  # a photo (in a documents folder's topic) and when it was taken
 IMAGE = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".heic", ".heif", ".avif", ".tif", ".tiff"}
+PREVIEW_MAX = 20 << 20  # ponytail: a bigger document shows its type instead; its preview would cost that much download
 VIDEO = {".mkv", ".mp4", ".m4v", ".avi", ".mov", ".webm", ".ts", ".wmv", ".flv", ".mpg", ".mpeg"}
 SENSITIVE = re.compile(r"\b(passport|aadhaa?r|pan[ _-]?card|bank|statement|password)", re.IGNORECASE)
 TDL_CAPTION = re.compile(r" - [\w.+-]+/[\w.+-]+$")  # tdl's own default caption: "<name> - <mime type>"
@@ -226,6 +227,18 @@ def _find(remote: dict[int, dict], text: str, size: int, after: int = 0) -> int 
     return max(hits) if hits else None
 
 
+def previewable(name: str, size: int) -> bool:
+    """A document whose picture osc can show in Documents: a PDF's first page, or a picture."""
+    return Path(name).suffix.lower() in {".pdf", *IMAGE} and size <= PREVIEW_MAX
+
+
+def preview(src, out: Path) -> None:
+    if Path(src).suffix.lower() == ".pdf":
+        tools.pdf_jpeg(src, out)
+    else:
+        tools.to_jpeg(src, out, THUMB)
+
+
 def upload(cfg: dict, job: dict) -> None:
     """One file: upload, confirm it on Telegram, then (if asked) remove the PC copy. Moves job['state'] along."""
     path, size, mtime, cap = job["path"], job["bytes"], job["mtime_ns"], job["caption"]
@@ -270,9 +283,9 @@ def upload(cfg: dict, job: dict) -> None:
     if mid is None:
         raise UploadError("Telegram didn't confirm the upload. Try again.")
     job["msg_id"] = mid
-    if job["kind"] == "photo":  # its thumbnail, while the file is still here (else made later from Telegram)
-        with contextlib.suppress(tools.ToolError):
-            tools.to_jpeg(job["path"], tools.LOCAL / "thumbs" / f"{mid}.jpg", THUMB)
+    if job["kind"] == "photo" or job["kind"] == "doc" and previewable(job["name"], size):
+        with contextlib.suppress(tools.ToolError):  # while the file is still here (else made later from Telegram)
+            preview(job["path"], tools.LOCAL / "thumbs" / f"{mid}.jpg")
     if retry and not job.get("replaces"):  # never compared byte for byte, so never a reason to delete the PC copy
         job["kept"] = ("Telegram already had a file with this name and size, so nothing was sent. If yours is "
                        "different, rename it and upload it again")
